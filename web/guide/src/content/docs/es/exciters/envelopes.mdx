@@ -56,6 +56,8 @@ Al soltar la tecla siempre se sale del bucle y suena el Release.
 
 Los excitadores especiales usan un ADSR clásico: la fuerza sube durante **Attack**, cae durante **Decay** hasta el nivel de **Sustain**, se mantiene ahí mientras la tecla esté pulsada y se apaga durante **Release** al soltarla. Pneumatic Jet, Electromagnetic Hum y Particle Rain suenan mientras dura su fuerza; Tension Snap da un chasquido por nota.
 
+**Release** es lo que tarda la fuerza en llegar a cero desde donde estuviera cuando soltaste la tecla. Suelta a mitad del Attack o en plena Decay y la fuerza tarda exactamente **Release** en apagarse, ni más ni menos. Por eso **Sustain** a <Data param="env_sustain" field="min" /> es un ajuste muy práctico: la Decay da forma a toda la nota, como un soplo de aire o una ráfaga de zumbido, y si sueltas antes de que acabe, lo que queda se apaga durante **Release**. Después el objeto sigue resonando por su cuenta, como siempre.
+
 <Clips param="env_attack" />
 <Clips param="env_decay" />
 <Clips param="env_sustain" />

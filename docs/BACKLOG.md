@@ -81,14 +81,6 @@ Each item notes the relevant file(s) and an acceptance check.
 IDs are the review's (`FABLE-CODE-REVIEW-2026-11-14.md`). When one is fixed,
 mark it FIXED there and remove it here.
 
-- [ ] **[BUG] C1. The specialty ADSR never releases with Sustain 0.** Pneumatic
-  Jet, Electromagnetic Hum and Particle Rain released during Attack or Decay
-  with Env Sustain 0 hold their level forever (the release slope is
-  `sustain / release`); with a low sustain, Release lasts level ÷ sustain times
-  longer than set (`src/voice/mod.rs:931-951`). *Accept:* the release ramps from
-  the level at note-off; a note released in Decay with Sustain 0 ends within
-  Release plus a margin, with a test; bank tests pass; Wiki ADSR and
-  Troubleshooting updated.
 - [ ] **[BUG] R1. Switching Space mode replays a stale tail and cuts the wet
   signal.** Inactive Space processors keep their buffers; Factory came back at
   −25 dBFS from silence (`src/dsp/post_processing/post_chain.rs:224-257`).
@@ -149,13 +141,12 @@ mark it FIXED there and remove it here.
   discontinuity. *Accept:* a short crossfade, or a line in the Quality tooltip.
 - [ ] **[VERIFY] O10. The Factory reverb is mono** (`post_chain.rs:247`).
   *Accept:* kept by choice, or offset right-channel combs (a sound change).
-- [ ] **[CHORE] N1–N11. Tidy-ups:**
+- [ ] **[CHORE] N1–N5, N7–N11. Tidy-ups:**
   - N1: the dead `match self.profile` in `core.rs:1753`.
   - N2: the misleading defaults written by `rebuild_in_place`.
   - N3: the test-only `calculate_mode_coefficients` and the P3.1 comments.
   - N4: the `process_exciter_stereo` wrapper and its stale comment.
   - N5: the redundant `set_sample_rate` calls at note-on.
-  - N6: the unreachable ADSR Sustain branch.
   - N7: the MSEG doc order and the per-sample `dt`.
   - N8: the empty plugin URL and EMAIL.
   - N9: `expect` on pad data.
@@ -182,7 +173,7 @@ mark it FIXED there and remove it here.
 
 The writers of `docs/internals/` (`add-internals-wiki`) read every module
 against the docs. These issues are new; the ones the 2026-11-14 review already
-lists (such as C1's specialty voice that never releases) aren't repeated. The
+lists aren't repeated. The
 pages describe the code as it is today, so each fix also updates its page.
 
 - [ ] **[BUG] Bow's Roughness ripple aliases, at a pitch that depends on the

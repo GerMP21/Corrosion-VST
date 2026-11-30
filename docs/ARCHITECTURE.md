@@ -529,6 +529,17 @@ force-envelope choice:
 | Friction | Bow, StiffPoint, HeavyGrinding, CorrugatedDrag, TensionRise | 6-stage MSEG (loopable) |
 | Specialty | PneumaticJet, ElectromagneticHum, TensionSnap, ParticleRain | ADSR |
 
+The specialty ADSR is linear. Its Release falls from the level the note had at
+note-off (`adsr_release_from`) to 0 over Env Release, whatever the stage and the
+Sustain level, as the MSEG's Release ramps from its `release_level`
+(`fix-specialty-adsr-release`, review C1). The slope used to come from the
+Sustain level: with Sustain 0 a note released during Attack or Decay never fell
+and its voice never ended, and above a low Sustain the release took
+`Release · level / Sustain`. Notes released in Sustain are bit-identical
+(`a_note_released_in_sustain_is_bit_identical`). The Sustain stage's own
+note-off check, unreachable since `note_off` moves the ADSR to Release, is gone
+(review N6).
+
 The friction MSEG's onset stage rises from 0 to **Onset Level**
 (`mseg_onset_level`, 0–1, default 0.01) over **Onset Time** (`mseg_onset`,
 0.001–1 s). Onset Time used to set the level too, clamped to 0–1; the new

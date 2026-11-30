@@ -49,7 +49,8 @@ Every finding that changes how the plugin sounds or behaves must update the Wiki
 
 ## Critical
 
-### C1. Specialty ADSR stalls when Sustain is 0 and the note is released before the decay ends
+### ~~C1. Specialty ADSR stalls when Sustain is 0 and the note is released before the decay ends~~ — FIXED
+> **Status: FIXED** (2026-11-30) — OpenSpec change [`fix-specialty-adsr-release`](openspec/changes/fix-specialty-adsr-release/proposal.md). `release_force_envelope` stores the level at note-off in `adsr_release_from`, and Release falls from it to 0 over Env Release, whatever the stage and the Sustain level, as the MSEG does. Before the fix the table's three stuck notes measured 0.147, 0.176 and 0.143 RMS at 19–20 s (the levels have moved since this review); after it, 0 with no voice sounding. Notes released in Sustain are bit-identical. Regression tests: `voice::specialty_envelope_tests::*` (`sustain_zero_released_in_decay_reaches_silence_in_release`, `sustain_zero_notes_end_after_release`, `release_from_above_a_low_sustain_lasts_the_release_time`, `a_note_released_in_sustain_is_bit_identical`).
 
 `src/voice/mod.rs:931-951` (the `ExciterFamily::Specialty` arm of `process_force_envelope`)
 
@@ -301,7 +302,7 @@ A fix applied to one path and not the other is the classic drift risk. Some of t
 - **N3.** `src/dsp/interaction.rs:109`: `calculate_mode_coefficients` is public, allocates a `Vec` and is used only by tests. Make it `#[cfg(test)]` or move it to the tests. Also drop the "Removed 2026-05-28 (P3.1)" comments (`:20`, `:125`, `:216`); git has the history.
 - **N4.** `src/voice/mod.rs:1891`: `process_exciter_stereo(_width)` is a pass-through wrapper; inline it. At `:1944`, the "never fires today" comment is stale.
 - **N5.** `src/voice/mod.rs:1203`, `:1213`, `:1224`: `set_sample_rate(self.sample_rate)` on the wire brush, metal pipe and metal chain at every note-on duplicates what `set_rate` already did.
-- **N6.** `src/voice/mod.rs:940-944`: the ADSR's `Sustain` arm checks `!self.active` to enter Release, but `release_force_envelope` already moves the phase to Release on note-off. The branch is unreachable. Remove it with the C1 fix.
+- ~~**N6.** `src/voice/mod.rs:940-944`: the ADSR's `Sustain` arm checks `!self.active` to enter Release, but `release_force_envelope` already moves the phase to Release on note-off. The branch is unreachable. Remove it with the C1 fix.~~ **FIXED** (2026-11-30, [`fix-specialty-adsr-release`](openspec/changes/fix-specialty-adsr-release/proposal.md)): removed; `a_note_released_in_sustain_is_in_release_on_the_next_sample` guards it.
 - **N7.** `src/dsp/envelopes/mod.rs:10-11`: `#[derive]` sits between the doc comments, so the struct's doc is split. Also, `process_sample` divides `1.0 / sample_rate` every sample, and the voice calls `mseg.set_sample_rate` every sample (`voice/mod.rs:957`). Cache `dt` when the rate changes.
 - **N8.** `src/lib.rs:1385-1386`: `URL` and `EMAIL` are empty, so hosts show blank vendor links. Set `URL` to `https://corrosion-vst.org/`.
 - **N9.** `src/kit/mod.rs` (`KitPad::params`): `.expect("pad values parse as a preset")` turns a bad value in data into a panic. It runs in `initialize` and on the GUI thread. Return a `Result` and skip the pad with a log line.

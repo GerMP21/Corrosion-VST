@@ -264,9 +264,9 @@
     {
       "file": "params/env_decay/max.opus",
       "gain_db": -6.2,
-      "peak_db": -13.2,
+      "peak_db": -13.1,
       "ref": "param:env_decay:max",
-      "rms_db": -17.5,
+      "rms_db": -17.6,
       "seconds": 4.0,
       "set": "param:env_decay",
       "source": "env_decay = 5"
@@ -4855,8 +4855,8 @@
     },
     {
       "file": "kits/junk-percussion-kit.opus",
-      "gain_db": -8.7,
-      "peak_db": -12.0,
+      "gain_db": -4.8,
+      "peak_db": -8.4,
       "ref": "set:kits:Junk Percussion Kit",
       "rms_db": -17.7,
       "seconds": 4.9,
@@ -5115,6 +5115,6 @@
     }
   ],
   "fingerprint": "24b8261a2ebf02e2",
-  "generator_commit": "8d26c42",
+  "generator_commit": "e7dd3fd",
   "sample_rate": 48000
 }
