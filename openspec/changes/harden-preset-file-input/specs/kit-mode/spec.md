@@ -16,6 +16,10 @@ A pad's level SHALL be limited to −60…+72 dB whenever a kit is loaded from a
 ### Requirement: A pad that can't be built leaves only its key empty
 When a stored pad's values can't be turned into a sound, loading the kit SHALL NOT panic: every other pad SHALL load, the bad pad's key SHALL be empty, and the plugin SHALL log which key was skipped. The same SHALL hold when the editor loads or auditions that pad.
 
+#### Scenario: A value that overflows to infinity
+- **WHEN** a preset's kit has pads on keys 36 and 38, and key 38's values include a number that overflows to infinity (for example `1e40` for Size)
+- **THEN** the preset loads without panicking, and both keys play, key 38 with that parameter at its default
+
 #### Scenario: A value the parser rejects
-- **WHEN** a preset's kit has pads on keys 36 and 38, and key 38's values include a number that overflows to infinity (for example `1e40`)
+- **WHEN** a preset's kit has pads on keys 36 and 38, and key 38's values include a value the preset loader rejects (for example `1e10` for the integer Exciter parameter)
 - **THEN** the preset loads without panicking, key 36 plays its pad, key 38 is silent, and one log line names key 38

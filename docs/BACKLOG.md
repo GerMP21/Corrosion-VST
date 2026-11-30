@@ -107,9 +107,6 @@ mark it FIXED there and remove it here.
   defaults (`src/lib.rs:716`, `src/dsp/envelopes/mod.rs:309`). *Accept:*
   decided by ear (smooth restart, ramp, or no forced loop), bank tests and Wiki
   Drone page updated.
-- [ ] **[BUG] R7. A kit pad's level is unclamped from files.** `"level_db": 800`
-  gives an infinite gain (`src/kit/mod.rs:197`). *Accept:* clamped on load,
-  with a test in `kit/tests.rs`.
 - [ ] **[VERIFY] R8. The Lorenz drive's saturator is non-monotonic.** Above 1.5
   in, more input gives less output (1.0 at 1.5, 0.71 at 5)
   (`src/dsp/post_processing/lorenz_drive.rs:193`). *Accept:* kept as a
@@ -141,7 +138,7 @@ mark it FIXED there and remove it here.
   discontinuity. *Accept:* a short crossfade, or a line in the Quality tooltip.
 - [ ] **[VERIFY] O10. The Factory reverb is mono** (`post_chain.rs:247`).
   *Accept:* kept by choice, or offset right-channel combs (a sound change).
-- [ ] **[CHORE] N1–N5, N7–N11. Tidy-ups:**
+- [ ] **[CHORE] N1–N5, N7, N8, N10. Tidy-ups:**
   - N1: the dead `match self.profile` in `core.rs:1753`.
   - N2: the misleading defaults written by `rebuild_in_place`.
   - N3: the test-only `calculate_mode_coefficients` and the P3.1 comments.
@@ -149,9 +146,7 @@ mark it FIXED there and remove it here.
   - N5: the redundant `set_sample_rate` calls at note-on.
   - N7: the MSEG doc order and the per-sample `dt`.
   - N8: the empty plugin URL and EMAIL.
-  - N9: `expect` on pad data.
   - N10: document the safety clamps.
-  - N11: bound the size of imported files.
 
 ## Left open by the 2026-07-07 review
 

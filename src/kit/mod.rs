@@ -89,6 +89,24 @@ pub fn is_pad_param(id: &str) -> bool {
     !NON_PAD_PARAMS.contains(&id)
 }
 
+/// The levels a pad can have, in dB. −60 dB is effectively silent; +72 dB
+/// leaves 15 dB above the loudest factory pad (+56.7 dB).
+pub const PAD_LEVEL_DB_RANGE: std::ops::RangeInclusive<f32> = -60.0..=72.0;
+
+/// `level_db` inside [`PAD_LEVEL_DB_RANGE`]: out-of-range and infinite values
+/// go to the nearer bound, NaN to 0 dB.
+pub fn clamp_level_db(level_db: f32) -> f32 {
+    if level_db.is_nan() {
+        0.0
+    } else {
+        level_db.clamp(*PAD_LEVEL_DB_RANGE.start(), *PAD_LEVEL_DB_RANGE.end())
+    }
+}
+
+fn deserialize_level_db<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
+    f32::deserialize(d).map(clamp_level_db)
+}
+
 /// One pad as saved: the plain values of the pad parameters, the tune
 /// (semitones) and the level (dB).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -97,7 +115,9 @@ pub struct KitPad {
     pub key: u8,
     #[serde(default)]
     pub tune: i32,
-    #[serde(default)]
+    /// Clamped to [`PAD_LEVEL_DB_RANGE`] when read, so no file can give a
+    /// pad an infinite gain (`harden-preset-file-input`).
+    #[serde(default, deserialize_with = "deserialize_level_db")]
     pub level_db: f32,
     /// Plain values by parameter ID ([`is_pad_param`]).
     pub values: BTreeMap<String, f32>,
@@ -146,14 +166,17 @@ impl KitPad {
         Self {
             key,
             tune: tune.clamp(-MAX_TUNE, MAX_TUNE),
-            level_db,
+            level_db: clamp_level_db(level_db),
             values,
         }
     }
 
     /// Parameters at their defaults with this pad's values applied, through
-    /// the preset loader (so values are clamped like a loaded file).
-    pub fn params(&self) -> CorrosionParams {
+    /// the preset loader (so values are clamped like a loaded file). A stored
+    /// value that isn't finite is skipped, leaving that parameter at its
+    /// default; a value the loader still rejects fails the whole pad
+    /// (`harden-preset-file-input`).
+    pub fn params(&self) -> Result<CorrosionParams, KitPadError> {
         let defaults = CorrosionParams::default();
         let ints: HashMap<String, bool> = defaults
             .param_map()
@@ -169,6 +192,9 @@ impl KitPad {
             let Some(&int) = ints.get(id) else {
                 continue; // a parameter this build doesn't have
             };
+            if !value.is_finite() {
+                continue; // e.g. `1e40` in the file: overflowed to infinity
+            }
             let number = if id == "object" {
                 serde_json::to_value(Object::from_int(value.round() as i32)).expect("object")
             } else if int {
@@ -183,21 +209,39 @@ impl KitPad {
             }
         }
         Preset::from_json_str(&json.to_string())
-            .expect("pad values parse as a preset")
-            .into_params()
+            .map(Preset::into_params)
+            .map_err(|e| KitPadError(e.to_string()))
     }
 
-    /// The ready-to-play pad.
-    pub fn build(&self) -> Pad {
-        let params = self.params();
+    /// The ready-to-play pad, or why its values can't make one.
+    pub fn try_build(&self) -> Result<Pad, KitPadError> {
+        let params = self.params()?;
         let object = Object::from_int(params.object.value());
-        Pad {
+        Ok(Pad {
             setup: crate::note_setup(&params, object, PlayMode::Kit),
             tune: self.tune.clamp(-MAX_TUNE, MAX_TUNE),
-            gain: 10f32.powf(self.level_db / 20.0),
-        }
+            gain: 10f32.powf(clamp_level_db(self.level_db) / 20.0),
+        })
+    }
+
+    /// The ready-to-play pad, or `None` when its values can't make one (its
+    /// key then plays nothing).
+    pub fn build(&self) -> Option<Pad> {
+        self.try_build().ok()
     }
 }
+
+/// Why a stored pad can't be built: the preset loader's message.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KitPadError(pub String);
+
+impl std::fmt::Display for KitPadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for KitPadError {}
 
 /// A pad as the audio thread plays it: the note setup built from its
 /// values, its tune and its linear gain. Plain `Copy` data.
@@ -335,10 +379,24 @@ impl KitTable {
         None
     }
 
-    /// Rebuild every slot from `state`: its pads, and no pad elsewhere. Not
+    /// Rebuild every slot from `state`: its pads, and no pad elsewhere. A
+    /// pad that can't be built leaves its key empty and logs one line. Not
     /// for the audio thread (it builds pads, which allocates).
     pub fn load(&self, state: &KitState) {
-        let pads: Vec<(u8, Pad)> = state.pads.iter().map(|p| (p.key, p.build())).collect();
+        let pads: Vec<(u8, Pad)> = state
+            .pads
+            .iter()
+            .filter_map(|p| match p.try_build() {
+                Ok(pad) => Some((p.key, pad)),
+                Err(error) => {
+                    nih_plug::nih_log!(
+                        "kit: the pad on key {} can't be built, skipped: {error}",
+                        p.key
+                    );
+                    None
+                }
+            })
+            .collect();
         let _writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         for key in 0..128u8 {
             let pad = pads.iter().find(|(k, _)| *k == key).map(|&(_, p)| p);

@@ -4053,7 +4053,8 @@ fn key_unlocked(kit_mode: bool, kit: &KitEditor, note: u8) -> bool {
     !kit_mode || kit.full_keyboard || crate::kit::KIT_ZONE.contains(&note)
 }
 
-/// Store `pad` in the kit and the audio thread's table.
+/// Store `pad` in the kit and the audio thread's table; a pad that can't
+/// be built leaves its key empty in the table, as loading a kit does.
 fn store_pad(params: &CorrosionParams, pad: crate::kit::KitPad) {
     let key = pad.key;
     let built = pad.build();
@@ -4062,7 +4063,7 @@ fn store_pad(params: &CorrosionParams, pad: crate::kit::KitPad) {
         .write()
         .unwrap_or_else(|e| e.into_inner())
         .set(pad);
-    params.kit_table.set(key, Some(built));
+    params.kit_table.set(key, built);
 }
 
 /// Remove the pad on `key` from the kit and the table.
@@ -4077,9 +4078,12 @@ fn clear_pad(params: &CorrosionParams, key: u8) {
 
 /// Load `pad`'s sound into the editor's parameters: every pad parameter
 /// but the macros (they also drive the shared post chain), one host
-/// gesture each, as loading a preset does.
+/// gesture each, as loading a preset does. A pad whose values can't be
+/// built loads nothing.
 fn load_pad(params: &CorrosionParams, setter: &ParamSetter, pad: &crate::kit::KitPad) {
-    let loaded = pad.params();
+    let Ok(loaded) = pad.params() else {
+        return;
+    };
     let values: std::collections::HashMap<String, f32> = loaded
         .param_map()
         .into_iter()
@@ -6858,7 +6862,7 @@ mod tests {
                 // pad's value.
                 let sets: std::collections::HashMap<_, _> =
                     harness.gui.sets.lock().unwrap().iter().copied().collect();
-                let pad_params = stored.params();
+                let pad_params = stored.params().unwrap();
                 let loaded: std::collections::HashMap<String, f32> = pad_params
                     .param_map()
                     .into_iter()
@@ -6883,6 +6887,28 @@ mod tests {
                 let again = KitPad::from_params(38, &pad_params, 33 - 38, -2.0);
                 assert_eq!(again.values, stored.values);
                 assert_eq!(again.tune, stored.tune);
+            }
+
+            /// `harden-preset-file-input` (N9): selecting a pad whose
+            /// values can't be built loads nothing and doesn't panic.
+            #[test]
+            fn selecting_a_pad_that_cannot_be_built_loads_nothing() {
+                let mut harness = Harness::new();
+                kit_mode(&mut harness);
+                let mut bad = KitPad::from_params(38, &harness.params, 0, 0.0);
+                bad.values.insert("exciter".into(), 1e10);
+                {
+                    let mut kit = harness.params.kit.write().unwrap();
+                    kit.set(bad);
+                    harness.params.kit_table.load(&kit);
+                }
+                assert!(harness.params.kit_table.get(38).is_none());
+                harness.gui.sets.lock().unwrap().clear();
+                tap(&mut harness, 38);
+                assert!(
+                    harness.gui.sets.lock().unwrap().is_empty(),
+                    "the editor set parameters from a bad pad"
+                );
             }
 
             /// Spec "Keys outside the zone are locked" and "The toggle

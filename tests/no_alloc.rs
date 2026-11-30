@@ -408,7 +408,9 @@ fn pad_note_ons_are_alloc_free_while_pads_are_assigned() {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
-    let pad = KitPad::from_params(36, &corrosion::CorrosionParams::default(), 0, 0.0).build();
+    let pad = KitPad::from_params(36, &corrosion::CorrosionParams::default(), 0, 0.0)
+        .build()
+        .expect("a default pad builds");
     let table = Arc::new(KitTable::new());
     for key in [36u8, 38, 42] {
         table.set(key, Some(pad));

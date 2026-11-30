@@ -40,4 +40,27 @@ None; not BREAKING. Valid files load identically.
 
 ## Measurements
 
-(Filled in during implementation: the `level_db: 800` gain before/after, the panic reproduced before and gone after, the factory kits' pad gains unchanged.)
+Measured 2026-11-30 (gnu, x86_64).
+
+**R7, pad level.** `"level_db": 800`: gain `inf` before (the review's measurement; `an_absurd_pad_level_loads_at_the_bound` failed first on the re-serialized 800), 3981.07 (+72 dB) after, saved back as 72. `factory_kit_pad_gains_are_unchanged` compares all 120 factory pads (10 kits × 12) with `10^(level_db/20)` of the value in their files: identical before and after.
+
+**N9, bad pad values.** Probe (not committed) storing one bad value in key 38's pad of a three-pad kit, before the fix:
+
+| Stored value | Before | After |
+|---|---|---|
+| `size` = `1e40` (→ `inf` in `f32`) | panic at the `expect` | loads; key 38 plays with Size at its default |
+| `exciter` = `1e10` (integer out of range) | panic at the `expect` | loads; key 38 empty, logged, 36 and 42 play |
+| `exciter` = `99` | loads (clamped by the parameter) | same |
+| `object` = `1e10` | loads (`Object::from_int` falls back) | same |
+| `res_damping` = `1e30` | loads (clamped) | same |
+
+The panic happens inside `Preset::from_json_str`-then-`into_params`, i.e. in `initialize` / state restore and on the GUI thread, as the review said.
+
+**N11, file size.** A full 128-pad kit of default pads saves as 498 067 bytes, 12 % of the 4 MB limit. A valid preset padded with spaces to 5 MB imported and listed before (that's how `an_oversized_file_is_skipped_on_import` and `the_user_folder_scan_skips_an_oversized_file` were made red: 2 imported / 2 listed); after, it is refused from its metadata (`InvalidData`, "preset file too large"). A file of exactly 4 MB still loads.
+
+**As built:**
+- *Decision 2 vs the spec scenario.* The spec's only N9 scenario used `1e40` and expected key 38 to be silent, but decision 2's skip of non-finite values makes that pad play with Size at its default. The maintainer chose the design (2026-11-30): the scenario was split in two, `1e40` → plays at the default (`a_non_finite_pad_value_loads_at_its_default`), and a value the loader still rejects (`exciter` = `1e10`) → key empty and logged (`a_pad_the_parser_rejects_leaves_only_its_key_empty`).
+- `build()` returns `Option<Pad>` as designed; a `try_build()` returning `Result<Pad, KitPadError>` was added so `KitTable::load` can log the reason.
+- The log line (`nih_log!`, "kit: the pad on key N can't be built, skipped: …") is not asserted by a test: nih-plug's logger isn't capturable from the tests.
+- The editor's `store_pad` (Assign and the tune box) keeps a pad that can't be built in the kit, as the file had it, and leaves the table's key empty, like `KitTable::load`. `load_pad` returns without touching a parameter (`selecting_a_pad_that_cannot_be_built_loads_nothing`, GUI lane).
+- Import's message still reads "N file(s) skipped (not a preset)" for an oversized file; the Wiki's Troubleshooting (EN + ES) says that this covers files over 4 MB.

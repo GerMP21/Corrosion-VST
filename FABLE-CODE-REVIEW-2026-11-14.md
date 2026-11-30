@@ -169,7 +169,8 @@ So the ridge rate, which sets the pitch of the corrugation, drifts and quantizes
 
 Either way it changes Drone-mode sound and presets, so it needs a listen first, the bank tests, and the Wiki's Drone mode and Troubleshooting pages.
 
-### R7. Kit pad level is unclamped from files
+### ~~R7. Kit pad level is unclamped from files~~ — FIXED
+> **Status: FIXED** (2026-11-30) — OpenSpec change [`harden-preset-file-input`](openspec/changes/harden-preset-file-input/proposal.md). `level_db` is clamped to −60…+72 dB (`PAD_LEVEL_DB_RANGE`) on deserialize, in `KitPad::from_params` and in `build`. `"level_db": 800` now loads at +72 dB (gain 3981, was `inf`) and saves back as 72. The 120 factory pads keep the gains their files store. Tests: `kit::tests::an_absurd_pad_level_loads_at_the_bound`, `factory_kit_pad_gains_are_unchanged`.
 
 `src/kit/mod.rs:197`: `gain: 10f32.powf(self.level_db / 20.0)`
 
@@ -305,14 +306,14 @@ A fix applied to one path and not the other is the classic drift risk. Some of t
 - ~~**N6.** `src/voice/mod.rs:940-944`: the ADSR's `Sustain` arm checks `!self.active` to enter Release, but `release_force_envelope` already moves the phase to Release on note-off. The branch is unreachable. Remove it with the C1 fix.~~ **FIXED** (2026-11-30, [`fix-specialty-adsr-release`](openspec/changes/fix-specialty-adsr-release/proposal.md)): removed; `a_note_released_in_sustain_is_in_release_on_the_next_sample` guards it.
 - **N7.** `src/dsp/envelopes/mod.rs:10-11`: `#[derive]` sits between the doc comments, so the struct's doc is split. Also, `process_sample` divides `1.0 / sample_rate` every sample, and the voice calls `mseg.set_sample_rate` every sample (`voice/mod.rs:957`). Cache `dt` when the rate changes.
 - **N8.** `src/lib.rs:1385-1386`: `URL` and `EMAIL` are empty, so hosts show blank vendor links. Set `URL` to `https://corrosion-vst.org/`.
-- **N9.** `src/kit/mod.rs` (`KitPad::params`): `.expect("pad values parse as a preset")` turns a bad value in data into a panic. It runs in `initialize` and on the GUI thread. Return a `Result` and skip the pad with a log line.
+- ~~**N9.**~~ `src/kit/mod.rs` (`KitPad::params`): `.expect("pad values parse as a preset")` turns a bad value in data into a panic. It runs in `initialize` and on the GUI thread. Return a `Result` and skip the pad with a log line. **FIXED** (2026-11-30, [`harden-preset-file-input`](openspec/changes/harden-preset-file-input/proposal.md)): `params()` returns a `Result` and skips non-finite stored values (a `1e40` loads that parameter at its default); a pad the loader still rejects leaves its key empty with a `nih_log!` line, in `KitTable::load` and in the editor. Both cases panicked before. Tests: `a_non_finite_pad_value_loads_at_its_default`, `a_pad_the_parser_rejects_leaves_only_its_key_empty`, `selecting_a_pad_that_cannot_be_built_loads_nothing`.
 - **N10.** Several stages have silent safety clamps that shape loud signals:
   - the HRTF spread at ±1.5 (`hrtf_spread.rs:109`);
   - the body at ±10 per mode and ±1 overall;
   - the drive at ±1, the filter's saturators.
 
   These are fine as guards, but document them in ARCHITECTURE so nobody mistakes them for the diode stage.
-- **N11.** `src/presets/mod.rs:1122`: Import reads any picked file whole (`read_to_string`) before it checks it. Choosing a multi-gigabyte file by mistake would stall the editor. Check `metadata().len()` against a limit (for example 1 MB) first.
+- ~~**N11.**~~ `src/presets/mod.rs:1122`: Import reads any picked file whole (`read_to_string`) before it checks it. Choosing a multi-gigabyte file by mistake would stall the editor. Check `metadata().len()` against a limit (for example 1 MB) first. **FIXED** (2026-11-30, [`harden-preset-file-input`](openspec/changes/harden-preset-file-input/proposal.md)): `MAX_PRESET_FILE_BYTES` = 4 MB (a full 128-pad kit is 498 KB), checked from the metadata and bounded while reading, in `Preset::load` (so the user-folder scan too) and Import; such files count as skipped. Tests: `an_oversized_file_is_skipped_on_import`, `the_user_folder_scan_skips_an_oversized_file`, `a_file_at_the_limit_still_loads`, `a_full_128_pad_kit_imports`.
 
 ---
 
@@ -332,7 +333,7 @@ A fix applied to one path and not the other is the classic drift risk. Some of t
 
 - **Network:** none. Nothing listens or connects.
 - **File I/O:** only on the GUI thread or in `initialize`: presets, import/export, Open folder. Paths come from the system dialog or from sanitized names.
-- **Untrusted input** (preset files, project state): parsed by `serde_json`, migrated, then rebuilt through the parameter constructors, which clamp. The exceptions are R7 (`level_db`), N9 (`expect`) and N11 (unbounded read).
+- **Untrusted input** (preset files, project state): parsed by `serde_json`, migrated, then rebuilt through the parameter constructors, which clamp. The exceptions were R7 (`level_db`), N9 (`expect`) and N11 (unbounded read); all three are fixed (2026-11-30, [`harden-preset-file-input`](openspec/changes/harden-preset-file-input/proposal.md)), so there are none left.
 - **`unsafe`:** the kit seqlock (F1), and parameter pointers taken from the plugin's own `param_map` (editor and kit), which outlive their users. No other `unsafe` was found in the audio path.
 - **Dependencies:** `rfd` 0.18 (GUI only) and the vendored `nih_log` patch, which replaces `atty` (Dependabot alerts #1 and #2). No new findings.
 
