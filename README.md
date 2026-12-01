@@ -327,7 +327,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 - **MSEG PingPong** loops between the chosen loop stages instead of always Decay → Sustain.
 - **Real stick-slip for the Bow**: today the bow never sticks; a real stick-slip needs the bowed chord presets re-voiced by ear.
 - **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
-- **The web editor at a device pixel ratio above 1** (HiDPI laptops, phones): the canvas is cut off and blurry.
 
 **Left open by the 2026-07-07 review:**
 

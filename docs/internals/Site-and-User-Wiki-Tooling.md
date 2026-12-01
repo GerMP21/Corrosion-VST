@@ -278,7 +278,7 @@ After an editor layout change, rerun it and check that the `<Screenshot>` callou
 | `fetch-nih-plug.sh` | The patched NIH-plug ([Web App](Web-App)). |
 | `serve.cjs` | Static server with the host's redirect and 404 rules. |
 | `site.cjs` | Headless check of the site shell: the three calls to action visible at 1280 × 720 and resolving, `/play` redirecting to `/play/`, an unknown path giving the themed 404 that links home, no sideways scroll at phone width. External links only checked with `CHECK_EXTERNAL=1`. |
-| `smoke.cjs`, `features.cjs` | Headless checks of the web app ([Web App](Web-App#tests)). |
+| `smoke.cjs`, `dpr.cjs`, `features.cjs` | Headless checks of the web app: playing, the canvas at device pixel ratios 1, 1.5 and 2, the page features ([Web App](Web-App#tests)). |
 | `screenshots.cjs`, `home-screenshot.cjs` | Screenshots, above. |
 | `bench-engine.mjs`, `bench-presets.mjs` | The engine wasm's cost per 128-frame block in Node's V8, by quality and voice count, or for named presets with held chords. |
 

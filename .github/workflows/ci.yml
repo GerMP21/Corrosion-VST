@@ -206,6 +206,7 @@ jobs:
           sleep 1
           node scripts/site.cjs http://127.0.0.1:8787/
           node scripts/smoke.cjs http://127.0.0.1:8787/
+          node scripts/dpr.cjs http://127.0.0.1:8787/
           node scripts/features.cjs http://127.0.0.1:8787/ ../presets/factory/bass/tank_boom_bass.corrosion-preset
 
   # The user guide (`add-user-guide`): its checks (twins, coverage, Spanish

@@ -35,10 +35,11 @@ const wait = (page, ms) => page.waitForTimeout(ms);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "corrosion-shots-"));
   const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });
   // A 3200 px window gives a 2560 px editor (80 % of the width), twice the
-  // 1280 px the regions are measured at, for sharp text. Not a 1600 px window
-  // at deviceScaleFactor 2: the web editor sizes its canvas for a device
-  // pixel ratio of 1 and cuts off below 1408 / ratio CSS px (reported to the
-  // maintainer, 2026-11-14). The canvas is 1.1 times as tall as it is wide.
+  // 1280 px the regions are measured at, for sharp text. A 1600 px window at
+  // deviceScaleFactor 2 now shows the whole editor too (`fix-web-canvas-dpr`;
+  // headless Chromium's ratio emulation used to cut it off), but switching
+  // would re-shoot every committed screenshot for no gain. The canvas is 1.1
+  // times as tall as it is wide.
   const page = await browser.newPage({ viewport: { width: 3200, height: 3000 }, deviceScaleFactor: 1 });
   const fresh = async () => {
     await page.goto(new URL("play/", base).href);
