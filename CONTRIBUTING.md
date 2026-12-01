@@ -186,7 +186,7 @@ Windows with MSVC.
 | Docs | `cargo doc --no-deps --no-default-features` (should add no warnings) |
 | Internals wiki | `cargo test --no-default-features --test internals_wiki` |
 | Third-party notices | `python3 scripts/third_party_notices.py --check` (after a dependency change, run it without `--check` and commit `THIRD-PARTY-NOTICES.md`) |
-| Format, lint, tests, editor tests, a render check and the Linux bundle, in one go (Linux) | `./scripts/verify-local.sh` |
+| Format, lint, tests, editor tests, real-time safety, docs, the benchmark compile, a render check and the Linux bundle, in one go (Linux) | `./scripts/verify-local.sh` |
 | Wiki | `cd web/guide && npm ci && npm run check -- --complete && npm run build` |
 | Web app | `web/scripts/build.sh` (writes `web/dist`) |
 

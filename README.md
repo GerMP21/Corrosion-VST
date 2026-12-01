@@ -237,7 +237,8 @@ CORROSION_WINDOWS_TARGET=x86_64-pc-windows-gnu scripts/bundle.sh windows
 # Offline debug renderer (suites: family, rust, damage, aliasing, all)
 cargo run --target x86_64-unknown-linux-gnu --bin render -- --suite all
 
-# Render all presets to stereo WAVs + manifest in output/, through the plugin's
+# Render the 214 factory presets (subfolders included) to stereo WAVs named
+# <folder>__<name>.wav + manifest in output/, through the plugin's
 # own output path (voices, drive, post chain, output gain, limiter). Defaults:
 # note 60, velocity 127, released at 1 s, 2 s long, 48 kHz. Options: --note,
 # --velocity, --note-off, --duration, --sample-rate, --contains, --limit, --out-dir
@@ -259,7 +260,8 @@ The repository's `.cargo/config.toml` defaults unqualified `cargo` commands to `
 If you have the tools installed, the local validation flow is:
 
 ```bash
-# Full local verification lane that mirrors the Linux CI
+# CI's Linux checks job, the notices check and a Linux bundle (not the validators,
+# the web and Wiki jobs, or Windows/macOS: see the script's header)
 ./scripts/verify-local.sh
 
 # Or run the major steps manually
@@ -282,7 +284,7 @@ scripts/bundle.sh linux release
 - **bundle**: VST3 and CLAP built on each platform's own runner (macOS universal and ad-hoc signed), their layout checked, then validated with clap-validator and pluginval;
 - **nightly**: after a fully green run on `main`, the `nightly` pre-release is replaced with that commit's six zips. Runs on `dev` and pull requests never publish, and a failing run leaves the previous nightly in place.
 
-DAW smoke tests (`tests/daw/`) remain manual. The aliasing tests assert the whole chain at Render stays under −18 dB (`offline::tests::render_mode_alias_ratio_stays_within_budget`; the Lorenz drive isn't oversampled), that Render beats Eco (`higher_quality_reduces_alias_ratio`), and that the clipper alone, with and without the hard clamp after it, folds a 5 kHz tone at twice the ceiling back at least 40 dB down in Normal and 60 dB in Render (`clipper_alias_bounds_hold`, `clipper_alias_bounds_hold_through_the_hard_clamp`). The factory bank tests check counts, determinism, a quality floor for every preset and drum pad, and each folder's character.
+DAW checks remain manual: `docs/REAPER_TESTING.md` has the recipe for loading the plugin in REAPER from a Linux machine. The aliasing tests assert the whole chain at Render stays under −18 dB (`offline::tests::render_mode_alias_ratio_stays_within_budget`; the Lorenz drive isn't oversampled), that Render beats Eco (`higher_quality_reduces_alias_ratio`), and that the clipper alone, with and without the hard clamp after it, folds a 5 kHz tone at twice the ceiling back at least 40 dB down in Normal and 60 dB in Render (`clipper_alias_bounds_hold`, `clipper_alias_bounds_hold_through_the_hard_clamp`). The factory bank tests check counts, determinism, a quality floor for every preset and drum pad, and each folder's character.
 
 Benchmarks are local and manual: `cargo bench --no-default-features --target x86_64-unknown-linux-gnu --bench performance` measures voice rendering, stochastic excitation, post-processing and offline rendering. Run-to-run noise is ±10–15 %; compare within one run (`scripts/bench_ratios.py`).
 
@@ -335,16 +337,14 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **From the 2026-11-14 code review:**
 
-- **Critical (C1):** Pneumatic Jet, Electromagnetic Hum and Particle Rain never stop if Env Sustain is 0 and the note is released before the decay ends; with a low sustain, Release also lasts longer than set.
 - **Space** (R1, R2): switching the Space mode away and back replays a stale Factory tail and cuts the wet signal at once; Space Amount steps once per block instead of gliding.
 - **Width** (R3) drops 3.7 dB as it leaves 0.
 - **Sample rate** (R4): Listener Proximity and the spring's dispersion sound different at 44.1, 48 and 96 kHz.
 - **Corrugated Drag** (R5) loses ridge-rate precision on notes held for a minute or more.
 - **To decide by ear:** Drone mode's forced loop steps the friction envelope from sustain to peak every MSEG Decay (R6); the Lorenz drive folds loud peaks back down (R8).
-- **Input hardening** (R7, N9, N11): clamp a kit pad's level from files, skip a bad pad instead of panicking, and limit the size of imported files.
 - **Clicks and zipper** (O5, O9): Echo Delay Time, Factory Size and Spring Tank Size jump their delays; changing Quality clears the clipper's filters.
 - **Performance** (O1–O4): the post chain is reconfigured every block, and the FEM body, the filter's drift and the strike-position wander compute per sample what could be cached.
-- **Code health** (O6–O8, N1–N8, N10): split the largest files, merge the duplicated mono and stereo render paths, and the smaller tidy-ups the review lists.
+- **Code health** (O6–O8, N1–N5, N7, N8, N10): split the largest files, merge the duplicated mono and stereo render paths, and the smaller tidy-ups the review lists.
 
 **Found while writing the Internals wiki (2026-11-19):**
 
@@ -356,7 +356,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 - **Spread Width's help** says higher is wider; the code narrows.
 - **Metal Chain's Spread** is dead below 50 ms.
 - **A Kit preset saved with no pads** loads as Tonal (to decide).
-- **Tools:** `render_presets` finds no presets by default, and the `nightly` release doesn't wait for the web and Wiki jobs.
 - About 30 stale comments and doc passages, listed in the backlog.
 
 **Deferred features:**

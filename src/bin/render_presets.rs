@@ -1,4 +1,6 @@
 //! Render every preset to a stereo WAV, plus a manifest of debug metrics.
+//! The default `--preset-dir presets/factory` walks its subfolders and renders
+//! the whole factory bank, one `<folder>__<name>.wav` per preset.
 //!
 //! Each preset is loaded into a real plugin instance and rendered with
 //! `corrosion::offline::render_preset`, the plugin's own output path (voices,
@@ -33,6 +35,8 @@ struct Args {
     note_off: f32,
     #[arg(long, default_value_t = 48_000)]
     sample_rate: u32,
+    /// Only presets whose output name (folders joined by `__`, then the file
+    /// name) contains this text.
     #[arg(long)]
     contains: Option<String>,
     #[arg(long)]
@@ -135,22 +139,38 @@ fn summarize_frames(frames: &[(f32, f32)]) -> SampleSummary {
     }
 }
 
+/// Every `.corrosion-preset` under `preset_dir`, in its subfolders too (the
+/// factory bank keeps every preset in one), sorted.
 fn collect_preset_paths(preset_dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut presets = Vec::new();
-
-    for entry in fs::read_dir(preset_dir)? {
-        let path = entry?.path();
-        if path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext == "corrosion-preset")
-        {
-            presets.push(path);
+    let mut folders = vec![preset_dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext == "corrosion-preset")
+            {
+                presets.push(path);
+            }
         }
     }
 
     presets.sort();
     Ok(presets)
+}
+
+/// The output file's name, without extension, for the preset at `path`: its
+/// path under `preset_dir` with the folders joined by `__`
+/// (`experimental__bow__pipe`), so presets with the same file name in
+/// different folders get different files in the flat `--out-dir`.
+fn output_stem(preset_dir: &Path, path: &Path) -> Option<String> {
+    let relative = path.strip_prefix(preset_dir).ok()?.with_extension("");
+    let parts: Option<Vec<&str>> = relative.iter().map(|part| part.to_str()).collect();
+    Some(parts?.join("__"))
 }
 
 fn ensure_valid_args(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
@@ -183,9 +203,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(contains) = &args.contains {
         preset_paths.retain(|path| {
-            path.file_stem()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.contains(contains))
+            output_stem(preset_dir, path).is_some_and(|name| name.contains(contains))
         });
     }
 
@@ -222,9 +240,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for preset_path in preset_paths {
         let preset = Preset::load(&preset_path)?;
-        let stem = preset_path
-            .file_stem()
-            .and_then(|name| name.to_str())
+        let stem = output_stem(preset_dir, &preset_path)
             .ok_or_else(|| format!("Invalid preset filename: {}", preset_path.display()))?;
 
         let output_path = out_dir.join(format!("{stem}.wav"));
@@ -277,6 +293,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec "Default command renders the bank": the default `--preset-dir`
+    /// finds all 214 factory presets, each with its own output name.
+    #[test]
+    fn the_default_preset_dir_finds_the_whole_bank_with_unique_names() {
+        let args = Args::parse_from(["render_presets"]);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(&args.preset_dir);
+        let paths = collect_preset_paths(&dir).expect("read the factory bank");
+        assert_eq!(paths.len(), 214, "presets found");
+        let names: std::collections::BTreeSet<String> = paths
+            .iter()
+            .map(|path| output_stem(&dir, path).expect("output name"))
+            .collect();
+        assert_eq!(names.len(), paths.len(), "output names collide");
+        assert!(names.contains("experimental__bow__pipe"), "{names:?}");
+        assert!(names.contains("experimental__drumstick__pipe"));
+    }
 
     /// Spec "Regenerated audition set": the WAV the tool writes holds the
     /// offline renderer's output for the preset, quantized to 16 bits.

@@ -369,9 +369,11 @@ jobs:
           if-no-files-found: error
 
   # Replace the rolling `nightly` pre-release with this commit's six zips,
-  # after every job passed, on pushes to main and manual runs on main.
+  # after every job passed (bundle, which needs checks and runs the
+  # validators, plus the web app and the user Wiki), on pushes to main and
+  # manual runs on main.
   nightly:
-    needs: bundle
+    needs: [bundle, web, guide]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     # Publishing runs never overlap; the newest publishes last.

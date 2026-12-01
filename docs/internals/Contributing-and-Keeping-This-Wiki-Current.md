@@ -82,7 +82,7 @@ Every change passes these before it's committed. CI runs them again on all platf
 | User Wiki | `npm run check -- --complete` in `web/guide/`, when the user Wiki or its data changed |
 | Web app | `web/scripts/build.sh`, when the web app changed |
 
-Set `CARGO_BUILD_TARGET` to your host first ([Building and Bundling](Building-and-Bundling#targets)). `./scripts/verify-local.sh` runs most of the Rust checks and the Linux bundle in one go.
+Set `CARGO_BUILD_TARGET` to your host first ([Building and Bundling](Building-and-Bundling#targets)). `./scripts/verify-local.sh` runs CI's Linux checks and the Linux bundle in one go.
 
 Depending on what changed, also:
 

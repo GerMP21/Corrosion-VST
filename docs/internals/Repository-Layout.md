@@ -94,7 +94,7 @@ All five are thin command-line wrappers around library code, so tests can call t
 | Binary | Run as | What it does |
 |---|---|---|
 | `render` | `cargo run --bin render -- --suite family\|rust\|damage\|all\|aliasing` | Deterministic offline comparison renders (`offline::OfflineRenderer`) into `output/offline` by default; `--suite aliasing` measures alias-like residual energy in the post chain. |
-| `render_presets` | `cargo run --release --bin render_presets` | Renders presets to stereo WAVs plus a manifest, through `offline::render_preset`, the plugin's own output path. |
+| `render_presets` | `cargo run --release --bin render_presets` | Renders presets (by default the whole factory bank, subfolders included) to stereo WAVs plus a manifest, through `offline::render_preset`, the plugin's own output path. |
 | `seed_presets` | `cargo run --release --bin seed_presets` | Levels the factory bank built in `src/presets/factory/`, writes `presets/factory/` and `src/presets/factory/levels.rs`. See [Factory Bank](Factory-Bank). |
 | `export_guide_data` | `cargo run --bin export_guide_data` | Writes the user Wiki's `parameters.json` and `models.json` from the parameters, control tables and models. |
 | `render_guide_clips` | run by `scripts/build-guide-clips.sh` | Renders the user Wiki's audio clips and `clips.json`. See [Site and User Wiki Tooling](Site-and-User-Wiki-Tooling). |
@@ -124,9 +124,9 @@ All five are thin command-line wrappers around library code, so tests can call t
 | Directory | What it holds |
 |---|---|
 | `src/` | The crate (table above). |
-| `tests/` | Integration tests (`no_alloc.rs`, `preset_roundtrip.rs`, `internals_wiki.rs`, …), fixtures in `tests/fixtures/` (the golden mode-bank hashes, the legacy preset corpus), and REAPER smoke scripts in `tests/daw/`. See [Testing](Testing). |
+| `tests/` | Integration tests (`no_alloc.rs`, `preset_roundtrip.rs`, `internals_wiki.rs`, …), fixtures in `tests/fixtures/` (the golden mode-bank hashes, the legacy preset corpus), and `AGENTS.md`, a guide for coding agents. See [Testing](Testing). |
 | `benches/` | `performance.rs`, the Criterion harness. See [Benchmarks and Performance](Benchmarks-and-Performance). |
-| `scripts/` | Bundling (`bundle.sh`, `check_bundle.sh`), validation (`validate-plugins.sh`), the local CI mirror (`verify-local.sh`), WAV checks, benchmark ratios, the third-party notices generator, the guide clip build and the wiki publisher. Old scripts live in `scripts/archive/`. |
+| `scripts/` | Bundling (`bundle.sh`, `check_bundle.sh`), validation (`validate-plugins.sh`), the local run of CI's Linux checks (`verify-local.sh`), WAV checks, benchmark ratios, the third-party notices generator, the guide clip build and the wiki publisher. Old scripts live in `scripts/archive/`. |
 | `web/` | The web workspace (`engine/`, `editor/`), the page that hosts them (`www/`), the site's home and 404 (`site/`), shared design tokens (`theme/`), the user Wiki (`guide/`, an Astro Starlight project), build and test scripts (`scripts/`), the Cloudflare config (`wrangler.toml`) and the NIH-plug patch. `dist/`, `target/` and `vendor/` are build products, not in git. |
 | `presets/` | The factory bank on disk, `presets/factory/<folder>/…`, written by `seed_presets` and embedded into the editor. |
 | `docs/` | `ARCHITECTURE.md` (the as-built record), `BACKLOG.md`, `PRD.md`, `REAPER_TESTING.md`, the aspirational DSP notes in `original-specs/`, old reviews in `archive/`, and this wiki in `internals/`. |

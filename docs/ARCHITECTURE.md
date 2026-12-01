@@ -298,6 +298,7 @@ src/
   bin/
     render.rs         CLI: --suite family|rust|damage|all|aliasing
     render_presets.rs CLI: preset batch renderer → stereo WAVs via offline::render_preset
+                      (walks --preset-dir's subfolders: the default renders the whole factory bank)
     seed_presets.rs   Levels and writes the factory bank and levels.rs
     export_guide_data.rs   Writes the guide's parameters.json and models.json
     render_guide_clips.rs  Renders the guide's clips and clips.json
@@ -1038,8 +1039,8 @@ The plugin also runs in a browser, with the same engine and editor, as two WebAs
 
 | Component | Purpose |
 |---|---|
-| `.github/workflows/ci.yml` | Runs on `dev`, `main`, `web`, fork pull requests and by hand (`extend-ci-windows-linux-macos`). `checks` on Linux (fmt, clippy `-D warnings`, musl tests, gnu GUI lane, `no_alloc`, docs with warnings denied, benchmarks compiled, renderer smoke and WAV check), Windows MSVC and macOS (clippy, tests, GUI lane, renderer smoke, `no_alloc`; on Windows that step turns on nih-plug's `assert_process_allocs`, which `Cargo.toml` leaves off there, and `the_checker_is_armed` proves the checker is installed on every platform). `bundle`: native VST3 and CLAP per platform with `scripts/bundle.sh` (macOS universal, ad-hoc signed), `scripts/check_bundle.sh`, clap-validator and pluginval. `nightly`: replaces the rolling `nightly` pre-release after a fully green run on main. `web`: the web workspace's fmt, clippy (native and wasm), engine/bridge/no_alloc tests, the deploy build script, and the page in headless Chromium. `guide`: the guide's `npm ci`, `npm run check` and build (Node 22.23.4) |
-| `scripts/verify-local.sh` | local mirror of CI |
+| `.github/workflows/ci.yml` | Runs on `dev`, `main`, `web`, fork pull requests and by hand (`extend-ci-windows-linux-macos`). `checks` on Linux (fmt, clippy `-D warnings`, musl tests, gnu GUI lane, `no_alloc`, docs with warnings denied, benchmarks compiled, renderer smoke and WAV check), Windows MSVC and macOS (clippy, tests, GUI lane, renderer smoke, `no_alloc`; on Windows that step turns on nih-plug's `assert_process_allocs`, which `Cargo.toml` leaves off there, and `the_checker_is_armed` proves the checker is installed on every platform). `bundle`: native VST3 and CLAP per platform with `scripts/bundle.sh` (macOS universal, ad-hoc signed), `scripts/check_bundle.sh`, clap-validator and pluginval. `nightly`: replaces the rolling `nightly` pre-release after a fully green run on main (`needs: [bundle, web, guide]` since `fix-test-and-ci-scripts`; it used to wait only for `bundle`). `web`: the web workspace's fmt, clippy (native and wasm), engine/bridge/no_alloc tests, the deploy build script, and the page in headless Chromium. `guide`: the guide's `npm ci`, `npm run check` and build (Node 22.23.4) |
+| `scripts/verify-local.sh` | CI's Linux `checks` job (fmt, clippy, tests, GUI lane, `no_alloc`, docs with warnings denied, bench compile, render smoke) plus notices and a Linux bundle; its header names what it skips (validators, web, guide, Windows/macOS) |
 | `scripts/validate-plugins.sh` | optional `pluginval` + `clap-validator` wrapper |
 | `scripts/check_wav.py` / `analyze_wav.py` / `check_clicks.py` | offline artifact validation |
 | `benches/performance.rs` | Criterion harness (voice, dense excitation, post chain, idle, offline, the plugin's whole output path via `offline::PresetRenderer`) |

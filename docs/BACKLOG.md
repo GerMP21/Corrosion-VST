@@ -256,25 +256,6 @@ pages describe the code as it is today, so each fix also updates its page.
 
 ## Testing and release infrastructure
 
-- [ ] **[BUG] `render_presets` finds no presets by default.** Its
-  `--preset-dir` defaults to `presets/factory`, but it only reads that folder's
-  top level and every factory preset sits in a subfolder
-  (`src/bin/render_presets.rs:138-182`). Found by reading the code, not run.
-  *Accept:* it walks subfolders (or the default points at a folder with
-  presets), and the documented default command renders the bank.
-- [ ] **[BUG] `nightly` doesn't wait for the `web` and `guide` jobs.** It needs
-  only `bundle`, which needs only `checks`, so a nightly can publish while the
-  web app or the user Wiki fails, despite the workflow's comment ("after every
-  job passed", `.github/workflows/ci.yml` around line 339). *Accept:* `nightly`
-  needs every job, or the comment and `docs/ARCHITECTURE.md` say what it
-  waits for.
-- [ ] **[CHORE] `tests/daw/` and `verify-local.sh` promise more than they do.**
-  The DAW scripts are placeholders that render nothing and CI doesn't run;
-  `verify-local.sh` skips `cargo doc`, the separate `no_alloc` step, the
-  validators and the web and guide jobs, though it says it mirrors CI.
-  `tests/AGENTS.md` points at a missing `.sisyphus/evidence/` folder.
-  *Accept:* the scripts do what their descriptions say, or the descriptions
-  say what they do.
 - [ ] **[MISSING] DAW smoke automation** (REAPER / Bitwig / Ardour / Live / FL).
   Manual today: REAPER on Linux, in the development sessions (`docs/REAPER_TESTING.md`).
 - [ ] **[MISSING] Visual regression tests for the GUI.** The GUI lane drives

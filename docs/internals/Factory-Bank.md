@@ -195,7 +195,7 @@ Traps:
 
 ## The legacy corpus
 
-[`tests/fixtures/presets/legacy`](https://github.com/GerMP21/Corrosion-VST/tree/main/tests/fixtures/presets/legacy) holds the 50 presets of the old placeholder bank. They are not part of the factory bank. Tests that need one specific preset read them (the benchmark's and `render_presets`' default is `sheet_lightning`), and they double as a check that old files keep loading through the migrations. Don't regenerate them. See [Testing](Testing).
+[`tests/fixtures/presets/legacy`](https://github.com/GerMP21/Corrosion-VST/tree/main/tests/fixtures/presets/legacy) holds the 50 presets of the old placeholder bank. They are not part of the factory bank. Tests that need one specific preset read them (the benchmark and `render_presets`' test use `sheet_lightning`), and they double as a check that old files keep loading through the migrations. Don't regenerate them. See [Testing](Testing).
 
 ## Source files
 

@@ -30,7 +30,7 @@ Practical notes:
 - **Set a target first.** `.cargo/config.toml` defaults every command to `x86_64-pc-windows-gnu` (the maintainer's machine). On Linux, `export CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu`. See [Building and Bundling](Building-and-Bundling#targets).
 - **`[profile.test]` has `opt-level = 1`.** Tests render many seconds of audio; level 1 keeps debug assertions and overflow checks and still cuts run time several-fold. The real-time lane needs a debug profile, and this is one.
 - `cargo test --workspace` covers only the plugin crate. The web app is a separate Cargo workspace in `web/` with its own tests (`cargo test -p corrosion-web-engine`), run by CI's `web` job; see [Web App](Web-App).
-- `./scripts/verify-local.sh` runs format, notices, clippy, the CI lane, the GUI lane on gnu, a render smoke test and the Linux bundle in one go; it does not run `no_alloc` separately or `cargo doc`. See [Building and Bundling](Building-and-Bundling#the-full-local-lane-scriptsverify-localsh).
+- `./scripts/verify-local.sh` runs every step of CI's Linux `checks` job (format, clippy, the CI lane, the GUI lane on gnu, `no_alloc`, docs with warnings denied, the benchmark compile, a render smoke test), the notices check and the Linux bundle in one go; it doesn't run the validators, the web and Wiki jobs or other platforms. See [Building and Bundling](Building-and-Bundling#the-full-local-lane-scriptsverify-localsh).
 - CI's exact steps are on [CI and Releases](CI-and-Releases).
 
 ## Integration tests (`tests/`)
@@ -61,8 +61,8 @@ Each file in `tests/` is its own test binary that links the `corrosion` library 
 Two items under `tests/` are not Rust:
 
 - **`tests/fixtures/`**: inputs shared by tests (next section).
-- **`tests/daw/`**: two shell scripts from the project's early milestones. `run-reaper.sh` checks that `reaper` is on `PATH` and that `target/bundled/linux/Corrosion.vst3` exists, then prints notes; `gate-2-smoke.sh` starts REAPER briefly and greps its plugin cache for Corrosion. Neither renders audio and nothing runs them in CI. The current way to check the plugin in a host is the manual recipe in `docs/REAPER_TESTING.md`, summarised on [Building and Bundling](Building-and-Bundling#checking-in-reaper-from-a-cloud-session).
-- **`tests/AGENTS.md`**: a short guide for coding agents working in `tests/`: deterministic metric assertions over subjective claims, repo-root-relative fixture paths, `check_wav.py` and `check_clicks.py` for rendered WAVs. Its mention of a `.sisyphus/evidence/` folder refers to a folder that doesn't exist in the repository.
+- **No DAW test yet.** Two early REAPER scripts used to sit in `tests/daw/`; they rendered nothing and one printed "PASSED" whenever REAPER and a bundle existed, so they were removed. The way to check the plugin in a host is the manual recipe in `docs/REAPER_TESTING.md`, summarised on [Building and Bundling](Building-and-Bundling#checking-in-reaper-from-a-cloud-session).
+- **`tests/AGENTS.md`**: a short guide for coding agents working in `tests/`: where the integration tests and fixtures are, deterministic metric assertions over subjective claims, repo-root-relative fixture paths, `check_wav.py` and `check_clicks.py` for rendered WAVs, and `docs/REAPER_TESTING.md` for host checks.
 
 ## Unit tests in `src/`
 
@@ -205,9 +205,9 @@ The resonator-level CLI. `--suite` picks what to write into `--out-dir` (default
 
 ### `render_presets` (`src/bin/render_presets.rs`)
 
-The plugin-level CLI: every `.corrosion-preset` in `--preset-dir` rendered through `render_preset` to a stereo 16-bit WAV in `--out-dir` (default `output`), plus `preset_render_manifest.txt` with peak, RMS, a bit checksum and the behaviour metrics per preset. One note (`--note`, default 60) at `--velocity` (MIDI 0–127, default 127), released at `--note-off` seconds (default 1) of a `--duration` (default 2 s) render. `--contains` filters by file name and `--limit` caps the count.
+The plugin-level CLI: every `.corrosion-preset` under `--preset-dir` (default `presets/factory`, subfolders included) rendered through `render_preset` to a stereo 16-bit WAV in `--out-dir` (default `output`), plus `preset_render_manifest.txt` with peak, RMS, a bit checksum and the behaviour metrics per preset. One note (`--note`, default 60) at `--velocity` (MIDI 0–127, default 127), released at `--note-off` seconds (default 1) of a `--duration` (default 2 s) render. `--contains` filters by output name and `--limit` caps the count.
 
-It reads only the top level of `--preset-dir`, not subfolders. The default, `presets/factory`, has its presets in subfolders (`bass/`, `lead/`, …), so point it at one folder: `--preset-dir presets/factory/bass`. Its test `written_wav_equals_the_quantized_offline_render` checks that the file holds exactly the offline render, quantised to 16 bits.
+The factory bank keeps every preset in a subfolder (`bass/`, `experimental/bow/`, …), and file names repeat across folders (nine `pipe.corrosion-preset`s under `experimental/`), so `collect_preset_paths` walks subfolders and `output_stem` names each WAV after the preset's path under `--preset-dir`, folders joined by `__` (`experimental__bow__pipe.wav`): the plain command writes all 214 presets, about 15 s in release, into one flat folder. `the_default_preset_dir_finds_the_whole_bank_with_unique_names` checks the default finds 214 presets with 214 different names. Its other test `written_wav_equals_the_quantized_offline_render` checks that the file holds exactly the offline render, quantised to 16 bits.
 
 The user Wiki's audio clips have their own renderer, `render_guide_clips`; see [Site and User Wiki Tooling](Site-and-User-Wiki-Tooling).
 
@@ -249,7 +249,6 @@ If a check is marked `#[ignore]` in the file, add `-- --include-ignored` to run 
 - [`tests/bow_exciter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/bow_exciter.rs): Bow sustains and differs from Hand Strike
 - [`tests/chain_distinct.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/chain_distinct.rs): Chain is the roughest object
 - [`tests/damage_rattle.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/damage_rattle.rs): Damage keeps the note and adds variation
-- [`tests/daw`](https://github.com/GerMP21/Corrosion-VST/tree/main/tests/daw): early REAPER smoke scripts, not run by CI
 - [`tests/drive_dynamics.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/drive_dynamics.rs): `apply_drive` unity, bounds and crest factor
 - [`tests/fixtures`](https://github.com/GerMP21/Corrosion-VST/tree/main/tests/fixtures): mode-bank hashes, the legacy preset corpus, a minimal version-1 preset
 - [`tests/internals_wiki.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/internals_wiki.rs): this wiki's checks

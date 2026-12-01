@@ -16,9 +16,11 @@ flowchart LR
     T --> G["guide"]
     C --> B["bundle<br/>linux · windows · macos"]
     B --> N["nightly<br/>(main only)"]
+    W --> N
+    G --> N
 ```
 
-The same graph in words: `checks`, `web` and `guide` start in parallel. `bundle` waits for all three `checks` jobs. `nightly` waits for all three `bundle` jobs and runs only on `main`. `web` and `guide` are not dependencies of `bundle` or `nightly`.
+The same graph in words: `checks`, `web` and `guide` start in parallel. `bundle` waits for all three `checks` jobs. `nightly` waits for all three `bundle` jobs and for `web` and `guide`, and runs only on `main`. `web` and `guide` are not dependencies of `bundle`.
 
 ### Triggers and concurrency
 
@@ -100,13 +102,13 @@ Then **Package**: copy `LICENSE` and `THIRD-PARTY-NOTICES.md` into `target/bundl
 
 ### `nightly`: the rolling pre-release
 
-Runs after every `bundle` job succeeds, only for a push or a manual run on `refs/heads/main`. Its own concurrency group `nightly` never cancels, so publishes don't overlap and the newest publishes last. With `contents: write`:
+Runs after every `bundle` job, `web` and `guide` succeed, only for a push or a manual run on `refs/heads/main`. Its own concurrency group `nightly` never cancels, so publishes don't overlap and the newest publishes last. With `contents: write`:
 
 1. Download all `bundle` artifacts into `dist/` and require exactly six zips: `Corrosion-{linux-x86_64,windows-x86_64,macos-universal}-{vst3,clap}.zip`.
 2. Write release notes: the commit, the fact that every bundle passed its platform's tests, clap-validator and pluginval (strictness 5, no GUI tests) and that no DAW checks are automated, a table of plugin folders per platform, that each zip holds `LICENSE` and `THIRD-PARTY-NOTICES.md`, and the `xattr -dr com.apple.quarantine` command macOS users need because the bundles are ad-hoc signed, not notarized.
 3. `gh release delete nightly --yes --cleanup-tag`, then `gh release create nightly` with the six zips, `--prerelease`, `--target` the commit and the title `Nightly (<short sha>)`.
 
-So the `nightly` tag always points at the last `main` commit whose `checks` and `bundle` jobs passed on all three platforms. Because `nightly` depends only on `bundle`, a failure in the `web` or `guide` job doesn't stop a nightly from publishing.
+So the `nightly` tag always points at the last `main` commit whose `checks` and `bundle` jobs passed on all three platforms and whose web app and user Wiki built and passed their checks. A red `web` or `guide` job blocks the nightly the same way a red bundle does: a pre-release shouldn't ship next to a broken site. The cost is waiting for the slowest of the three.
 
 ### What is cached
 

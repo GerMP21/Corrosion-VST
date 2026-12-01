@@ -30,4 +30,23 @@ Re-checked on `dev` (2026-11-28) by reading the code; none was run yet:
 
 ## Measurements
 
-(filled in during apply: `render_presets` count before/after, `verify-local.sh` run time before/after, first nightly run's timing)
+Measured 2026-12-01 in a cloud container (gnu, x86_64).
+
+**`render_presets` with no arguments:** before, `Error: "No preset files found in presets/factory"` (0 presets); after, 214 WAVs plus the manifest (`preset_count=214`) in 15 s (release, warm build), named `<folder>__<name>.wav`; the nine `experimental/*/pipe` presets give nine files. `the_default_preset_dir_finds_the_whole_bank_with_unique_names` failed first with 0 found.
+
+**`verify-local.sh`:**
+
+| Script | Steps | Time | Result |
+|---|---|---|---|
+| Before (copy of `HEAD`'s script, `CARGO_BUILD_TARGET` exported) | 9 | 332 s | passed |
+| After (no `CARGO_BUILD_TARGET` in the environment) | 12 | 336 s | passed |
+
+Both on a warm cache (the release bundle and the test builds were already compiled; the after run also built the benchmark binary). With a scratch doc warning (an unresolved intra-doc link in `src/kit/mod.rs`) the new script stopped at "==> docs (warnings denied)" with exit 101; reverted.
+
+**`nightly` needs:** `.github/workflows/ci.yml` parses (`yaml.safe_load`), and `jobs.nightly.needs` is `[bundle, web, guide]`. `actionlint` isn't installed here. The nightly runs only on `main`, so its first timing comes with the next merge into `main`; not measured yet.
+
+**As built:**
+- `verify-local.sh` now exports `CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu` unless it's set: before, its unqualified cargo steps followed the repository's Windows default target and only worked when the caller had exported a Linux target.
+- `--contains` matches the output name (folders joined by `__`, then the file name), a superset of the old file-name match.
+- The README's "known issues" still listed C1 and R7/N9/N11, fixed by the two previous changes; removed here.
+- CLAUDE.md and `Factory-Bank.md` said `render_presets`' default was the legacy `sheet_lightning`; it's its test that uses that preset. Corrected.
