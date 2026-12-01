@@ -12,7 +12,7 @@
 
 ## 3. CI and docs
 
-- [ ] 3.1 Run `dpr.cjs` in CI's `web` job after `smoke.cjs`; verify the job passes on the pushed branch
+- [x] 3.1 Run `dpr.cjs` in CI's `web` job after `smoke.cjs`; verify the job passes on the pushed branch
 - [x] 3.2 Update `docs/internals/Web-App.md` (canvas sizing, the new script; `web/scripts/` items stay named), `docs/ARCHITECTURE.md`'s web app section, and the comment in `web/scripts/screenshots.cjs:37-42`; verify `cargo test --no-default-features --test internals_wiki` passes
 - [x] 3.3 Check whether the Wiki (`web/guide/src/content/docs/`, EN and ES) mentions a cut-off editor or HiDPI; update it if so (none found when this change was written); verify `npm run check -- --complete` in `web/guide/`
 
