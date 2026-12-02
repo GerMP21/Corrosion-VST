@@ -207,7 +207,8 @@ A monotonic curve changes the sound of every preset with a high Drive Amount, so
 
 ## Optional
 
-### O1. The post chain is reconfigured from scratch every block
+### ~~O1. The post chain is reconfigured from scratch every block~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`trim-post-chain-per-sample-work`](openspec/changes/trim-post-chain-per-sample-work/proposal.md). `set_sample_rate` on the chain and the output limiters runs only when the host rate changes (`post_chain_rate`, `limiter_rate`, cleared in `initialize` and `reset`); the filter refreshes its coefficients when Component Tolerance changes. Steady settings render bit-identically (`steady_settings_render_identically_without_per_block_reconfiguration`), a rate change still takes effect (`a_rate_change_reconfigures_the_post_chain`). It also fixed O5 in the plugin: the per-block call re-primed the delay glides (`delay_time_automation_glides_through_the_plugin`, `size_automation_glides_through_the_plugin`). Automated Tolerance back to 0 now applies the exact cutoff one block sooner (accepted by the maintainer). Plugin path 0.982× / 1.009× Render (median of 5).
 
 `src/lib.rs:1052` calls `post_chain.set_sample_rate` on every block. Each call:
 - recomputes the `exp()` smoothing coefficients of every stage;
@@ -219,7 +220,8 @@ Then every `set_*_params` call runs, even with nothing changed. The cost is smal
 
 **Fix:** call `set_sample_rate` only when the rate changes (in `prepare`, or guarded by a cached value).
 
-### O2. FEM body: per-sample divisions and work at BODY 0
+### ~~O2. FEM body: per-sample divisions and work at BODY 0~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`trim-post-chain-per-sample-work`](openspec/changes/trim-post-chain-per-sample-work/proposal.md). Per-mode constants precomputed, bit-identical to the per-sample arithmetic (`precomputed_coefficients_match_the_per_sample_arithmetic`, `body_two_is_bit_identical_to_the_per_sample_body`); the body rests at BODY 0 and starts from rest when raised (`raising_body_starts_from_rest`, `body_zero_matches_no_body`; −36 dB difference in the first 50 ms, kept by ear). `post_processing_chain_body_zero` 0.893×.
 
 `src/dsp/post_processing/fem_body.rs:94-115` computes these every sample, for each of its 8 modes:
 - `omega_norm = 2π·f0 / sample_rate` and its square (a division);
@@ -233,13 +235,15 @@ The body also runs while BODY is 0 (`post_chain.rs:218`).
 - Skip the body while the smoothed amount and its target are both 0, clearing its state when it goes idle so it restarts clean.
 - Prove the output is bit-identical when BODY > 0.
 
-### O3. The filter calls `tan()` every sample while Component Tolerance is above 0
+### ~~O3. The filter calls `tan()` every sample while Component Tolerance is above 0~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`trim-post-chain-per-sample-work`](openspec/changes/trim-post-chain-per-sample-work/proposal.md). The drifted coefficients refresh every 4 samples while the cutoff and resonance hold still; every 50 ms window stays within 0.046 dB of a per-sample refresh (`control_rate_drift_tracks_the_per_sample_drift`). 16 samples, as suggested here, moved one window in 200 by 0.119 dB, over the spec's 0.1 dB, so the maintainer chose 4. `post_processing_chain_steady` 0.925×.
 
 `src/dsp/post_processing/wdf_filter.rs` (`process` → `update_coefficients`): with Component Tolerance on, `drifting` is true, so `tan()` runs every sample on both channels. The drift has a 0.3 s time constant.
 
 **Fix:** update the drifted `g` every 16–32 samples, or use a polynomial approximation of `tan` for small changes.
 
-### O4. Strike-position wander recomputes every mode's `sin` per sample
+### ~~O4. Strike-position wander recomputes every mode's `sin` per sample~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`trim-post-chain-per-sample-work`](openspec/changes/trim-post-chain-per-sample-work/proposal.md). While the position moves, an `f64` Chebyshev recurrence gives the weights (one `sin` and one `cos` per sample), within 3e-8 of exact at 96 modes, where the old `f32` formula drifts to 3.7e-5 (`moving_weights_are_accurate_at_the_largest_bank`, `wandering_weights_stay_accurate`); a still position is bit-identical (`still_position_weights_are_bit_identical`), and a wandering note moves −107 dB (`wandering_output_barely_moves`). `voice_manager_sixteen_voices_wander` 0.946×.
 
 `src/dsp/interaction.rs:95-102` and the coefficient refresh that follows. When wander is above 0, every mode's position coefficient (`sin(nπp)`) is recomputed every sample.
 

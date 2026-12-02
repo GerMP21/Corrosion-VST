@@ -138,3 +138,23 @@ Maintainer (2026-12-02): every 4 samples, which meets the spec's bound as writte
   The old path's error is the `f32` argument `n·π·p` (about `n` ulps of rounding), so it fails the bound at the largest bank; the recurrence is limited by the final `f32` rounding. `moving_weights_are_accurate_at_the_largest_bank` failed on the old code and passes now; the Pipe scenario passed before and after (reference).
 - Wandering Pipe note (Render, Wander 0.5 at 5 Hz, 2 s), recurrence against the old path: difference −107.4 dB under the note (bound −80 dB). Still position: bit-identical (`still_position_weights_are_bit_identical`).
 - *As built:* "moving" means the weights were recomputed for a new position on this sample and the previous one (`position_moving`). A single change (Strike Position automation, once per block) and the first sample of a move keep `mode_coefficient_1d`, so a still or block-stepped position is bit-identical. `BidirectionalInteractionBus::recurrence_enabled` (test-only) selects the old path.
+
+### Benchmarks (tasks 1.2, 3.3, 4.3, 5.1)
+
+Base commit `a8ed890` (with this change's benchmark file copied in) and this change, built in separate target dirs, run alternately five times (`--warm-up-time 1 --measurement-time 4`); the ratio is new ÷ base within each run, and the table gives the medians (times are medians of each side). The single-pass baseline recorded first (task 1.2): steady 3.30 ms, body zero 3.19 ms, wander 18.1 ms.
+
+| Benchmark | Base | New | Median ratio | The five ratios | Output |
+|---|---|---|---|---|---|
+| `post_processing_chain_steady` (BODY 0.4, Tolerance 0.05) | 3.221 ms | 2.963 ms | **0.925** | 0.921, 0.925, 0.959, 0.952, 0.912 | differs by O3's rounding (Tolerance on) |
+| `post_processing_chain_body_zero` | 3.364 ms | 3.037 ms | **0.893** | 0.893, 0.998, 0.865, 0.978, 0.875 | differs by O3's rounding |
+| `post_processing_chain` (builds the chain inside the timed part) | 3.425 ms | 3.075 ms | **0.898** | 0.873, 0.937, 0.898, 0.904, 0.888 | differs by O3's rounding |
+| `voice_manager_sixteen_voices_wander` | 15.293 ms | 14.694 ms | **0.946** | 0.856, 0.928, 0.968, 0.978, 0.946 | differs by O4's rounding (−107 dB) |
+| `voice_manager_sixteen_voices` (still position) | 9.930 ms | 10.094 ms | 1.002 | 1.002, 0.960, 0.992, 1.030, 1.021 | identical (no wander) |
+| `plugin_output_path_sixteen_voices` (`sheet_lightning`) | 45.256 ms | 42.847 ms | **0.982** | 1.061, 0.998, 0.982, 0.828, 0.935 | identical (hash) |
+| `plugin_output_path_sixteen_voices_render` | 93.600 ms | 94.837 ms | 1.009 | 1.000, 0.984, 1.062, 1.091, 1.009 | identical (hash) |
+
+The spec's bounds hold: post chain below 1.0 (0.893–0.925), plugin path at most 1.05 (0.982, 1.009). The plugin path is dominated by the 16 voices, so O1's per-block saving is small there; the Render twin is within this container's noise. The body-zero twin is not much cheaper than the steady one because the steady one's Tolerance makes the filter the larger cost; resting the body saves its 8 modes per sample.
+
+### Final render hashes (task 5.1)
+
+On the finished tree, against the base commit: identical for `sheet_lightning` (Normal and Render), the 16 exciters, and the Space Mode, Quality and BODY automation; different for Component Tolerance automation (O1's exact cutoff at 0, then O3's control-rate refresh) and Delay Time automation (the glide reaches the plugin), both intended. Bank tests (`presets::factory`, 24) pass with no preset moved.

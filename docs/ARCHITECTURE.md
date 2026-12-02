@@ -214,7 +214,8 @@ src/
   dsp/
     mod.rs            Re-exports
     interaction.rs    BidirectionalInteractionBus, InteractionState,
-                      mode_coefficient_1d/2d/circular, fundamental lock, wander
+                      mode_coefficient_1d, sine_harmonics (the moving-position
+                      recurrence), fundamental lock, wander
     transforms.rs     Newtypes: SizeScale, RustAmount, DamageAmount,
                       ThicknessAmount, HeatAmount, SludgeAmount (bounded/sanitized)
     profile.rs        ModalModeSpec + transform methods (scaled_for_size, corroded,
@@ -770,7 +771,14 @@ note.
     Position Envelope used to set (`0.1 + position_envelope · 4.9`), with
     Position Envelope 0.
   - The strike weights are cached on the effective position, so they are
-    recomputed only while it moves.
+    recomputed only while it moves. While it moves (wander, Position
+    Envelope), they come from an `f64` Chebyshev recurrence for `sin(n·θ)`
+    (one `sin` and one `cos` per sample instead of one `sin` per mode),
+    within 3e-8 of exact at 96 modes, where the per-mode `f32` formula drifts
+    to 3.7e-5; the first sample of a move and a still or block-stepped
+    position keep `mode_coefficient_1d`, bit-identical
+    (`trim-post-chain-per-sample-work`, review O4). Wandering output moves
+    −107 dB; `voice_manager_sixteen_voices_wander` 0.946× (median of 5).
 - The resonator reports summed displacement and a first-difference velocity back
   to the exciter each sample.
 
@@ -817,7 +825,7 @@ Stage summary (as implemented):
 
 | Stage | Reality |
 |---|---|
-| WDF ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit |
+| WDF ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit. With Component Tolerance on and the cutoff and resonance still, the drifted `tan` is refreshed every 4 samples (every 50 ms window within 0.046 dB of a per-sample refresh; 16 moved one window 0.119 dB; `trim-post-chain-per-sample-work`, review O3) |
 | Lorenz drive | real Lorenz attractor state used as a mild gain modulator + soft tube curve. Bias Starvation starves the input gain to 0.3 while the attractor's `z` is above `38 − 22·starvation` (starved about 5 % of the time at 0.1, 87 % at 1, switching at every value), through a 5 ms one-pole follower so it sags rather than clicks; at 0 the stage is bit-identical to no starvation (`m06-m09-smooth-starvation-and-oversample-clipper`) |
 | FEM body | 8 fixed modal resonators — not a finite-element mesh. Per-mode constants precomputed when Material, Volume or the rate change, bit-identical to the old per-sample arithmetic; at BODY 0 (target and smoothed) the body isn't run and its ringing is cleared, so raising BODY starts it from rest (−36 dB difference in the first 50 ms on a held note, inaudible by the maintainer's ear; `trim-post-chain-per-sample-work`, review O2) |
 | HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping (steps 0.2 / 0.5 at 48 kHz, rate-converted with `rate::smoother` since `rate-invariant-spread-and-ridge-wrap`, bit-identical at 48 kHz), plus the undelayed side, then crossfeed — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
