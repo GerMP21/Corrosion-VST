@@ -48,4 +48,37 @@ None. No parameter or state changes; not BREAKING.
 
 ## Measurements
 
-(Filled in during implementation: the R1 replay test before/after, the R3 Width table before/after, worst block time on a mode change (one-shot vs sliced clear), bank-test results, render hashes of the bank with static controls before/after.)
+Measured 2026-12-02 (gnu, x86_64); "before" is `dev` at `c19e098`.
+
+**R1, mode changes** (post-chain tests, Space Amount 1, the clipper's DC blocker off so a silent dry path stays 0):
+
+| Test | Before | After |
+|---|---|---|
+| Factory re-entered from silence (50 ms burst, 50 ms silence, 1 s Off, back) | 0.146 RMS over the first 100 ms | < 1e-6 |
+| Spring ringing, switched to Off: largest sample step after vs before | 0.175 vs 0.0097 | within the tail's own; 0 after 25 ms |
+| Echo fed a burst, 2 s on Factory, back to Echo | 0.042 RMS of old repeats | < 1e-6 once Factory's fade is over |
+
+**R2, Space Amount** (`space_amount_glides_after_the_first_set`): a 0 → 1 step moved 1.0 in one sample before; now at most 0.05 per sample, 0.63 after 20 ms, > 0.99 after 100 ms. The first set after `new`/`reset` still applies at once.
+
+**R3, Spread Width** (100 Hz sine, 0.5 peak, proximity 0.5; left RMS): before, Width 0 → 0.3536, 0.001 / 0.01 / 0.025 / 0.05 → 0.2297 (−3.75 dB at 0.001); after, monotonic from 0.3536 to 0.2297 with Width 0.001 within 0.1 dB of Width 0. Leaving Width 0 after 2 s and a level change (0.8 → 0.2 peak): the first 10 ms peaked +7.89 dB over steady state before, within 0.5 dB after.
+
+**Bit identity:** `render_presets` over the whole bank (214 presets, plugin output path) on both trees: all 214 checksums identical (every factory preset has Width ≥ 0.05 and a static Space Amount and mode). `widths_from_the_fade_range_up_are_bit_identical` compares the spread at Width 0.05 / 0.3 / 1 with a copy of the old code. Bank tests pass.
+
+**Cost of a mode change** (`print_space_change_block_cost`, release, 512-sample blocks at 48 kHz, 20 trials; this container's noise is ±10–15 %):
+
+| Change | Steady block, median | Block with the fade's end and the clear, median |
+|---|---|---|
+| Echo → Off | 231.7 µs | 288.4 µs (+57) |
+| Factory → Off | 228.7 µs | 254.3 µs (+26) |
+| Spring → Off | 227.0 µs | 248.4 µs (+21) |
+| Echo → Factory | 231.4 µs | 272.8 µs (+41) |
+
+The worst single blocks are noise-dominated (steady blocks reach 574 µs too). The one-shot clear of the largest processor (Echo, about 338 k samples) adds about 57 µs to its block, 0.5 % of the 10.7 ms a 512-sample block lasts, against the 5 % (533 µs) budget.
+
+**As built:**
+- *One-shot clear kept; the sliced clear wasn't built.* The design asked to measure both; the one-shot clear's extra cost (≤ 57 µs median) is the most a sliced clear could save, a tenth of the budget, so the sliced version would only add state and code. The budget is read as the clear's added cost in its block, not the whole block time (the whole chain already costs about 230 µs a block).
+- *The first Space Mode set snaps.* Not in the design: without it every preset with Space faded its room in over its first 20 ms and the bank's renders changed. The spec's "apart from the first 20 ms after a mode change" now holds exactly; a project or preset loads without a fade.
+- *Mode-change and amount tests turn the clipper's DC blocker off* (Diode Asymmetry 0): at the default asymmetry it keeps recovering for about 80 ms after the wet disappears (1.5e-3 left at 25 ms), which is the clipper's behaviour, not the Space stage's.
+- `space_mode_changes_are_alloc_free` in `tests/no_alloc.rs` drives every mode to every other, with changes mid-fade, Amount and Width moving.
+- Wiki: a paragraph on Space (mode changes fade, the mode you leave is emptied, Amount glides) and on Dispersion (the bottom 5 % of Spread Width fades in), EN and ES. The ⓘ texts didn't change.
+- Note for `widen-hrtf-spread`: the spread is now `process` (fade) around `process_spread` (the processed path); that change should rewrite `process_spread` and keep the fade.

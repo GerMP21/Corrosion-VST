@@ -278,6 +278,49 @@ fn note_expression_is_alloc_free() {
     });
 }
 
+/// Space Mode changes crossfade and then clear the outgoing processor
+/// (`smooth-space-and-width`): every mode to every other, mid-fade changes
+/// included, while Space Amount and Spread Width move.
+#[test]
+fn space_mode_changes_are_alloc_free() {
+    use corrosion::dsp::post_processing::{PostProcessingChain, SpaceMode};
+    let mut chain = PostProcessingChain::new();
+    chain.set_sample_rate(SAMPLE_RATE as f32);
+    chain.set_space_mode(SpaceMode::Factory);
+    chain.set_space_amount(1.0);
+    let modes = [
+        SpaceMode::Off,
+        SpaceMode::Factory,
+        SpaceMode::Spring,
+        SpaceMode::Echo,
+    ];
+    let feed = |chain: &mut PostProcessingChain, frames: usize, start: usize| {
+        for i in start..start + frames {
+            let x = 0.3 * (i as f32 * 0.05).sin();
+            let _ = chain.process(x, x);
+        }
+    };
+    feed(&mut chain, 4_800, 0);
+    assert_no_alloc(|| {
+        let mut t = 0;
+        for &from in &modes {
+            for &to in &modes {
+                chain.set_space_mode(from);
+                feed(&mut chain, 2_000, t); // past the 20 ms fade and its clear
+                t += 2_000;
+                chain.set_space_mode(to);
+                feed(&mut chain, 300, t); // mid-fade
+                t += 300;
+                chain.set_space_mode(from); // a change during the fade
+                chain.set_space_amount(if t % 2 == 0 { 0.3 } else { 0.9 });
+                chain.set_spread_params(0.02, 0.5);
+                feed(&mut chain, 2_000, t);
+                t += 2_000;
+            }
+        }
+    });
+}
+
 #[test]
 fn plugin_reset_is_alloc_free() {
     use nih_plug::prelude::Plugin;

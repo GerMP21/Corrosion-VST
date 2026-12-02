@@ -90,7 +90,8 @@ The release slope comes from the **sustain level**, not from the level at note-o
 
 ## Required
 
-### R1. Switching Space mode replays a stale tail and cuts the wet signal
+### ~~R1. Switching Space mode replays a stale tail and cuts the wet signal~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`smooth-space-and-width`](openspec/changes/smooth-space-and-width/proposal.md). A mode change crossfades the outgoing and incoming wets linearly over 20 ms, then clears the outgoing processor (one-shot `fill(0.0)`; about 57 µs for the Echo, 0.5 % of a 512-sample block); the first set after `new`/`reset` snaps. Factory re-entered from silence: 0.146 RMS → silent; the Spring switched away: largest step 0.175 → within the tail's own (0.0097); Echo no longer replays. The bank's 214 renders are bit-identical. Tests: `factory_re_entered_after_silence_starts_silent`, `switching_away_from_a_ringing_spring_fades_out`, `echo_does_not_replay_old_repeats`, `space_mode_changes_are_alloc_free`.
 
 `src/dsp/post_processing/post_chain.rs:224-237`, `243-257`
 
@@ -109,7 +110,8 @@ Only the selected Space processor runs (`process_space`). The others keep their 
 - Better: crossfade the old and new wet signals over 10–20 ms, then clear the old one.
 - Add a test: "a mode re-entered after silence starts silent".
 
-### R2. Space Amount steps once per block
+### ~~R2. Space Amount steps once per block~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`smooth-space-and-width`](openspec/changes/smooth-space-and-width/proposal.md). Space Amount goes through BODY's 20 ms one-pole and snaps on its first set; a step from 0 to 1 now moves at most 0.05 per sample (was 1.0) and reaches 0.63 at 20 ms. Static amounts are bit-identical. Tests: `space_amount_glides_after_the_first_set`, `the_first_space_amount_snaps`.
 
 `src/lib.rs:1094-1095` → `src/dsp/post_processing/post_chain.rs:160`, applied at `post_chain.rs:228-233`
 
@@ -119,7 +121,8 @@ Parameters reach the post chain once per host block.
 
 **Fix:** a 20 ms one-pole smoother in `PostProcessingChain`, primed on the first set, like `body_amount`. The output is identical when the amount is static.
 
-### R3. Width is discontinuous at 0
+### ~~R3. Width is discontinuous at 0~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`smooth-space-and-width`](openspec/changes/smooth-space-and-width/proposal.md). The spread's delay and filters run at every Width, and the stage fades from the dry input to the processed spread over Width 0–0.05 (smoothstep); bit-identical from 0.05 up. Width 0.001 vs 0: −3.75 dB → within 0.1 dB; coming back from 0 after a level change: +7.9 dB burst → within 0.5 dB. Tests: `width_is_continuous_from_zero`, `leaving_width_zero_starts_from_current_state`, `widths_from_the_fade_range_up_are_bit_identical`.
 
 `src/dsp/post_processing/hrtf_spread.rs:59-61`
 

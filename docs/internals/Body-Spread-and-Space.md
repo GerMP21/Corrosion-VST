@@ -23,8 +23,8 @@ flowchart LR
 The same flow as a list (`PostProcessingChain::process`):
 
 1. The body runs on the mono sum of the driven channels; its output times the smoothed BODY mix is added to both channels.
-2. `HrtfSpread::process` rebuilds both channels (bypassed below Spread Width 0.001).
-3. With Space Mode Off, the signal goes straight on. Otherwise only the selected processor runs, and its wet output times Space Amount is added to the full dry signal (it is not a dry/wet crossfade).
+2. `HrtfSpread::process` rebuilds both channels, fading in from the dry input over Spread Width 0–0.05.
+3. With Space Mode Off, the signal goes straight on. Otherwise the selected processor runs, and its wet output times the smoothed Space Amount is added to the full dry signal (it is not a dry/wet crossfade). For 20 ms after a mode change the outgoing processor runs too, crossfading out.
 
 ## The FEM body
 
@@ -61,7 +61,7 @@ The header's BODY control (0–5, default 2.62) becomes `body_mix = BODY / 5` (0
 
 `HrtfSpread` (`src/dsp/post_processing/hrtf_spread.rs`) is named after head-related transfer functions but uses none: no HRIR convolution, no interaural time difference. It is a mid/side remix.
 
-Per frame, unless Spread Width < 0.001 (then it returns the input untouched):
+Per frame, at every Width (the delay and the filters always run, so their state is current whenever Width leaves 0):
 
 1. `mid = (L + R)/2`, `side = (L − R)/2`.
 2. The mid is delayed by `floor(floor(fs·0.001)·width)` whole samples, up to 1 ms at full width. The **same** delayed mid feeds both channels, so it is not a time difference between the ears. No interpolation: moving Width steps the delay by whole samples.
@@ -73,7 +73,7 @@ Per frame, unless Spread Width < 0.001 (then it returns the input untouched):
 Consequences, worked out from those formulas:
 
 - **Raising Spread Width narrows the voices' own image.** The side's net gain is `(1 − w/2)·(1 − 0.6·w)`: 0.74 at 0.25, 0.53 at the default 0.5, 0.2 at 1. What Width adds is the delayed, filtered mid, not side energy. (The editor's help text says "Higher sounds wider".)
-- **Width is discontinuous at 0.** Above the 0.001 bypass, a low tone's mid passes at `0.5 + 0.3·p`: 0.65 (−3.7 dB) at the default proximity. Sweeping Width up from 0 drops the level and changes the tone at once, and re-entering from bypass starts from stale filter and delay state.
+- **Width fades in from 0.** The processed spread changes a low tone's level (its mid passes at `0.5 + 0.3·p`, 0.65 or −3.7 dB at the default proximity), so a hard switch at Width 0 would jump. Below 0.05 the stage returns `dry + (processed − dry) · fade`, with `fade` a smoothstep of `width / 0.05`; at 0 it is the input, at 0.05 and above it is the processed spread, bit for bit as without the fade (no factory preset sits below 0.05). Width 0.001 is within 0.1 dB of Width 0 (`width_is_continuous_from_zero`), and coming back from 0 shows no burst of old delay or filter state (`leaving_width_zero_starts_from_current_state`; it used to peak 7.9 dB high). Width itself is still set once per block.
 - **Proximity near Nyquist.** The converted filters keep their corners, but their response in the top bands still differs a little between rates, because the 48 kHz one-poles are warped there: at 96 kHz, 0.52 dB at 12.5 kHz and 0.99 dB at 16 kHz, under 0.25 dB below 10 kHz (before the conversion, 3.7 dB). See [Sample Rate Rule](Sample-Rate-Rule#where-the-rule-is-applied).
 - **Buffer sizing.** `DELAY_CAPACITY` is 256 samples, which holds the 1 ms delay up to 192 kHz (192 samples) (`full_width_delay_is_one_millisecond_at_every_rate`).
 
@@ -81,7 +81,13 @@ Consequences, worked out from those formulas:
 
 ### Mode selection and the wet mix
 
-`SpaceMode` is Off, Factory, Spring or Echo (parameter values 0–3). `PostProcessingChain::process_space` runs only the selected processor and returns its wet pair; the chain adds `wet × space_amount` to the dry signal. Space Amount (0–1, default 0) and Space Mode (default Off) are applied once per block with no smoothing.
+`SpaceMode` is Off, Factory, Spring or Echo (parameter values 0–3). `PostProcessingChain::process_space(mode, …)` runs one processor and returns its wet pair; the chain adds `wet × space_amount` to the dry signal.
+
+**Space Amount** (0–1, default 0) goes through the same 20 ms one-pole as BODY (`space_amount`, `space_amount_target`, `space_amount_primed`), so automating it glides instead of stepping once per block; while it is static the smoothed value equals the target, so the output is bit-identical to an unsmoothed one.
+
+**A Space Mode change crossfades and then clears.** Only the selected processor runs, to keep Space's CPU cost to one processor; the others would otherwise hold their tails forever. So when the mode changes, the old mode becomes `space_fading_out` and both run for 20 ms (`space_fade_length`, rate-converted), the new wet rising linearly from 0 and the old one falling to 0. When the fade ends, the old processor's buffers are cleared (`clear_space`: the processors' `reset`, which only fills preallocated buffers), so a mode selected again always starts from silence. Off counts as a mode whose wet is 0. A change during a fade clears the mode already fading out at once (it is under its fade gain anyway), so at most two processors ever run. The first mode set after `new()`/`reset()` snaps without a fade, so a preset or project loads without fading its room in. Clearing the Echo, the largest (about 338 k samples), in one go costs about 57 µs in the block where it happens (median, release build): about 0.5 % of a 512-sample block at 48 kHz, so it isn't spread over several blocks (`print_space_change_block_cost`).
+
+Tests: `factory_re_entered_after_silence_starts_silent` (it came back at 0.15 RMS from silence), `switching_away_from_a_ringing_spring_fades_out` (no step larger than the tail's own; the old switch stepped 18 times larger), `echo_does_not_replay_old_repeats`, `space_amount_glides_after_the_first_set`, `the_first_space_amount_snaps`, and `space_mode_changes_are_alloc_free` in `tests/no_alloc.rs`.
 
 ### Factory room
 
@@ -127,8 +133,7 @@ About 1.8 MB of `f32` in all, the echo 1.35 MB of it. The clamps on the computed
 
 ## Traps
 
-- **Inactive Space processors keep their buffers.** Switching back to a mode replays the tail it held when you left it, even much later; switching away cuts the wet signal in one sample.
-- **Unsmoothed controls.** Space Amount steps once per block. Echo Delay Time (and a change of synced division) jumps the read head; Factory Size and Spring Tank Size change their delay lengths with `index %= delay`. All of these can click under automation.
+- **Unsmoothed controls.** Echo Delay Time (and a change of synced division) jumps the read head; Factory Size and Spring Tank Size change their delay lengths with `index %= delay`. All of these can click under automation.
 - **Mono room.** The Factory room is mono; only Spring and Echo keep left and right apart.
 - **Body cost.** The body runs even at BODY 0, and computes `2π·f/fs` (a division) per mode per sample.
 

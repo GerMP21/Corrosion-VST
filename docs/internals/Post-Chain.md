@@ -40,7 +40,7 @@ The same path as a list, in processing order. Everything above the limiter is `C
 5. **Lorenz drive**, per channel: `LorenzDrive::process`.
 6. **FEM body**, in parallel: `FemBodyResonator::process((L + R) / 2)`, times the smoothed body amount, added to both channels.
 7. **HRTF spread**: `HrtfSpread::process(L, R)`.
-8. **Space**: when the mode isn't Off, the selected processor's wet output times Space Amount is added to the dry signal.
+8. **Space**: when the mode isn't Off, the selected processor's wet output times the smoothed Space Amount is added to the dry signal; a mode change crossfades the old and new wets over 20 ms and then clears the old processor ([Body, Spread and Space](Body-Spread-and-Space#space)).
 9. **Diode stage**: `OversampledClipper::process_stereo`, the chain's last stage.
 10. **Output gain**: times `output_gain_smoother.next()`.
 11. **Panic fade**: only while an All Sound Off fade is running (`panic_frame`).
@@ -144,12 +144,14 @@ The macro bias comes from `resolve_macro_bias` (see [Parameters](Parameters)). V
 | Filter Cutoff, Filter Resonance | `WdfLadderFilter` | 20 ms |
 | Drive Amount | `LorenzDrive` | 20 ms |
 | BODY | `PostProcessingChain::body_amount` | 20 ms |
+| Space Amount | `PostProcessingChain::space_amount` | 20 ms |
+| Space Mode (a crossfade, not a smoother) | `PostProcessingChain::space_fading_out` | 20 ms, linear |
 | Machinery Movement | `FactoryEcho::movement_smoothed` | 20 ms |
 | Diode Softness, Diode Asymmetry | `OversampledClipper` | 20 ms |
 
-Everything else (Space Amount, Spread Width, the reverb and echo sizes and times, Analog Ceiling, Chassis Material and Volume, Chaos Depth, Bias Starvation, Component Tolerance) takes its new value at the next block.
+Everything else (Spread Width, which fades in over 0–0.05 but is set per block, the reverb and echo sizes and times, Analog Ceiling, Chassis Material and Volume, Chaos Depth, Bias Starvation, Component Tolerance) takes its new value at the next block.
 
-**First set snaps.** The filter, the Lorenz drive and the BODY mix jump straight to the first values they receive after `new()` or `reset()`, so a preset loaded before playback doesn't glide in. The diode stage snaps until it has processed its first sample.
+**First set snaps.** The filter, the Lorenz drive, the BODY mix, Space Amount and Space Mode jump straight to the first values they receive after `new()` or `reset()`, so a preset loaded before playback doesn't glide in. The diode stage snaps until it has processed its first sample.
 
 ## Quality modes
 
@@ -220,7 +222,6 @@ Only the Lookahead limiter adds reported latency.
 - **The chain is reconfigured every block.** `apply_post_chain_params` calls `set_sample_rate` and every `set_*` method on each block, whether or not anything changed. That recomputes smoothing coefficients, the filter's `tan`, the body's mode table and the reverb's delay lengths. It is cheap but redundant. The reverb's delays are always derived from their 48 kHz constants, never from the previous delay, so repeated updates can't compound.
 - **A new chain's clipper is at 16×.** `PostProcessingChain::new()` records `PostQualityMode::Normal` but doesn't call `set_oversample_factor`, and `OversampledClipper::new()` starts at 16×. The plugin calls `set_quality_mode` in every block, so this only matters to code that builds a chain by hand (tests, benchmarks, `offline::analyze_post_chain_aliasing_at_quality`, which sets the mode).
 - **Changing Quality clears the clipper's filter memory.** `set_oversample_factor` resets the half-band and DC state when the number of stages changes, which gives a short discontinuity if audio is playing.
-- **Space Amount and Space Mode switch hard.** Space Amount has no smoother, so automating it steps once per block. Only the selected Space processor runs: the others keep their buffers frozen, so switching back to a mode replays the tail it held when it was left, and switching away cuts the wet signal in one sample. See [Body, Spread and Space](Body-Spread-and-Space#traps).
 - **Clamps inside stages shape loud signals.** The filter's stage saturators (soft above 0.7, at most 1), the Lorenz drive's output clamp (±1 whenever Drive Amount is above 0.001), the body's ±10 per mode and ±1 overall, and the spread's ±1.5 are guards, not the protection stage. A voice mix above ±1 is already reshaped before it reaches the diode stage.
 - **Bit-identity claims need a switch.** Tests that prove a default is unchanged use test-only switches such as `mix_dc_blocker_enabled`, `LorenzDrive::starvation_stage_enabled` and `OversampledClipper::dc_stage_enabled`. Keep them when you change those stages.
 

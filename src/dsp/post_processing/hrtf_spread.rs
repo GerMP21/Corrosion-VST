@@ -9,6 +9,10 @@
 /// (`h10-scale-space-effects-with-sample-rate`).
 const DELAY_CAPACITY: usize = 256;
 
+/// Width over which the stage fades from the dry input to the processed
+/// spread: 5 % of the knob, below every factory preset's Width.
+const WIDTH_FADE: f32 = 0.05;
+
 /// The proximity low-pass's one-pole step at 48 kHz (a corner near 1.7 kHz).
 const LPF_TAKE_48K: f32 = 0.2;
 /// The proximity high-pass's one-pole step at 48 kHz.
@@ -79,12 +83,26 @@ impl HrtfSpread {
         self.hpf_keep = 1.0 - self.hpf_take;
     }
 
-    /// Processes one stereo frame through the spread stage.
+    /// Processes one stereo frame through the spread stage. The delay and
+    /// the filters run at every Width, so leaving 0 never starts from stale
+    /// state; below `WIDTH_FADE` the output fades from the dry input to the
+    /// processed spread (`smooth-space-and-width`).
     pub fn process(&mut self, left: f32, right: f32) -> (f32, f32) {
-        if self.spread_width < 0.001 {
-            return (left, right);
+        let processed = self.process_spread(left, right);
+        if self.spread_width >= WIDTH_FADE {
+            return processed;
         }
+        let t = self.spread_width / WIDTH_FADE;
+        let fade = t * t * (3.0 - 2.0 * t);
+        (
+            left + (processed.0 - left) * fade,
+            right + (processed.1 - right) * fade,
+        )
+    }
 
+    /// The processed spread: delayed, proximity-shaped mid plus side and
+    /// crossfeed.
+    fn process_spread(&mut self, left: f32, right: f32) -> (f32, f32) {
         let mono = (left + right) * 0.5;
         let stereo_diff = (left - right) * 0.5;
 
@@ -319,6 +337,106 @@ mod tests {
                     (a.0.to_bits(), a.1.to_bits()),
                     (b.0.to_bits(), b.1.to_bits()),
                     "width {width}, proximity {proximity}, sample {i}"
+                );
+            }
+        }
+    }
+
+    /// Steady RMS of the left output for a centred `freq` sine of `amp`
+    /// peak at `width` (proximity 0.5), after 0.1 s.
+    fn steady_rms(width: f32, freq: f32, amp: f32) -> f32 {
+        let mut spread = HrtfSpread::new();
+        spread.set_sample_rate(48_000.0);
+        spread.set_parameters(width, 0.5);
+        let mut sum = 0.0f64;
+        for i in 0..14_400 {
+            let x = amp * (std::f32::consts::TAU * freq * i as f32 / 48_000.0).sin();
+            let (l, _) = spread.process(x, x);
+            if i >= 4_800 {
+                sum += f64::from(l) * f64::from(l);
+            }
+        }
+        (sum / 9_600.0).sqrt() as f32
+    }
+
+    /// Spec "Low tone across the bottom of the range" (`smooth-space-and-
+    /// width`): no jump as Width leaves 0.
+    #[test]
+    fn width_is_continuous_from_zero() {
+        let widths = [0.0, 0.001, 0.01, 0.025, 0.05];
+        let levels: Vec<f32> = widths.iter().map(|&w| steady_rms(w, 100.0, 0.5)).collect();
+        let db = |x: f32| 20.0 * x.log10();
+        assert!(
+            (db(levels[1]) - db(levels[0])).abs() <= 0.1,
+            "Width 0.001 is {:+.2} dB from Width 0 ({levels:?})",
+            db(levels[1]) - db(levels[0])
+        );
+        let rising = levels[4] >= levels[0];
+        for pair in levels.windows(2) {
+            let monotonic = if rising {
+                pair[1] >= pair[0] - 1e-6
+            } else {
+                pair[1] <= pair[0] + 1e-6
+            };
+            assert!(monotonic, "not monotonic across {widths:?}: {levels:?}");
+        }
+    }
+
+    /// Spec "Leaving Width 0 after a long time": no burst of stale delay or
+    /// filter state when Width comes back.
+    #[test]
+    fn leaving_width_zero_starts_from_current_state() {
+        let tone =
+            |i: usize, amp: f32| amp * (std::f32::consts::TAU * 200.0 * i as f32 / 48_000.0).sin();
+        let mut spread = HrtfSpread::new();
+        spread.set_sample_rate(48_000.0);
+        spread.set_parameters(0.5, 0.5);
+        let mut i = 0;
+        for _ in 0..48_000 {
+            spread.process(tone(i, 0.8), tone(i, 0.8));
+            i += 1;
+        }
+        spread.set_parameters(0.0, 0.5);
+        for _ in 0..96_000 {
+            spread.process(tone(i, 0.2), tone(i, 0.2));
+            i += 1;
+        }
+        spread.set_parameters(0.5, 0.5);
+        let peak = (0..480)
+            .map(|_| {
+                let (l, _) = spread.process(tone(i, 0.2), tone(i, 0.2));
+                i += 1;
+                l.abs()
+            })
+            .fold(0.0f32, f32::max);
+        let steady = steady_rms(0.5, 200.0, 0.2) * std::f32::consts::SQRT_2;
+        let difference = 20.0 * (peak / steady).log10();
+        assert!(
+            difference.abs() <= 0.5,
+            "peak {peak:.4} over the first 10 ms, steady {steady:.4} ({difference:+.2} dB)"
+        );
+    }
+
+    /// Spec "Above the fade range nothing changes": from Width 0.05 the
+    /// stage is bit for bit the old one.
+    #[test]
+    fn widths_from_the_fade_range_up_are_bit_identical() {
+        for width in [0.05, 0.3, 1.0] {
+            let (mut new, mut old) = (HrtfSpread::new(), HrtfSpread::new());
+            for spread in [&mut new, &mut old] {
+                spread.set_sample_rate(48_000.0);
+                spread.set_parameters(width, 0.5);
+            }
+            let mut seed = 0x9e37_79b9u32;
+            for i in 0..20_000 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let l = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
+                let r = -0.4 * l;
+                let (a, b) = (new.process(l, r), old_spread(&mut old, l, r));
+                assert_eq!(
+                    (a.0.to_bits(), a.1.to_bits()),
+                    (b.0.to_bits(), b.1.to_bits()),
+                    "width {width}, sample {i}"
                 );
             }
         }

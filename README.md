@@ -107,7 +107,7 @@ Each object is an algorithmic modal resonator generator with curated **character
   - Presets and projects saved before this stage load with Softness 0 and Asymmetry 0, close to their old hard clip. **Host automation of Diode Softness recorded before it plays back with a different knee** (BREAKING).
 - **Inline help**: every control has a small ⓘ badge after its label. Hover the badge (not the control) for a one- or two-sentence explanation; exciter and object controls explain themselves for the selected model. Selectors explain the selected option (a trial feature).
 - **No DC at the output**: bowed and slow-contact notes push the resonators to one side while they play. A 10 Hz high-pass on the voices' mix, before the master drive, removes that offset (30 Hz loses 0.05 dB), so the drives and the clipper bite both halves of the wave evenly and the host gets no DC.
-- **Post chain**: per-channel 4-pole ladder filter → Lorenz drive (dual-mono, so the stereo image survives), plus the FEM body resonance added in parallel on the mono sum → HRTF spread → Space (Factory / Spring / Echo) → oversampled diode clipper → limiter. **BODY** (0–5) sets the body's mix level; **Chassis Volume** only sets its size (larger = lower resonances, which also ring a little louder at the same BODY). Cutoff, resonance and master drive are smoothed at audio rate (~20 ms) with a first-call snap, so static settings are unchanged.
+- **Post chain**: per-channel 4-pole ladder filter → Lorenz drive (dual-mono, so the stereo image survives), plus the FEM body resonance added in parallel on the mono sum → HRTF spread → Space (Factory / Spring / Echo) → oversampled diode clipper → limiter. **BODY** (0–5) sets the body's mix level; **Chassis Volume** only sets its size (larger = lower resonances, which also ring a little louder at the same BODY). Cutoff, resonance, master drive, BODY and Space Amount are smoothed at audio rate (~20 ms) with a first-call snap, so static settings are unchanged. Changing Space mode crossfades the old and new effects over 20 ms and empties the one you left, so it never cuts a tail or replays an old one; Spread Width fades in from 0 over its first 5 %.
 - **Echo**: Machinery Movement sweeps the delay smoothly (interpolated reads, no zipper). High Frequency Damping darkens the repeats, more with each one, without changing their level: 0 leaves them full-range, 1 rolls them off above about 1.5 kHz.
 - **Tempo sync**: off by default. `sync_rate < 0.05` (shown as "Off") keeps the Echo free-running on Delay Time. Above it, six musical divisions (1/16 → 2/1, shown by name) drive the delay from the host tempo when the host reports one. A division longer than the echo's 0.8 s is halved until it fits, so it stays on the beat (1/1 at 120 BPM plays as 1/4).
 - **Per-voice modulation**: damping, brightness, strike position, coupling, position wander and its rate, position envelope, and fundamental anchor automate through to held notes; released tails keep their note-on values so decays stay consistent.
@@ -294,7 +294,7 @@ Benchmarks are local and manual: `cargo bench --no-default-features --target x86
 - **No locks / blocking / I/O / logging** in the audio callback. The kit's pad table is a seqlock read without locking; editor notes arrive through a lock-free ring.
 - **Fixed voice array**: 16 `Voice` instances (`MAX_VOICES`), each owning all 16 exciter structs (allocation-free dispatch).
 - **Denormal + NaN/Inf guards** at every voice boundary; non-finite peak holds sort as quietest within their stealing tier, so a corrupted voice is reclaimed.
-- **Per-buffer parameter setters**: post-chain parameters update once per buffer (not per sample), with audio-rate one-pole smoothers (~20 ms, first-call snap) inside the ladder filter, the Lorenz drive, and the master drive and output gain paths.
+- **Per-buffer parameter setters**: post-chain parameters update once per buffer (not per sample), with audio-rate one-pole smoothers (~20 ms, first-call snap) inside the ladder filter, the Lorenz drive, the BODY and Space Amount mixes, and the master drive and output gain paths; a Space mode change is a 20 ms crossfade.
 
 ## Docs
 
@@ -336,8 +336,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **From the 2026-11-14 code review:**
 
-- **Space** (R1, R2): switching the Space mode away and back replays a stale Factory tail and cuts the wet signal at once; Space Amount steps once per block instead of gliding.
-- **Width** (R3) drops 3.7 dB as it leaves 0.
 - **To decide by ear:** Drone mode's forced loop steps the friction envelope from sustain to peak every MSEG Decay (R6); the Lorenz drive folds loud peaks back down (R8).
 - **Clicks and zipper** (O5, O9): Echo Delay Time, Factory Size and Spring Tank Size jump their delays; changing Quality clears the clipper's filters.
 - **Performance** (O1–O4): the post chain is reconfigured every block, and the FEM body, the filter's drift and the strike-position wander compute per sample what could be cached.

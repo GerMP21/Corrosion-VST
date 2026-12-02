@@ -72,18 +72,6 @@ Each item notes the relevant file(s) and an acceptance check.
 IDs are the review's (`FABLE-CODE-REVIEW-2026-11-14.md`). When one is fixed,
 mark it FIXED there and remove it here.
 
-- [ ] **[BUG] R1. Switching Space mode replays a stale tail and cuts the wet
-  signal.** Inactive Space processors keep their buffers; Factory came back at
-  −25 dBFS from silence (`src/dsp/post_processing/post_chain.rs:224-257`).
-  *Accept:* a mode re-entered after silence starts silent, and the switch
-  crossfades or clears, with a test.
-- [ ] **[BUG] R2. Space Amount steps once per block.** It has no smoother, unlike
-  BODY, Drive, Output and the filter (`post_chain.rs:160`). *Accept:* a 20 ms
-  smoother, identical output when static, with a test.
-- [ ] **[BUG] R3. Width is discontinuous at 0.** A 100 Hz mono tone drops
-  3.7 dB between Width 0 and 0.001 (`src/dsp/post_processing/hrtf_spread.rs:59`).
-  *Accept:* the level and tone move continuously from 0, with a test; Wiki
-  Width text updated.
 - [ ] **[VERIFY] R6. Drone mode's forced loop steps the friction envelope.** The
   Decay→Sustain loop restarts Decay at peak: 0.5 → 0.75 every 0.3 s at the
   defaults (`src/lib.rs:716`, `src/dsp/envelopes/mod.rs:309`). *Accept:*

@@ -16,6 +16,8 @@ import Data from '../../../../components/Data.astro';
 
 **Mode** elige el efecto: **Off** (seco), **Factory**, **Spring** o **Echo**. **Amount** es la mezcla, de <Data param="space_amount" field="min" /> (seco) a <Data param="space_amount" field="max" />; más alto suena más húmedo. Con el Amount por defecto de 0 no se añade nada, sea cual sea el modo: si eliges un modo y no notas nada, mira primero Amount.
 
+Cambiar de **Mode** mientras algo suena es seguro. El efecto anterior se apaga en una cincuentésima de segundo mientras entra el nuevo, así que un muelle que está resonando no se corta en seco a mitad del «boing». El modo que dejas además se vacía: si vuelves a él más tarde, entras en una sala limpia en lugar de oír la cola que guardaba cuando lo dejaste. **Amount** también se desliza, así que al automatizarlo barre suave en lugar de ir a saltos.
+
 <Clips param="space_amount" />
 
 Una manía que conviene conocer: todos los modos añaden parciales graves débiles propios, en torno a 100–145 Hz. Bajo la mayoría de los sonidos no se notan, pero bajo una placa suave y sostenida pueden asomar como un zumbido grave. Por eso los acordes de placa de fábrica están secos. Si una reverb parece enturbiar un patch delicado, esa es la razón; un poco menos de Amount suele arreglarlo.
