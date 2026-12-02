@@ -97,22 +97,10 @@ mark it FIXED there and remove it here.
 - [ ] **[CHORE] O7. Merge the duplicated mono and stereo render paths**
   (`voice/mod.rs:1832`/`:1908`, the loops in `core.rs`). *Accept:* one inner
   function, bit-identical output, CPU within noise.
-- [ ] **[CHORE] O8. Enum mapping in `apply_post_chain_params`.** Move the
-  `SpaceMode` and `PostQualityMode` integer mapping beside the enums
-  (`src/lib.rs:1077-1092`).
 - [ ] **[VERIFY] O9. Changing Quality clears the clipper's filters**, a short
   discontinuity. *Accept:* a short crossfade, or a line in the Quality tooltip.
 - [ ] **[VERIFY] O10. The Factory reverb is mono** (`post_chain.rs:247`).
   *Accept:* kept by choice, or offset right-channel combs (a sound change).
-- [ ] **[CHORE] N1–N5, N7, N8, N10. Tidy-ups:**
-  - N1: the dead `match self.profile` in `core.rs:1753`.
-  - N2: the misleading defaults written by `rebuild_in_place`.
-  - N3: the test-only `calculate_mode_coefficients` and the P3.1 comments.
-  - N4: the `process_exciter_stereo` wrapper and its stale comment.
-  - N5: the redundant `set_sample_rate` calls at note-on.
-  - N7: the MSEG doc order and the per-sample `dt`.
-  - N8: the empty plugin URL and EMAIL.
-  - N10: document the safety clamps.
 
 ## Left open by the 2026-07-07 review
 

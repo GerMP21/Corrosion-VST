@@ -29,7 +29,7 @@ The same, as a table:
 | Specialty | linear ADSR | fields on `Voice` (`adsr_*`) | Attack, Decay (`env_decay`, 0.01–5 s, 0.3), Sustain (`env_sustain`, 0–1, 0.7), Release |
 | Friction | `MSEG` | `src/dsp/envelopes/mod.rs` | Onset Time and Level, MSEG Attack, Hold, MSEG Decay, MSEG Sustain, MSEG Release, Loop, Start, End, and the Gesture Modifiers |
 
-Attack and Release are shared by the Hit and Specialty families. The envelopes are plain fields and a struct inside each `Voice`, rebuilt at note-on without allocating. All three advance once per sample in `Voice::process_force_envelope`.
+Attack and Release are shared by the Hit and Specialty families. The envelopes are plain fields and a struct inside each `Voice`, rebuilt at note-on without allocating. All three advance once per sample in `Voice::process_force_envelope`. Their times are seconds at any host rate: the MSEG caches its step `1 / rate` in `set_sample_rate`, which the voice calls when it builds a friction note's MSEG and again in `Voice::set_rate` if the host rate changes while it plays (`mseg_times_its_stages_in_seconds_at_96_khz`).
 
 ## Hit: the one-shot AR
 

@@ -1073,24 +1073,12 @@ impl Corrosion {
             self.params.listener_proximity.value(),
         );
 
-        // Map space mode integer to enum
-        let space_mode = match self.params.space_mode.value() {
-            0 => dsp::SpaceMode::Off,
-            1 => dsp::SpaceMode::Factory,
-            2 => dsp::SpaceMode::Spring,
-            3 => dsp::SpaceMode::Echo,
-            _ => dsp::SpaceMode::Off,
-        };
-        self.post_chain.set_space_mode(space_mode);
-
-        let post_quality = match self.params.quality_mode.value() {
-            0 => dsp::PostQualityMode::Eco,
-            1 => dsp::PostQualityMode::Normal,
-            2 => dsp::PostQualityMode::High,
-            3 => dsp::PostQualityMode::Render,
-            _ => dsp::PostQualityMode::Normal,
-        };
-        self.post_chain.set_quality_mode(post_quality);
+        self.post_chain
+            .set_space_mode(dsp::SpaceMode::from_int(self.params.space_mode.value()));
+        self.post_chain
+            .set_quality_mode(dsp::PostQualityMode::from_int(
+                self.params.quality_mode.value(),
+            ));
         self.post_chain
             .set_space_amount(self.params.space_amount.value());
         self.post_chain.set_factory_params(
@@ -1382,8 +1370,10 @@ impl Plugin for Corrosion {
     // Plugin metadata constants
     const NAME: &'static str = "Corrosion";
     const VENDOR: &'static str = "Corrosion Contributors";
-    const URL: &'static str = "";
-    const EMAIL: &'static str = "";
+    // The site's only domain; hosts show it in their plugin info. VST3
+    // reports `EMAIL` in its factory info (CLAP has no email field).
+    const URL: &'static str = "https://corrosion-vst.org/";
+    const EMAIL: &'static str = "g.martinez@synaptech-solutions.com";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
     /// Audio I/O configuration - stereo output, no input
@@ -2289,6 +2279,19 @@ mod vst3_export {
     use nih_plug::prelude::*;
 
     nih_export_vst3!(Corrosion);
+}
+
+#[cfg(test)]
+mod vendor_metadata_tests {
+    use super::Corrosion;
+    use nih_plug::prelude::Plugin;
+
+    /// Hosts show the vendor's site and contact; both used to be empty.
+    #[test]
+    fn vendor_url_and_email_are_set() {
+        assert_eq!(Corrosion::URL, "https://corrosion-vst.org/");
+        assert_eq!(Corrosion::EMAIL, "g.martinez@synaptech-solutions.com");
+    }
 }
 
 /// Offline measurement harness for the C5 post-chain re-routing

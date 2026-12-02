@@ -41,7 +41,8 @@ In words:
 |---|---|---|
 | `NAME` | `"Corrosion"` | |
 | `VENDOR` | `"Corrosion Contributors"` | `plugin_vendor_is_corrosion_contributors` pins it. |
-| `URL`, `EMAIL` | empty | |
+| `URL` | `"https://corrosion-vst.org/"` | The site's only domain. CLAP reports it as the plugin's URL; VST3 as the vendor URL in its factory info. |
+| `EMAIL` | `"g.martinez@synaptech-solutions.com"` | The maintainer's address (their choice). Only VST3 reports it, in its factory info; CLAP has no email field. `vendor_url_and_email_are_set` pins both. |
 | `VERSION` | `env!("CARGO_PKG_VERSION")` | 0.2.0 today, from `Cargo.toml`. |
 | `AUDIO_IO_LAYOUTS` | one layout: no main input, 2 output channels, no aux ports | An instrument. |
 | `MIDI_INPUT` | `MidiConfig::MidiCCs` | Notes plus CCs, pitch bend, channel and poly pressure. |
@@ -222,7 +223,7 @@ impl ClapPlugin for Corrosion { /* CLAP_ID "com.corrosion.corrosion", features I
 impl Vst3Plugin for Corrosion { /* VST3_CLASS_ID *b"CorrosionAudio01", subcategories Instrument, Synth */ }
 ```
 
-- `CLAP_ID` is `"com.corrosion.corrosion"`, with description "Industrial physical modeling synthesizer" and no manual or support URL.
+- `CLAP_ID` is `"com.corrosion.corrosion"`, with description "Industrial physical modeling synthesizer" and no manual or support URL (`CLAP_MANUAL_URL` and `CLAP_SUPPORT_URL` are `None`; the plugin URL above is `URL`).
 - `VST3_CLASS_ID` is the 16 bytes `b"CorrosionAudio01"`. **Never change it, nor `CLAP_ID`:** hosts identify the plugin in saved projects by these IDs, and a new ID orphans every project that uses Corrosion. That holds even when other metadata, such as `VENDOR`, changes.
 - `nih_export_clap!(Corrosion)` and `nih_export_vst3!(Corrosion)` produce the entry points, both under `#[cfg(not(target_arch = "wasm32"))]`: the browser build has no plugin host.
 - The VST3 export sits in a private module, `vst3_export`, with `#[allow(semicolon_in_expressions_from_non_local_macros)]`. NIH-plug's VST3 macro trips that future-incompatibility lint on Rust 1.99+, and an `allow` on the macro call itself is ignored. The entry point is `#[no_mangle]`, so the module path doesn't change the exported symbol.

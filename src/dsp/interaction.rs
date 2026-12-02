@@ -14,12 +14,6 @@ pub fn mode_coefficient_1d(mode_index: usize, position: f32) -> f32 {
     (n * PI * p).sin()
 }
 
-// `mode_coefficient_2d` (rectangular plate) and `mode_coefficient_circular`
-// (cog/blade) were specced for higher-fidelity object models but the
-// algorithmic resonator path generates its own per-mode coefficients today.
-// Removed 2026-05-28 as part of the P3.1 dead-code sweep — re-introduce them
-// alongside the upgraded model if a future feature needs them.
-
 /// Contact state shared by exciter and resonator. The resonator writes its
 /// displacement and velocity at the strike point every sample, and the voice
 /// feeds them back to the exciter (`Voice::process_exciter`), so the coupling
@@ -106,6 +100,9 @@ impl InteractionState {
     }
 
     /// Calculate per-mode excitation coefficients for the current position.
+    /// Allocates; test-only (the audio path refreshes its coefficients in
+    /// place with `update`).
+    #[cfg(test)]
     pub fn calculate_mode_coefficients(&mut self, mode_count: usize) -> Vec<f32> {
         let current_position = self.update_position();
 
@@ -119,10 +116,6 @@ impl InteractionState {
 
         coefficients
     }
-
-    // `update_resonator_state` and `distribute_force_to_modes` allocated a
-    // `Vec<f32>` per call and were never invoked from the audio path. Removed
-    // 2026-05-28 (P3.1).
 }
 
 impl Default for InteractionState {
@@ -210,10 +203,6 @@ impl BidirectionalInteractionBus {
             self.state.resonator_velocity,
         )
     }
-
-    // `distribute_force` and the backing `per_mode_forces` buffer were never
-    // read on the audio path; per-mode coupling is multiplied inline inside
-    // `ModalResonator::process_sample`. Removed 2026-05-28 (P3.1).
 
     /// Refresh the dynamic interaction state.
     pub fn update(&mut self) {

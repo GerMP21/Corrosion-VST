@@ -11,6 +11,19 @@ pub enum SpaceMode {
     Echo,
 }
 
+impl SpaceMode {
+    /// The Space Mode host parameter's value: 0 Off, 1 Factory, 2 Spring,
+    /// 3 Echo; anything else is Off.
+    pub fn from_int(value: i32) -> Self {
+        match value {
+            1 => SpaceMode::Factory,
+            2 => SpaceMode::Spring,
+            3 => SpaceMode::Echo,
+            _ => SpaceMode::Off,
+        }
+    }
+}
+
 /// The highest sample rate the Space section sizes its buffers for. Every
 /// delay is defined in time and converted with the host rate, so no control
 /// position clamps up to this rate (`h10-scale-space-effects-with-sample-rate`).
@@ -666,6 +679,17 @@ impl Default for FactoryEcho {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `tidy-review-nits` (O8): the host's 0–3, anything else Off.
+    #[test]
+    fn space_mode_from_int_maps_every_value_and_falls_back_to_off() {
+        assert_eq!(SpaceMode::from_int(0), SpaceMode::Off);
+        assert_eq!(SpaceMode::from_int(1), SpaceMode::Factory);
+        assert_eq!(SpaceMode::from_int(2), SpaceMode::Spring);
+        assert_eq!(SpaceMode::from_int(3), SpaceMode::Echo);
+        assert_eq!(SpaceMode::from_int(4), SpaceMode::Off);
+        assert_eq!(SpaceMode::from_int(-1), SpaceMode::Off);
+    }
 
     #[test]
     fn factory_processes_without_nan() {

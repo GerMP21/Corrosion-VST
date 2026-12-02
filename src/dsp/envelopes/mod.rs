@@ -3,12 +3,12 @@
 //! The voice module drives this envelope at sample rate to shape excitation
 //! and release behavior without allocating or consulting host state.
 
-/// 6-Stage Multistage Envelope Generator (MSEG)
+/// 6-Stage Multistage Envelope Generator (MSEG): envelope state and controls
+/// for a multi-stage generator.
 ///
 /// Stage order: Onset -> Attack -> Hold -> Decay -> Sustain -> Release
 /// Supports looping between stages and curved transitions.
 #[derive(Clone, Debug)]
-/// Envelope state and controls for a multi-stage generator.
 pub struct MSEG {
     // Stage timing (seconds)
     t_onset: f32,
@@ -48,7 +48,8 @@ pub struct MSEG {
     /// envelope had when the gate closed, so releasing mid-Attack or
     /// mid-Decay doesn't jump to the sustain level first.
     release_level: f32,
-    sample_rate: f32,
+    /// Seconds per sample (`1 / sample rate`), cached by `set_sample_rate`.
+    dt: f32,
     velocity_scale: f32,
     env_amount: f32,
 
@@ -110,7 +111,7 @@ impl MSEG {
             stage_time: 0.0,
             current_level: 0.0,
             release_level: 0.0,
-            sample_rate: 48000.0,
+            dt: 1.0 / 48_000.0,
             velocity_scale: 1.0,
             env_amount: 1.0,
             #[cfg(test)]
@@ -158,9 +159,10 @@ impl MSEG {
         env
     }
 
-    /// Set the sample rate used for per-sample timing.
+    /// Set the sample rate used for per-sample timing. Stage times stay in
+    /// seconds; only the per-sample step changes.
     pub fn set_sample_rate(&mut self, rate: f32) {
-        self.sample_rate = rate;
+        self.dt = 1.0 / rate;
     }
 
     /// Set stage durations in seconds.
@@ -257,7 +259,7 @@ impl MSEG {
 
     /// Process one sample and return the envelope level.
     pub fn process_sample(&mut self) -> f32 {
-        let dt = 1.0 / self.sample_rate;
+        let dt = self.dt;
         let time_scale =
             self.global_time_scale * (1.0 - self.velocity_to_time * (1.0 - self.velocity_scale));
         let step = dt * time_scale;
@@ -864,6 +866,31 @@ mod tests {
             "Should see Attack stage"
         );
         assert!(stages_seen.contains(&Stage::Hold), "Should see Hold stage");
+    }
+
+    /// Stage times are seconds at any rate: at 96 kHz the stages take twice
+    /// as many samples as at 48 kHz, and a rate set after creation (the
+    /// cached step) is the one used.
+    #[test]
+    fn mseg_times_its_stages_in_seconds_at_96_khz() {
+        fn samples_until_sustain(rate: f32) -> usize {
+            let mut mseg = MSEG::new();
+            mseg.set_stage_times(0.01, 0.02, 0.01, 0.03, 0.05);
+            mseg.set_sample_rate(rate);
+            mseg.trigger(1.0);
+            (0..rate as usize)
+                .position(|_| {
+                    mseg.process_sample();
+                    mseg.stage() == Stage::Sustain
+                })
+                .expect("reaches Sustain within a second")
+        }
+        let at_48k = samples_until_sustain(48_000.0);
+        let at_96k = samples_until_sustain(96_000.0);
+        // Onset + Attack + Hold + Decay = 70 ms (within a quarter of a
+        // millisecond: each stage boundary rounds to a sample).
+        assert!((at_48k as f32 / 48_000.0 - 0.07).abs() < 2.5e-4, "{at_48k}");
+        assert!((at_96k as f32 / 96_000.0 - 0.07).abs() < 2.5e-4, "{at_96k}");
     }
 
     #[test]

@@ -50,7 +50,7 @@ Per mode, every sample:
 `y[n] = 0.05·x + (2 − ω² − d)·y[n−1] − (1 − d)·y[n−2]`, with `ω = 2π·f/fs`
 
 - `1 − d` is the squared pole radius, and `d = 0.01 + 0.005·material + 0.002·i` per 48 kHz sample (mode `i` from 0). Higher modes and harder materials decay faster. At the default material the lowest mode's amplitude falls 60 dB in roughly 23 ms (derived from `d = 0.0125`): the body is a short, dense coloration, not a ringing tail.
-- Each mode's state is clamped to ±10; the output is `Σ y_i·(0.8 + 0.4·material)/(i + 1)`, clamped to ±1.
+- Each mode's state is clamped to ±10; the output is `Σ y_i·(0.8 + 0.4·material)/(i + 1)`, clamped to ±1. Both clamps are guards against a runaway mode, not the protection stage (the diode stage is that; see [Post-Chain](Post-Chain#traps)), but a loud input reaches them, so they shape it.
 - **Sample-rate rule.** `d` is converted with `rate::smoother(d, ratio)` and the input gain is `0.05·ratio²` (`ratio = 48 000/fs`), so the body has the same level and ring time at any rate (`body_sounds_the_same_at_any_sample_rate`: peak within 1 dB and ring time within 10 % at 44.1 and 96 kHz). Both are exactly the 48 kHz values at 48 kHz. See [Sample Rate Rule](Sample-Rate-Rule).
 
 ### The BODY mix
@@ -68,7 +68,7 @@ Per frame, at every Width (the delay and the filters always run, so their state 
 3. Proximity filters on the delayed mid: `lpf = (1 − a)·lpf + a·mid`, `hpf = (1 − b)·hpf + b·(mid − lpf)`, with `a = 0.2` and `b = 0.5` at 48 kHz (a low-pass corner near 1.7 kHz), converted to the host rate with `rate::smoother` in `set_sample_rate` so the corners stay in hertz. At 48 kHz the coefficients are exactly 0.2/0.8 and 0.5/0.5, so the output is bit for bit what it was before the conversion.
 4. `out_L = lpf·(0.5 + 0.3p) + hpf·(0.3 + 0.2p) + side·(1 − w/2)`, and `out_R` the same with `− side`, where `p` is Listener Proximity and `w` Spread Width.
 5. Crossfeed `c = 0.3·w`: `L' = L·(1 − c) + R·c`, and the mirror for the right.
-6. Clamp to ±1.5.
+6. Clamp to ±1.5 per channel, in the mono and the stereo path: a guard, not the protection stage ([Post-Chain](Post-Chain#traps)). A wide, loud mix can reach it.
 
 Consequences, worked out from those formulas:
 

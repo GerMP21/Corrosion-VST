@@ -21,6 +21,17 @@ pub enum PostQualityMode {
 }
 
 impl PostQualityMode {
+    /// The Quality host parameter's value: 0 Eco, 1 Normal, 2 High,
+    /// 3 Render; anything else is Normal.
+    pub fn from_int(value: i32) -> Self {
+        match value {
+            0 => PostQualityMode::Eco,
+            2 => PostQualityMode::High,
+            3 => PostQualityMode::Render,
+            _ => PostQualityMode::Normal,
+        }
+    }
+
     /// The final clipper's oversampling factor in this mode.
     pub fn clipper_oversample_factor(self) -> usize {
         match self {
@@ -374,6 +385,17 @@ impl Default for PostProcessingChain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `tidy-review-nits` (O8): the host's 0–3, anything else Normal.
+    #[test]
+    fn post_quality_mode_from_int_maps_every_value_and_falls_back_to_normal() {
+        assert_eq!(PostQualityMode::from_int(0), PostQualityMode::Eco);
+        assert_eq!(PostQualityMode::from_int(1), PostQualityMode::Normal);
+        assert_eq!(PostQualityMode::from_int(2), PostQualityMode::High);
+        assert_eq!(PostQualityMode::from_int(3), PostQualityMode::Render);
+        assert_eq!(PostQualityMode::from_int(4), PostQualityMode::Normal);
+        assert_eq!(PostQualityMode::from_int(-1), PostQualityMode::Normal);
+    }
 
     const SR: f32 = 48_000.0;
 

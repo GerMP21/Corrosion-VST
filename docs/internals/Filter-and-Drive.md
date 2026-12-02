@@ -148,7 +148,7 @@ Bias Starvation (0–1, default 0) starves the drive's input gain while the attr
 
 ### Clamps that act on the dry signal
 
-The final clamp to ±1 applies to the crossfaded result, dry share included. So as soon as Drive Amount is above 0.001, any voice-mix sample above ±1 is hard-clipped here, at the host rate, before the diode stage sees it.
+The final clamp to ±1 applies to the crossfaded result, dry share included. So as soon as Drive Amount is above 0.001, any voice-mix sample above ±1 is hard-clipped here, at the host rate, before the diode stage sees it. These clamps, like the filter's saturators, are guards against runaway values, not the protection stage: the diode stage is the designed clipper ([Post-Chain](Post-Chain#traps)).
 
 ## Aliasing
 

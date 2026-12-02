@@ -42,4 +42,22 @@ None: no parameter, preset or project format changes.
 
 ## Measurements
 
-To fill in during implementation: render hashes before and after (gnu), per scenario; `cargo test` counts.
+Render hashes (FNV-1a over the stereo frames, 48 kHz, release, `x86_64-unknown-linux-gnu`), base commit vs the final tree. Before: `print_tidy_render_hashes` (extended first, task 1.1) and `print_48k_exciter_render_hashes` run on the base commit's code with the extended test file; after: the same on the finished change.
+
+| Scenario | Base | Final |
+|---|---|---|
+| Damaged stereo notes: bow / hand strike / hard mallet | `13ac737051f197f7` / `d3bc23131499e3bd` / `eac413ddf848d891` | identical |
+| Specialty, held then released: pneumatic jet / electromagnetic hum / particle rain | `c75bef80ca4726fb` / `ec9debbdeb5622a6` / `52f46c977523faf6` | identical |
+| Drone (looping MSEG): bow / stiff point | `b0bea02b62db1b65` / `be7e303172f8ec7d` | identical |
+| Space 0–4 × Quality 0, 1, 2, 3, 7 (hard mallet, Space Amount 0.6, Spread Width 0.7): 25 renders | e.g. Off/Eco `6162480cd240f60b`, Factory/Normal `a7287a19174cbbc3`, Spring/High `26a7d04ce75b5a6a`, Echo/Render `7bcd866950907c7b` | all 25 identical |
+| The 16 exciters (`print_48k_exciter_render_hashes`) | e.g. exciter 1 `b22e142694c29f9c`, 2 `5f2fd9cfe80cf8b3`, 3 `a79576a0c51b3b5e` | all 16 identical |
+
+49 of 49 hashes identical. Space 4 renders as Space 3 (the host parameter clamps it to Echo before `from_int` sees it); Quality 7 renders as Quality 1 (Normal, the fallback).
+
+**As built:**
+- **N2:** nothing but the three tests read the fields, so they are dropped, from `from_profile` too (which stored the real values, unlike `rebuild_in_place`). The tests now compare the bank (each mode's frequency, decay and gain) with `with_profile_and_size(profile, SizeScale::default())`.
+- **N7:** the MSEG's `sample_rate` field is replaced by the cached `dt` (nothing else read it). `mseg_times_its_stages_in_seconds_at_96_khz` checks Onset + Attack + Hold + Decay = 70 ms within 0.25 ms at 48 and 96 kHz (3356 and 6718 samples). A "96 kHz is twice 48 kHz within 2 samples" bound was tried and dropped: each stage boundary rounds to a sample, 6 samples apart in all. It is a guard, not a red test: the old code timed stages in seconds too.
+- **N8:** the maintainer chose `EMAIL = "g.martinez@synaptech-solutions.com"` (2026-12-02). Only VST3 shows it (factory info); CLAP has no email field. `CLAP_MANUAL_URL` and `CLAP_SUPPORT_URL` stay `None`: not in the finding.
+- **N10:** the Internals pages already listed every clamp with the right value (Post-Chain's Traps called them guards); this change adds the "guard, not the diode stage" framing to Body, Spread and Space and to Filter and Drive, and a "Safety clamps" row to ARCHITECTURE's post-chain table. The HRTF clamp is at `hrtf_spread.rs:154` and `:318` now (mono and stereo paths), not `:109`.
+- **N4:** the stale comment now reads "The velocity-scaled high-pass boost, as in the mono path."
+

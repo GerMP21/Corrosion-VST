@@ -958,10 +958,7 @@ impl Voice {
                     }
                 }
             }
-            ExciterFamily::Friction => {
-                self.mseg.set_sample_rate(self.sample_rate);
-                self.mseg.process_sample()
-            }
+            ExciterFamily::Friction => self.mseg.process_sample(),
         }
     }
 
@@ -1206,7 +1203,6 @@ impl Voice {
                     controls.brush_wire_stiffness,
                     controls.amplitude_randomization,
                 );
-                self.wire_brush.set_sample_rate(self.sample_rate);
                 self.wire_brush.trigger(v_norm);
             }
             7 => {
@@ -1216,7 +1212,6 @@ impl Voice {
                     controls.pipe_pitch,
                     controls.pipe_ring_decay,
                 );
-                self.metal_pipe.set_sample_rate(self.sample_rate);
                 self.metal_pipe.trigger(v_norm);
             }
             8 => {
@@ -1227,7 +1222,6 @@ impl Voice {
                     controls.internal_rattle,
                     controls.rattle_color,
                 );
-                self.metal_chain.set_sample_rate(self.sample_rate);
                 self.metal_chain.trigger(v_norm);
             }
             9 => {
@@ -1630,6 +1624,9 @@ impl Voice {
             self.electromagnetic_hum.set_sample_rate(sample_rate);
             self.tension_snap.set_sample_rate(sample_rate);
             self.particle_rain.set_sample_rate(sample_rate);
+            // A note-on gives each new friction MSEG the voice's rate; a
+            // rate change while one plays reaches it here.
+            self.mseg.set_sample_rate(sample_rate);
         }
     }
 
@@ -1895,10 +1892,6 @@ impl Voice {
         flushed
     }
 
-    fn process_exciter_stereo(&mut self, _width: f32) -> f32 {
-        self.process_exciter()
-    }
-
     /// Render one stereo sample pair from the voice.
     ///
     /// The current implementation keeps the exciter mono and lets the
@@ -1920,7 +1913,7 @@ impl Voice {
         self.set_rate(sample_rate as f32);
         let velocity_norm = self.velocity / 127.0;
 
-        let excitation = self.process_exciter_stereo(width);
+        let excitation = self.process_exciter();
         let (left, right) = self
             .resonator
             .process_sample_stereo(excitation, sample_rate, width);
@@ -1947,8 +1940,7 @@ impl Voice {
         self.highpass_state = self.rate.highpass_pole * self.highpass_state
             + self.rate.highpass_gain * (mono + rattle);
         let highpass = (mono + rattle) - self.highpass_state;
-        // Exciter ids are 1..=16 (see params::ExciterType). The `0` branch
-        // never fires today, so we keep the unconditional 1.5x boost.
+        // The velocity-scaled high-pass boost, as in the mono path.
         let boost_amount = velocity_norm * HIGHPASS_BOOST;
         let boosted_left = left_with_rattle + (highpass * boost_amount);
         let boosted_right = right_with_rattle + (highpass * boost_amount);

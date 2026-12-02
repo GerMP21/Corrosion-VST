@@ -21,7 +21,7 @@ flowchart TD
 As a list:
 
 1. `Plugin::initialize` calls `Corrosion::prepare(sample_rate)`, which calls `VoiceManager::set_sample_rate`. Every voice, idle ones included, is rated before it plays, so a note-on builds its bank's coefficients once at the host rate and its exciter starts at that rate. `begin_block` repeats this when the host rate changes.
-2. `Voice::set_rate` (also called at the top of every `Voice::process_sample`, where it is a cheap comparison) rebuilds `VoiceRateConstants` and calls `set_sample_rate` on all 16 exciters when the rate changed.
+2. `Voice::set_rate` (also called at the top of every `Voice::process_sample`, where it is a cheap comparison) rebuilds `VoiceRateConstants` and calls `set_sample_rate` on all 16 exciters and the friction MSEG when the rate changed. Nothing else re-rates the exciters, at note-on or per sample; a friction note-on gives the MSEG it builds the voice's rate.
 3. Each exciter caches `ratio` and its converted constants in `set_sample_rate`, so the per-sample code reads plain fields.
 4. The resonator builds its coefficients from seconds and hertz, so it needs no conversion beyond its input gain; see [Modal Resonator](Modal-Resonator).
 
