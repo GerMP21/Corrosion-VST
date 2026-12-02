@@ -9,6 +9,11 @@
 /// (`h10-scale-space-effects-with-sample-rate`).
 const DELAY_CAPACITY: usize = 256;
 
+/// The proximity low-pass's one-pole step at 48 kHz (a corner near 1.7 kHz).
+const LPF_TAKE_48K: f32 = 0.2;
+/// The proximity high-pass's one-pole step at 48 kHz.
+const HPF_TAKE_48K: f32 = 0.5;
+
 /// Stereo spreader: delayed, proximity-shaped mid plus side and crossfeed.
 pub struct HrtfSpread {
     spread_width: f32,
@@ -23,6 +28,14 @@ pub struct HrtfSpread {
     right_lpf: f32,
     left_hpf: f32,
     right_hpf: f32,
+
+    // Proximity filter coefficients, rate-converted from their 48 kHz
+    // values in `set_sample_rate` (`rate-invariant-spread-and-ridge-wrap`):
+    // `lpf = lpf·lpf_keep + x·lpf_take`, `hpf = hpf·hpf_keep + (x − lpf)·hpf_take`.
+    lpf_take: f32,
+    lpf_keep: f32,
+    hpf_take: f32,
+    hpf_keep: f32,
 
     sample_rate: f32,
 }
@@ -39,6 +52,10 @@ impl HrtfSpread {
             right_lpf: 0.0,
             left_hpf: 0.0,
             right_hpf: 0.0,
+            lpf_take: LPF_TAKE_48K,
+            lpf_keep: 1.0 - LPF_TAKE_48K,
+            hpf_take: HPF_TAKE_48K,
+            hpf_keep: 1.0 - HPF_TAKE_48K,
             sample_rate: 48000.0,
         }
     }
@@ -49,9 +66,17 @@ impl HrtfSpread {
         self.listener_proximity = proximity.clamp(0.0, 1.0);
     }
 
-    /// Updates delay timing for the current sample rate.
+    /// Updates delay timing and the proximity filters for the current
+    /// sample rate. The filters keep their corners in hertz; at 48 kHz the
+    /// coefficients are exactly 0.2/0.8 and 0.5/0.5, so the output there is
+    /// bit-identical to before they were converted.
     pub fn set_sample_rate(&mut self, sample_rate: f32) {
         self.sample_rate = sample_rate;
+        let ratio = crate::dsp::utils::rate::ratio(sample_rate);
+        self.lpf_take = crate::dsp::utils::rate::smoother(LPF_TAKE_48K, ratio);
+        self.lpf_keep = 1.0 - self.lpf_take;
+        self.hpf_take = crate::dsp::utils::rate::smoother(HPF_TAKE_48K, ratio);
+        self.hpf_keep = 1.0 - self.hpf_take;
     }
 
     /// Processes one stereo frame through the spread stage.
@@ -85,12 +110,14 @@ impl HrtfSpread {
         let proximity_factor = self.listener_proximity;
 
         // Low-pass filter state (for proximity effect)
-        self.left_lpf = self.left_lpf * 0.8 + delayed_left * 0.2;
-        self.right_lpf = self.right_lpf * 0.8 + delayed_right * 0.2;
+        self.left_lpf = self.left_lpf * self.lpf_keep + delayed_left * self.lpf_take;
+        self.right_lpf = self.right_lpf * self.lpf_keep + delayed_right * self.lpf_take;
 
         // High-pass component
-        self.left_hpf = self.left_hpf * 0.5 + (delayed_left - self.left_lpf) * 0.5;
-        self.right_hpf = self.right_hpf * 0.5 + (delayed_right - self.right_lpf) * 0.5;
+        self.left_hpf =
+            self.left_hpf * self.hpf_keep + (delayed_left - self.left_lpf) * self.hpf_take;
+        self.right_hpf =
+            self.right_hpf * self.hpf_keep + (delayed_right - self.right_lpf) * self.hpf_take;
 
         // Mix based on proximity
         let left_out = self.left_lpf * (0.5 + proximity_factor * 0.3)
@@ -167,6 +194,133 @@ mod tests {
                 .unwrap();
             let expected = (rate * 0.001) as usize;
             assert_eq!(arrival, expected, "{rate} Hz: delay {arrival} samples");
+        }
+    }
+
+    /// Third-octave band centres from 100 Hz to 16 kHz.
+    fn band_centres() -> Vec<f32> {
+        (0..=22)
+            .map(|i| 100.0 * 2f32.powf(i as f32 / 3.0))
+            .collect()
+    }
+
+    /// The spread's gain at `freq` (centred input, L = R): the ratio of the
+    /// output's and the input's DFT over a whole number of periods, after
+    /// the filters settle.
+    fn gain(rate: f32, proximity: f32, freq: f32) -> f64 {
+        let mut spread = HrtfSpread::new();
+        spread.set_sample_rate(rate);
+        spread.set_parameters(0.5, proximity);
+        let w = std::f64::consts::TAU * f64::from(freq) / f64::from(rate);
+        let settle = (0.02 * rate) as usize;
+        let window = ((40.0 * rate / freq).round() as usize).max(2_000);
+        let (mut x_re, mut x_im, mut y_re, mut y_im) = (0.0, 0.0, 0.0, 0.0);
+        for n in 0..settle + window {
+            let x = 0.5 * (w * n as f64).sin();
+            let (y, _) = spread.process(x as f32, x as f32);
+            if n >= settle {
+                let (c, s) = ((w * n as f64).cos(), (w * n as f64).sin());
+                x_re += x * c;
+                x_im -= x * s;
+                y_re += f64::from(y) * c;
+                y_im -= f64::from(y) * s;
+            }
+        }
+        (y_re.hypot(y_im) / x_re.hypot(x_im)).powi(2)
+    }
+
+    /// Level (dB) of white noise through the spread in the third-octave
+    /// band at `centre`: the mean power gain of tones spread evenly in Hz
+    /// across the band.
+    fn band_db(rate: f32, proximity: f32, centre: f32) -> f64 {
+        const TONES: usize = 8;
+        let (low, high) = (centre / 2f32.powf(1.0 / 6.0), centre * 2f32.powf(1.0 / 6.0));
+        let power: f64 = (0..TONES)
+            .map(|i| {
+                gain(
+                    rate,
+                    proximity,
+                    low + (high - low) * (i as f32 + 0.5) / TONES as f32,
+                )
+            })
+            .sum::<f64>()
+            / TONES as f64;
+        10.0 * power.log10()
+    }
+
+    /// Spec "Proximity tone at 44.1 and 96 kHz" (`rate-invariant-spread-and-
+    /// ridge-wrap`): within 0.5 dB of 48 kHz up to 10 kHz, 1 dB in the
+    /// 12.5 and 16 kHz bands, where the 48 kHz one-poles are themselves
+    /// warped by their nearness to Nyquist.
+    #[test]
+    fn proximity_tone_does_not_depend_on_the_sample_rate() {
+        let mut misses = Vec::new();
+        for proximity in [0.0, 0.5, 1.0] {
+            for centre in band_centres() {
+                let reference = band_db(48_000.0, proximity, centre);
+                for rate in [44_100.0, 96_000.0] {
+                    let difference = band_db(rate, proximity, centre) - reference;
+                    let bound = if centre < 11_000.0 { 0.5 } else { 1.0 };
+                    if difference.abs() > bound {
+                        misses.push(format!(
+                            "proximity {proximity}, {centre:.0} Hz, {rate} Hz: {difference:+.2} dB"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(misses.is_empty(), "{}", misses.join("\n"));
+    }
+
+    /// The spread as it was before its proximity filters were rate-converted,
+    /// for the 48 kHz bit-identity check.
+    fn old_spread(state: &mut HrtfSpread, left: f32, right: f32) -> (f32, f32) {
+        let mono = (left + right) * 0.5;
+        let stereo_diff = (left - right) * 0.5;
+        let max_delay_samples = (state.sample_rate * 0.001) as usize;
+        let delay_samples = (max_delay_samples as f32 * state.spread_width) as usize;
+        state.delay_buffer[state.delay_index] = mono;
+        let delay_samples = delay_samples.min(DELAY_CAPACITY - 1);
+        let read_index = (state.delay_index + DELAY_CAPACITY - delay_samples) % DELAY_CAPACITY;
+        let delayed = state.delay_buffer[read_index];
+        state.delay_index = (state.delay_index + 1) % DELAY_CAPACITY;
+        let p = state.listener_proximity;
+        state.left_lpf = state.left_lpf * 0.8 + delayed * 0.2;
+        state.right_lpf = state.right_lpf * 0.8 + delayed * 0.2;
+        state.left_hpf = state.left_hpf * 0.5 + (delayed - state.left_lpf) * 0.5;
+        state.right_hpf = state.right_hpf * 0.5 + (delayed - state.right_lpf) * 0.5;
+        let left_out = state.left_lpf * (0.5 + p * 0.3)
+            + state.left_hpf * (0.3 + p * 0.2)
+            + stereo_diff * (1.0 - state.spread_width * 0.5);
+        let right_out = state.right_lpf * (0.5 + p * 0.3) + state.right_hpf * (0.3 + p * 0.2)
+            - stereo_diff * (1.0 - state.spread_width * 0.5);
+        let crossfeed = state.spread_width * 0.3;
+        let final_left = left_out * (1.0 - crossfeed) + right_out * crossfeed;
+        let final_right = right_out * (1.0 - crossfeed) + left_out * crossfeed;
+        (final_left.clamp(-1.5, 1.5), final_right.clamp(-1.5, 1.5))
+    }
+
+    /// Spec "48 kHz unchanged": bit for bit the old filters at 48 kHz.
+    #[test]
+    fn spread_is_bit_identical_at_48k() {
+        for (width, proximity) in [(0.5, 0.5), (0.2, 0.0), (1.0, 1.0)] {
+            let (mut new, mut old) = (HrtfSpread::new(), HrtfSpread::new());
+            for spread in [&mut new, &mut old] {
+                spread.set_sample_rate(48_000.0);
+                spread.set_parameters(width, proximity);
+            }
+            let mut seed = 0x1234_5678u32;
+            for i in 0..20_000 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let l = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
+                let r = l * 0.6 + 0.1 * ((i as f32) * 0.01).sin();
+                let (a, b) = (new.process(l, r), old_spread(&mut old, l, r));
+                assert_eq!(
+                    (a.0.to_bits(), a.1.to_bits()),
+                    (b.0.to_bits(), b.1.to_bits()),
+                    "width {width}, proximity {proximity}, sample {i}"
+                );
+            }
         }
     }
 

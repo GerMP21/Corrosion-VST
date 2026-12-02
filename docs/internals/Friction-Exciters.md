@@ -104,7 +104,9 @@ A stick dragged over a ribbed surface: a constant Coulomb drag plus a bump each 
 
 **At note-on:** `speed = drag_speed · (0.3 + 0.7·v)`.
 
-**Per sample:** `v_rel = speed − V`; position `+= v_rel · 0.01`; `bump = max(0, sin(2π · position / spacing)) · depth · mass`; force `= (0.5·0.3 + bump) · sign(v_rel) · speed · 3`.
+**Per sample:** `v_rel = speed − V`; ridge phase `+= v_rel · 0.01 / spacing`, wrapped into `[0, 1)` (`phase − floor(phase)`, so it also wraps backwards); `bump = max(0, sin(2π · phase)) · depth · mass`; force `= (0.5·0.3 + bump) · sign(v_rel) · speed · 3`. `1 / spacing` is computed with the parameters, not per sample.
+
+Why a wrapped phase: the contact used to keep an unwrapped position in `f32`, growing by about 340 a second. After a minute its `f32` spacing was 28 % of the per-sample step, so the ridge rate drifted; after a few minutes the step fell under half an `f32` step and the position stopped, so a 10-minute drone lost its ridges entirely (2343 bumps in the first second, 0 in the last). With the phase, the count is the same in the first and the last second (`ridge_rate_holds_over_a_ten_minute_drone`, `ridge_rate_holds_at_the_fastest_drag_on_the_finest_ridges`).
 
 The ridge rate is about `speed · 0.01 · 48 000 / spacing` Hz: 2.3 kHz on the default patch at velocity 100. **Trap:** at the extremes (Drag Speed 2.5, Ridge Spacing 0.01) that is 120 kHz, and the half-wave bumps alias. The force is one-signed, so Corrugated Drag has the largest release snap measured on the default patch (below).
 

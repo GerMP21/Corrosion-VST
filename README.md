@@ -338,8 +338,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 - **Space** (R1, R2): switching the Space mode away and back replays a stale Factory tail and cuts the wet signal at once; Space Amount steps once per block instead of gliding.
 - **Width** (R3) drops 3.7 dB as it leaves 0.
-- **Sample rate** (R4): Listener Proximity and the spring's dispersion sound different at 44.1, 48 and 96 kHz.
-- **Corrugated Drag** (R5) loses ridge-rate precision on notes held for a minute or more.
 - **To decide by ear:** Drone mode's forced loop steps the friction envelope from sustain to peak every MSEG Decay (R6); the Lorenz drive folds loud peaks back down (R8).
 - **Clicks and zipper** (O5, O9): Echo Delay Time, Factory Size and Spring Tank Size jump their delays; changing Quality clears the clipper's filters.
 - **Performance** (O1–O4): the post chain is reconfigured every block, and the FEM body, the filter's drift and the strike-position wander compute per sample what could be cached.

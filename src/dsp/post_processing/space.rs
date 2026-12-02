@@ -194,6 +194,10 @@ pub struct SpringReverb {
 
     // Dispersion filter (creates the "pew" sound)
     dispersion_state: f32,
+    /// The dispersion one-pole's step for the current Wire Stiffness,
+    /// rate-converted from its 48 kHz value so its corner stays in place
+    /// (`rate-invariant-spread-and-ridge-wrap`); set with the parameters.
+    dispersion_coeff: f32,
 
     sample_rate: f32,
 }
@@ -209,6 +213,7 @@ impl SpringReverb {
             delay_index: 0,
             delay_length: 4000,
             dispersion_state: 0.0,
+            dispersion_coeff: 0.7,
             sample_rate: 48000.0,
         }
     }
@@ -228,6 +233,16 @@ impl SpringReverb {
     }
 
     fn update_delay(&mut self) {
+        // A slack wire (0) is dark, a stiff one (1) passes everything; the
+        // default (0.5) is where it always was (`fix-inert-controls`: 0.5–0.9
+        // before, under the floor). Tuned at 48 kHz: 0.15, 0.7 and 1.0.
+        let off_default = self.stiffness - 0.5;
+        let reach = if off_default < 0.0 { 0.7 } else { 0.2 };
+        let coeff_48k = 0.5 + self.stiffness * 0.4 + off_default * reach;
+        self.dispersion_coeff = crate::dsp::utils::rate::smoother(
+            coeff_48k,
+            crate::dsp::utils::rate::ratio(self.sample_rate),
+        );
         let base_delay = (self.sample_rate * 0.08) as usize; // 80ms base
         self.delay_length = (base_delay as f32 * (0.5 + self.tank_size)) as usize;
         // A guard only: the largest tank fits at every supported rate.
@@ -244,15 +259,9 @@ impl SpringReverb {
 
         let delay_sample = self.delay_buffer[self.delay_index];
 
-        // Feedback with dispersion (stiffness creates high-freq outrun)
-        // A slack wire (0) is dark, a stiff one (1) passes everything; the
-        // default (0.5) is where it always was (`fix-inert-controls`: 0.5–0.9
-        // before, under the floor).
-        let off_default = self.stiffness - 0.5;
-        let reach = if off_default < 0.0 { 0.7 } else { 0.2 };
-        let dispersion_coeff = 0.5 + self.stiffness * 0.4 + off_default * reach;
-        self.dispersion_state =
-            self.dispersion_state * (1.0 - dispersion_coeff) + delay_sample * dispersion_coeff;
+        // Feedback with dispersion (stiffness creates high-freq outrun).
+        let k = self.dispersion_coeff;
+        self.dispersion_state = self.dispersion_state * (1.0 - k) + delay_sample * k;
 
         let feedback = 0.6 + self.tension * 0.35;
         let new_sample = input + self.dispersion_state * feedback;
@@ -681,6 +690,109 @@ mod tests {
             (low - high).abs() <= 1.0 / 48_000.0,
             "tank 1: first echo {low:.5} s at 48 kHz, {high:.5} s at 192 kHz"
         );
+    }
+
+    /// The spring's impulse response at tank 0.5 (an 80 ms loop) and its
+    /// loop length in samples.
+    fn spring_response(sample_rate: f32, stiffness: f32) -> (Vec<f32>, usize) {
+        let mut spring = SpringReverb::new();
+        spring.set_sample_rate(sample_rate);
+        spring.set_parameters(0.5, stiffness, 0.5);
+        let out = (0..(0.3 * sample_rate) as usize)
+            .map(|i| spring.process(if i == 0 { 1.0 } else { 0.0 }))
+            .collect();
+        (out, spring.delay_length)
+    }
+
+    /// Level (dB) per third-octave band (100 Hz to 16 kHz) of the first echo
+    /// that has been through the dispersion filter: the second arrival, one
+    /// loop after the first. The first arrival leaves the delay line before
+    /// the filter, so it is the same at every rate.
+    fn filtered_echo_bands(sample_rate: f32, stiffness: f32) -> Vec<f64> {
+        let (out, loop_length) = spring_response(sample_rate, stiffness);
+        let echo = &out[2 * loop_length..3 * loop_length];
+        (0..=22)
+            .map(|i| {
+                let centre = 100.0 * 2f64.powf(i as f64 / 3.0);
+                let (low, high) = (centre / 2f64.powf(1.0 / 6.0), centre * 2f64.powf(1.0 / 6.0));
+                const POINTS: usize = 16;
+                let power: f64 = (0..POINTS)
+                    .map(|j| {
+                        let f = low + (high - low) * (j as f64 + 0.5) / POINTS as f64;
+                        let w = std::f64::consts::TAU * f / f64::from(sample_rate);
+                        let (re, im) =
+                            echo.iter()
+                                .enumerate()
+                                .fold((0.0, 0.0), |(re, im), (n, &y)| {
+                                    (
+                                        re + f64::from(y) * (w * n as f64).cos(),
+                                        im - f64::from(y) * (w * n as f64).sin(),
+                                    )
+                                });
+                        re * re + im * im
+                    })
+                    .sum::<f64>()
+                    / POINTS as f64;
+                10.0 * power.log10()
+            })
+            .collect()
+    }
+
+    /// Spec "Spring tone at 96 kHz" (`rate-invariant-spread-and-ridge-wrap`):
+    /// within 1 dB of 48 kHz up to the 12.5 kHz band, 1.5 dB in the 16 kHz
+    /// band, where the 48 kHz one-pole is itself warped by its nearness to
+    /// Nyquist (maintainer, 2026-12-02).
+    #[test]
+    fn spring_dispersion_does_not_depend_on_the_sample_rate() {
+        let mut misses = Vec::new();
+        for stiffness in [0.0, 0.5, 1.0] {
+            let (low, high) = (
+                filtered_echo_bands(48_000.0, stiffness),
+                filtered_echo_bands(96_000.0, stiffness),
+            );
+            for (i, (a, b)) in low.iter().zip(&high).enumerate() {
+                let centre = 100.0 * 2f64.powf(i as f64 / 3.0);
+                let bound = if centre < 14_000.0 { 1.0 } else { 1.5 };
+                if (b - a).abs() > bound {
+                    misses.push(format!(
+                        "Wire Stiffness {stiffness}, {centre:.0} Hz: {:+.2} dB",
+                        b - a
+                    ));
+                }
+            }
+        }
+        assert!(misses.is_empty(), "{}", misses.join("\n"));
+    }
+
+    /// Spec "48 kHz unchanged": the spring bit for bit as it was at 48 kHz,
+    /// against a copy of its old loop.
+    #[test]
+    fn spring_is_bit_identical_at_48k() {
+        for stiffness in [0.0, 0.3, 0.5, 0.8, 1.0] {
+            let mut spring = SpringReverb::new();
+            spring.set_sample_rate(48_000.0);
+            spring.set_parameters(0.7, stiffness, 0.4);
+            let length = spring.delay_length;
+            let (mut buffer, mut index, mut state) = (vec![0.0f32; length], 0usize, 0.0f32);
+            let off_default = stiffness - 0.5;
+            let reach = if off_default < 0.0 { 0.7 } else { 0.2 };
+            let k = 0.5 + stiffness * 0.4 + off_default * reach;
+            let feedback = 0.6 + 0.7 * 0.35;
+            for i in 0..20_000 {
+                let input = if i % 997 == 0 { 1.0 } else { 0.0 };
+                let delayed = buffer[index];
+                state = state * (1.0 - k) + delayed * k;
+                buffer[index] = input + state * feedback;
+                index = (index + 1) % length;
+                let expected = delayed * 0.4 * 0.7;
+                let got = spring.process(input);
+                assert_eq!(
+                    got.to_bits(),
+                    expected.to_bits(),
+                    "stiffness {stiffness}, sample {i}"
+                );
+            }
+        }
     }
 
     #[test]

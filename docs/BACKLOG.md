@@ -84,15 +84,6 @@ mark it FIXED there and remove it here.
   3.7 dB between Width 0 and 0.001 (`src/dsp/post_processing/hrtf_spread.rs:59`).
   *Accept:* the level and tone move continuously from 0, with a test; Wiki
   Width text updated.
-- [ ] **[BUG] R4. Rate-dependent filter constants.** The HRTF proximity
-  one-poles (`hrtf_spread.rs:88-93`) and the spring's dispersion
-  (`src/dsp/post_processing/space.rs:253`) use raw per-sample constants.
-  *Accept:* converted with `dsp::utils::rate`, bit-identical at 48 kHz, covered
-  by the rate-invariance tests.
-- [ ] **[BUG] R5. Corrugated Drag's ridge position loses precision.** It grows
-  without wrapping in `f32`, so the ridge rate drifts on notes held a minute or
-  more (`src/dsp/exciters/corrugated_drag.rs:68`). *Accept:* the position wraps
-  by the ridge spacing; bank tests pass.
 - [ ] **[VERIFY] R6. Drone mode's forced loop steps the friction envelope.** The
   Decay→Sustain loop restarts Decay at peak: 0.5 → 0.75 every 0.3 s at the
   defaults (`src/lib.rs:716`, `src/dsp/envelopes/mod.rs:309`). *Accept:*

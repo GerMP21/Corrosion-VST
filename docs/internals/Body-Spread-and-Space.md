@@ -65,7 +65,7 @@ Per frame, unless Spread Width < 0.001 (then it returns the input untouched):
 
 1. `mid = (L + R)/2`, `side = (L − R)/2`.
 2. The mid is delayed by `floor(floor(fs·0.001)·width)` whole samples, up to 1 ms at full width. The **same** delayed mid feeds both channels, so it is not a time difference between the ears. No interpolation: moving Width steps the delay by whole samples.
-3. Proximity filters on the delayed mid: `lpf = 0.8·lpf + 0.2·mid`, `hpf = 0.5·hpf + 0.5·(mid − lpf)`.
+3. Proximity filters on the delayed mid: `lpf = (1 − a)·lpf + a·mid`, `hpf = (1 − b)·hpf + b·(mid − lpf)`, with `a = 0.2` and `b = 0.5` at 48 kHz (a low-pass corner near 1.7 kHz), converted to the host rate with `rate::smoother` in `set_sample_rate` so the corners stay in hertz. At 48 kHz the coefficients are exactly 0.2/0.8 and 0.5/0.5, so the output is bit for bit what it was before the conversion.
 4. `out_L = lpf·(0.5 + 0.3p) + hpf·(0.3 + 0.2p) + side·(1 − w/2)`, and `out_R` the same with `− side`, where `p` is Listener Proximity and `w` Spread Width.
 5. Crossfeed `c = 0.3·w`: `L' = L·(1 − c) + R·c`, and the mirror for the right.
 6. Clamp to ±1.5.
@@ -74,7 +74,7 @@ Consequences, worked out from those formulas:
 
 - **Raising Spread Width narrows the voices' own image.** The side's net gain is `(1 − w/2)·(1 − 0.6·w)`: 0.74 at 0.25, 0.53 at the default 0.5, 0.2 at 1. What Width adds is the delayed, filtered mid, not side energy. (The editor's help text says "Higher sounds wider".)
 - **Width is discontinuous at 0.** Above the 0.001 bypass, a low tone's mid passes at `0.5 + 0.3·p`: 0.65 (−3.7 dB) at the default proximity. Sweeping Width up from 0 drops the level and changes the tone at once, and re-entering from bypass starts from stale filter and delay state.
-- **The proximity filters ignore the sample rate.** Their coefficients (0.8/0.2, 0.5/0.5) are raw per-sample constants, so their corners move up an octave at 96 kHz. This breaks the [Sample Rate Rule](Sample-Rate-Rule).
+- **Proximity near Nyquist.** The converted filters keep their corners, but their response in the top bands still differs a little between rates, because the 48 kHz one-poles are warped there: at 96 kHz, 0.52 dB at 12.5 kHz and 0.99 dB at 16 kHz, under 0.25 dB below 10 kHz (before the conversion, 3.7 dB). See [Sample Rate Rule](Sample-Rate-Rule#where-the-rule-is-applied).
 - **Buffer sizing.** `DELAY_CAPACITY` is 256 samples, which holds the 1 ms delay up to 192 kHz (192 samples) (`full_width_delay_is_one_millisecond_at_every_rate`).
 
 ## Space
@@ -99,7 +99,7 @@ Consequences, worked out from those formulas:
 
 - Delay: `floor(0.08·fs) × (0.5 + tank)`: 40–120 ms (Spring Tank Size 0–1, default 0.5 → 80 ms).
 - Loop: `state = state·(1 − c) + delayed·c`, then `write = input + state·(0.6 + 0.35·tension)` (Spring Tension: feedback 0.6–0.95).
-- Dispersion coefficient `c = 0.5 + 0.4·s + (s − 0.5)·r`, with `r = 0.7` below 0.5 and 0.2 above (Spring Wire Stiffness `s`): 0.15 (dark) at 0, 0.7 at the default 0.5, 1.0 (passes everything) at 1. It is a raw per-sample constant and so changes with the sample rate.
+- Dispersion coefficient `c = 0.5 + 0.4·s + (s − 0.5)·r`, with `r = 0.7` below 0.5 and 0.2 above (Spring Wire Stiffness `s`): 0.15 (dark) at 0, 0.7 at the default 0.5, 1.0 (passes everything) at 1. That is its 48 kHz value; `update_delay` (run with the parameters and the sample rate) converts it once with `rate::smoother` into `dispersion_coeff`, so the corner stays in hertz at every rate and the 48 kHz output is bit-identical to before (`spring_is_bit_identical_at_48k`). The first echo leaves the delay line before the filter; from the second on, each pass goes through it once.
 - Output: the delay line's output times `tank × 0.7`, so the first echo arrives one full delay after the input (`spring_echo_arrives_after_full_delay`). Below tank 0.001 it outputs 0.
 
 ### Echo

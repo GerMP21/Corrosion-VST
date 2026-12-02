@@ -137,7 +137,8 @@ So sweeping Width up from 0 drops the level and changes the tone at once. Re-ent
 
 **Fix:** crossfade the bypassed and processed paths over a short Width range (for example 0–0.05), or always run the filters so their state stays current. It changes the sound near 0, so update the Wiki's Width text.
 
-### R4. Per-sample constants that ignore the sample rate
+### ~~R4. Per-sample constants that ignore the sample rate~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`rate-invariant-spread-and-ridge-wrap`](openspec/changes/rate-invariant-spread-and-ridge-wrap/proposal.md). The spread's proximity steps (0.2, 0.5) and the Spring's dispersion step are converted with `rate::smoother`, so their corners stay in hertz; at 48 kHz the coefficients are exactly the old ones and the output is bit-identical (`spread_is_bit_identical_at_48k`, `spring_is_bit_identical_at_48k`, against copies of the old code). At 96 kHz, per third-octave band against 48 kHz: the spread within 0.23 dB up to 10 kHz (0.52 / 0.99 dB at 12.5 / 16 kHz; was up to 3.7 dB), the Spring's filtered echo within 0.8 dB up to 12.5 kHz (1.28 dB at 16 kHz; was up to 5.4 dB); the top bands differ because the 48 kHz one-poles are warped near Nyquist (bounds set by the maintainer). Tests: `proximity_tone_does_not_depend_on_the_sample_rate`, `spring_dispersion_does_not_depend_on_the_sample_rate`.
 
 The rule in CLAUDE.md is that per-sample constants are tuned at 48 kHz, converted with `dsp::utils::rate`, and exactly their 48 kHz value at 48 kHz. Two stages break it:
 - `src/dsp/post_processing/hrtf_spread.rs:88-93`: the proximity one-poles use `0.8 / 0.2` and `0.5 / 0.5`. At 96 kHz their corners move up an octave, so Listener Proximity sounds different at 44.1, 48 and 96 kHz.
@@ -145,7 +146,8 @@ The rule in CLAUDE.md is that per-sample constants are tuned at 48 kHz, converte
 
 **Fix:** derive the coefficients with `rate::smoother` (or from a cutoff in hertz, as the echo's damping does). Prove they are bit-identical at 48 kHz with a test. Add each stage to the rate-invariance tests that H10 added.
 
-### R5. Corrugated Drag's ridge position grows without bound in `f32`
+### ~~R5. Corrugated Drag's ridge position grows without bound in `f32`~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`rate-invariant-spread-and-ridge-wrap`](openspec/changes/rate-invariant-spread-and-ridge-wrap/proposal.md). The position is now a ridge phase wrapped into `[0, 1)`, advanced by `v_rel · step / spacing` with `1 / spacing` cached. Worse than drift before: after a few minutes the step fell under half an `f32` step and the position stopped (10-minute drone at the default patch: 2343 bumps in the first second, 0 in the last); now the counts match. The 9 Corrugated Drag presets moved by rounding growing through the friction loop (seeded levels −0.77…+0.10 dB; committed). Tests: `ridge_rate_holds_over_a_ten_minute_drone`, `ridge_rate_holds_at_the_fastest_drag_on_the_finest_ridges`.
 
 `src/dsp/exciters/corrugated_drag.rs:68-71`
 

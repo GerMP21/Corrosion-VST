@@ -530,6 +530,13 @@ force-envelope choice:
 | Friction | Bow, StiffPoint, HeavyGrinding, CorrugatedDrag, TensionRise | 6-stage MSEG (loopable) |
 | Specialty | PneumaticJet, ElectromagneticHum, TensionSnap, ParticleRain | ADSR |
 
+Corrugated Drag keeps its contact as a ridge phase in `[0, 1)`, advanced by
+`v_rel · step / spacing` and wrapped, with `1 / spacing` set with the parameters
+(`rate-invariant-spread-and-ridge-wrap`, review R5). It used to accumulate an
+unwrapped `f32` position (about 340 a second), which lost the per-sample step
+within minutes: the ridge rate drifted, then stopped on long drones. The change
+moved the nine Corrugated Drag presets by rounding (re-levelled).
+
 The specialty ADSR is linear. Its Release falls from the level the note had at
 note-off (`adsr_release_from`) to 0 over Env Release, whatever the stage and the
 Sustain level, as the MSEG's Release ramps from its `release_level`
@@ -804,9 +811,9 @@ Stage summary (as implemented):
 | WDF ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit |
 | Lorenz drive | real Lorenz attractor state used as a mild gain modulator + soft tube curve. Bias Starvation starves the input gain to 0.3 while the attractor's `z` is above `38 − 22·starvation` (starved about 5 % of the time at 0.1, 87 % at 1, switching at every value), through a 5 ms one-pole follower so it sags rather than clicks; at 0 the stage is bit-identical to no starvation (`m06-m09-smooth-starvation-and-oversample-clipper`) |
 | FEM body | 8 fixed modal resonators — not a finite-element mesh |
-| HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping, plus the undelayed side, then crossfeed — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
+| HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping (steps 0.2 / 0.5 at 48 kHz, rate-converted with `rate::smoother` since `rate-invariant-spread-and-ridge-wrap`, bit-identical at 48 kHz), plus the undelayed side, then crossfeed — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
 | Factory reverb | 4 comb + 2 allpass (Schroeder) — not 3D FDTD |
-| Spring reverb | one delay line + 1-pole dispersion per channel — not a helical PDE |
+| Spring reverb | one delay line + 1-pole dispersion per channel — not a helical PDE; the dispersion step (0.15 / 0.7 / 1.0 at Wire Stiffness 0 / 0.5 / 1, at 48 kHz) is rate-converted once per parameter change (`rate-invariant-spread-and-ridge-wrap`) |
 | Factory echo | modulated stereo delay; Machinery Movement's depth is smoothed (τ 20 ms) so knob changes don't jump the delay; unmodulated reads are whole samples, modulated reads use 4-point Hermite interpolation (no zipper); High Frequency Damping is a one-pole low-pass in the feedback loop (20 kHz bypassed at 0 → 1.5 kHz at 1), so each repeat is darker; wet level fixed at 0.7 (`m07-m08-interpolate-echo-and-tidy-spread`) |
 | Oversampled clipper (diode stage) | per-polarity tanh-knee diode curve (see "Diode stage" below) run at 4/8/16× through cascaded 2× polyphase half-band IIR stages (`half_band.rs`: elliptic design, 9/5/4/4 all-pass coefficients, flat to 22/48 of the host rate, 93–107 dB stop band), up → curve → down → 2 Hz DC blocker; Eco runs the same curve at the host rate. The limit is the ceiling ÷ 1.3 in every mode, so the filters' overshoot stays under the output limiter. The half-bands delay low frequencies by 4–5 samples (not reported as latency) (`m06-m09-smooth-starvation-and-oversample-clipper`, `add-asymmetric-diode-stage`) |
 

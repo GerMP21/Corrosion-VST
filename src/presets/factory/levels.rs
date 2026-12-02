@@ -46,7 +46,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     ("drones/bowed_beam_drone.corrosion-preset", 0, 0.4661),
     ("drones/spring_bow_drone.corrosion-preset", 0, 0.4873),
     ("drones/cog_hum_drone.corrosion-preset", 0, 0.2954),
-    ("drones/chain_drag_drone.corrosion-preset", 0, 1.077),
+    ("drones/chain_drag_drone.corrosion-preset", 0, 1.058),
     ("drones/plate_tension_swell.corrosion-preset", 0, 0.3649),
     ("drones/sheet_bow_drone.corrosion-preset", 0, 0.3444),
     ("drones/cable_scrape_drone.corrosion-preset", 0, 0.4043),
@@ -359,12 +359,12 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/corrugated_drag/pipe.corrosion-preset",
         0,
-        1.363,
+        1.247,
     ),
     (
         "experimental/corrugated_drag/plate.corrosion-preset",
         0,
-        73.76,
+        76.37,
     ),
     (
         "experimental/corrugated_drag/tank.corrosion-preset",
@@ -374,27 +374,27 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/corrugated_drag/chain.corrosion-preset",
         0,
-        0.5911,
+        0.5947,
     ),
     (
         "experimental/corrugated_drag/i_beam.corrosion-preset",
         0,
-        0.8019,
+        0.805,
     ),
     (
         "experimental/corrugated_drag/taut_cable.corrosion-preset",
         0,
-        1.389,
+        1.398,
     ),
     (
         "experimental/corrugated_drag/coil_spring.corrosion-preset",
         0,
-        2.136,
+        2.07,
     ),
     (
         "experimental/corrugated_drag/sheet_metal.corrosion-preset",
         0,
-        2.011,
+        2.013,
     ),
     (
         "experimental/corrugated_drag/industrial_cog.corrosion-preset",

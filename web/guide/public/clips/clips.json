@@ -2117,7 +2117,7 @@
       "peak_db": -2.3,
       "ref": "param:drag_speed:mid",
       "rms_db": -20.5,
-      "seconds": 3.1,
+      "seconds": 3.0,
       "set": "param:drag_speed",
       "source": "drag_speed = 1.3"
     },
@@ -2136,7 +2136,7 @@
       "gain_db": 7.6,
       "peak_db": -1.6,
       "ref": "param:ridge_spacing:min",
-      "rms_db": -20.2,
+      "rms_db": -20.4,
       "seconds": 2.9,
       "set": "param:ridge_spacing",
       "source": "ridge_spacing = 0.01"
@@ -2146,7 +2146,7 @@
       "gain_db": 7.6,
       "peak_db": -1.2,
       "ref": "param:ridge_spacing:mid",
-      "rms_db": -20.3,
+      "rms_db": -20.4,
       "seconds": 2.9,
       "set": "param:ridge_spacing",
       "source": "ridge_spacing = 0.105"
@@ -2176,7 +2176,7 @@
       "gain_db": 3.7,
       "peak_db": -2.6,
       "ref": "param:ridge_depth:mid",
-      "rms_db": -22.5,
+      "rms_db": -22.6,
       "seconds": 3.5,
       "set": "param:ridge_depth",
       "source": "ridge_depth = 1"
@@ -2196,8 +2196,8 @@
       "gain_db": 5.0,
       "peak_db": -9.7,
       "ref": "param:drag_exciter_mass:min",
-      "rms_db": -28.8,
-      "seconds": 2.9,
+      "rms_db": -28.9,
+      "seconds": 3.0,
       "set": "param:drag_exciter_mass",
       "source": "drag_exciter_mass = 0.2"
     },
@@ -2216,8 +2216,8 @@
       "gain_db": 5.0,
       "peak_db": -1.0,
       "ref": "param:drag_exciter_mass:max",
-      "rms_db": -21.0,
-      "seconds": 3.4,
+      "rms_db": -21.1,
+      "seconds": 3.5,
       "set": "param:drag_exciter_mass",
       "source": "drag_exciter_mass = 2"
     },
@@ -4615,7 +4615,7 @@
     },
     {
       "file": "exciter-presets/corrugated-drag.opus",
-      "gain_db": -3.0,
+      "gain_db": -2.8,
       "peak_db": -9.8,
       "ref": "set:exciter-presets:Corrugated Drag",
       "rms_db": -17.7,
@@ -4705,7 +4705,7 @@
     },
     {
       "file": "object-presets/chain.opus",
-      "gain_db": -3.0,
+      "gain_db": -2.8,
       "peak_db": -9.8,
       "ref": "set:object-presets:Chain",
       "rms_db": -17.7,
@@ -5045,20 +5045,20 @@
     },
     {
       "file": "recipes/gentle-release/before.opus",
-      "gain_db": -2.6,
-      "peak_db": -2.9,
+      "gain_db": -0.7,
+      "peak_db": -1.0,
       "ref": "set:recipes:gentle-release:before",
-      "rms_db": -17.7,
+      "rms_db": -18.0,
       "seconds": 5.5,
       "set": "set:recipes:gentle-release",
       "source": "preset Corrugated Drag · Plate (before)"
     },
     {
       "file": "recipes/gentle-release/after.opus",
-      "gain_db": -2.6,
-      "peak_db": -2.9,
+      "gain_db": -0.7,
+      "peak_db": -1.0,
       "ref": "set:recipes:gentle-release:after",
-      "rms_db": -16.3,
+      "rms_db": -17.9,
       "seconds": 5.5,
       "set": "set:recipes:gentle-release",
       "source": "preset Corrugated Drag · Plate (after)"
@@ -5114,7 +5114,7 @@
       "source": "preset Cog Tick (percussion)"
     }
   ],
-  "fingerprint": "24b8261a2ebf02e2",
-  "generator_commit": "e7dd3fd",
+  "fingerprint": "121df7285cc3d490",
+  "generator_commit": "8ef6a8c",
   "sample_rate": 48000
 }
