@@ -79,6 +79,24 @@ impl LookaheadLimiter {
         self.gain = 1.0;
     }
 
+    /// Write one sample into the delay line without limiting, while the Hard
+    /// limiter is in use: the line then always holds the last
+    /// `LOOKAHEAD_SAMPLES` of the signal, so switching to Lookahead neither
+    /// replays old audio nor starts from silence
+    /// (`fix-internals-wiki-findings`).
+    #[inline]
+    pub fn feed(&mut self, input: f32) {
+        self.buffer[self.write_pos] = input;
+        self.write_pos = (self.write_pos + 1) % LOOKAHEAD_SAMPLES;
+    }
+
+    /// Forget the gain reduction (unity), keeping the delay line: when the
+    /// Lookahead path takes over, its gain comes from the window it holds,
+    /// not from when it was last used.
+    pub fn release_gain(&mut self) {
+        self.gain = 1.0;
+    }
+
     /// Push one sample into the delay line and pull the limited output.
     ///
     /// The returned sample is `LOOKAHEAD_SAMPLES` old; downstream code must

@@ -992,6 +992,11 @@ pub struct Corrosion {
     /// (`trim-post-chain-per-sample-work`).
     post_chain_rate: Option<u32>,
     limiter_rate: Option<u32>,
+    /// The Limiter Mode the output path is using (`None` until the first
+    /// block after `new`/`initialize`/`reset`), and the samples left of the
+    /// crossfade from the other mode after a change.
+    limiter_mode_in_use: Option<i32>,
+    limiter_fade_remaining: u32,
     /// Test-only switch: `true` reconfigures the post chain's and the
     /// limiters' sample-rate state on every block, as the plugin did before
     /// `trim-post-chain-per-sample-work`, to compare against.
@@ -1036,6 +1041,8 @@ impl Default for Corrosion {
             mix_dc_blocker_enabled: true,
             post_chain_rate: None,
             limiter_rate: None,
+            limiter_mode_in_use: None,
+            limiter_fade_remaining: 0,
             #[cfg(test)]
             reconfigure_every_block: false,
         }
@@ -1199,6 +1206,7 @@ impl Corrosion {
             .set_target(self.params.output.value());
 
         let (limiter_mode, limiter_threshold) = self.configure_output_limiters(sample_rate);
+        self.follow_limiter_mode(limiter_mode);
 
         self.apply_post_chain_params(sample_rate, host_tempo, &bias, body_amount);
 
@@ -1300,18 +1308,66 @@ impl Corrosion {
     /// smoothed gain reduction in `LookaheadLimiter`. Both stop at the Analog
     /// Ceiling, so it is the output ceiling whatever the gain.
     #[inline]
-    fn limit_frame(&mut self, left: f32, right: f32, block: &BlockSetup) -> (f32, f32) {
-        if block.limiter_mode == 1 {
-            (
-                self.lookahead_left.process(left),
-                self.lookahead_right.process(right),
-            )
-        } else {
-            (
-                apply_output_limiter(left, block.limiter_threshold),
-                apply_output_limiter(right, block.limiter_threshold),
-            )
+    /// Called at each block's start with the block's Limiter Mode (0 Hard,
+    /// 1 Lookahead). A change starts a crossfade from the old path to the
+    /// new one over the lookahead's delay; the first mode after `new`,
+    /// `initialize` or `reset` applies at once.
+    fn follow_limiter_mode(&mut self, mode: i32) {
+        if let Some(previous) = self.limiter_mode_in_use {
+            if previous != mode {
+                self.limiter_fade_remaining = dsp::LOOKAHEAD_LIMITER_SAMPLES as u32;
+                if mode == 1 {
+                    self.lookahead_left.release_gain();
+                    self.lookahead_right.release_gain();
+                }
+            }
         }
+        self.limiter_mode_in_use = Some(mode);
+    }
+
+    /// The limited frame. While Hard is in use the Lookahead lines are still
+    /// fed (not limited), so they always hold the last millisecond of the
+    /// signal; a mode change crossfades the two paths over that delay
+    /// (`fix-internals-wiki-findings`). Steady in either mode, the output is
+    /// what that path alone gives.
+    fn limit_frame(&mut self, left: f32, right: f32, block: &BlockSetup) -> (f32, f32) {
+        let lookahead = block.limiter_mode == 1;
+        let fading = self.limiter_fade_remaining > 0;
+        if !fading {
+            return if lookahead {
+                (
+                    self.lookahead_left.process(left),
+                    self.lookahead_right.process(right),
+                )
+            } else {
+                self.lookahead_left.feed(left);
+                self.lookahead_right.feed(right);
+                (
+                    apply_output_limiter(left, block.limiter_threshold),
+                    apply_output_limiter(right, block.limiter_threshold),
+                )
+            };
+        }
+        let hard = (
+            apply_output_limiter(left, block.limiter_threshold),
+            apply_output_limiter(right, block.limiter_threshold),
+        );
+        let delayed = (
+            self.lookahead_left.process(left),
+            self.lookahead_right.process(right),
+        );
+        let (to, from) = if lookahead {
+            (delayed, hard)
+        } else {
+            (hard, delayed)
+        };
+        let from_weight =
+            self.limiter_fade_remaining as f32 / dsp::LOOKAHEAD_LIMITER_SAMPLES as f32;
+        self.limiter_fade_remaining -= 1;
+        (
+            to.0 * (1.0 - from_weight) + from.0 * from_weight,
+            to.1 * (1.0 - from_weight) + from.1 * from_weight,
+        )
     }
 
     /// What `initialize` does without a host context: voices learn the rate
@@ -1325,6 +1381,8 @@ impl Corrosion {
         self.voice_manager.set_sample_rate(sample_rate as u32);
         self.post_chain_rate = None;
         self.limiter_rate = None;
+        self.limiter_mode_in_use = None;
+        self.limiter_fade_remaining = 0;
         self.mix_dc_blocker.set_sample_rate(sample_rate);
         let latency = if self.params.limiter_mode.value() == 1 {
             dsp::LOOKAHEAD_LIMITER_SAMPLES as u32
@@ -1371,6 +1429,11 @@ impl Corrosion {
         }
         self.editor_notes
             .publish_held(self.voice_manager.active_notes());
+        // The diode stage's reduction for the editor's dot, published here
+        // so every host of this block path (the plugin, the web app, the
+        // offline renderer) feeds it.
+        self.diode_meter
+            .publish(self.post_chain.take_clipper_reduction_db());
         block
     }
 
@@ -1484,6 +1547,8 @@ impl Plugin for Corrosion {
         self.lookahead_right.reset();
         self.post_chain_rate = None;
         self.limiter_rate = None;
+        self.limiter_mode_in_use = None;
+        self.limiter_fade_remaining = 0;
         self.panic_gain = 1.0;
         self.panic_step = 0.0;
     }
@@ -1537,9 +1602,6 @@ impl Plugin for Corrosion {
                 }
             },
         );
-
-        self.diode_meter
-            .publish(self.post_chain.take_clipper_reduction_db());
 
         // Report plugin latency to the host. Only update when it changes —
         // hosts may re-negotiate buses on every set_latency_samples call.
@@ -4724,5 +4786,93 @@ mod post_chain_configuration_tests {
                 transient / reference
             );
         }
+    }
+}
+
+/// Switching Limiter Mode (`fix-internals-wiki-findings`): the Lookahead
+/// path never replays old audio, and the switch leaves no gap.
+#[cfg(test)]
+mod limiter_switch_tests {
+    use super::{BlockSetup, Corrosion, LIMITER_THRESHOLD};
+
+    const BLOCK: usize = 512;
+
+    fn block(mode: i32) -> BlockSetup {
+        BlockSetup {
+            sample_rate: 48_000,
+            width: 1.0,
+            limiter_mode: mode,
+            limiter_threshold: LIMITER_THRESHOLD,
+        }
+    }
+
+    /// Runs `blocks` blocks in `mode` through the plugin's limiter, the
+    /// input sample `i` given by `input(i)`, as `process_block` does (the
+    /// mode followed at each block's start).
+    fn run(
+        plugin: &mut Corrosion,
+        mode: i32,
+        start: usize,
+        blocks: usize,
+        input: impl Fn(usize) -> f32,
+    ) -> Vec<f32> {
+        let mut out = Vec::new();
+        for b in 0..blocks {
+            plugin.follow_limiter_mode(mode);
+            for i in 0..BLOCK {
+                let x = input(start + b * BLOCK + i);
+                out.push(plugin.limit_frame(x, x, &block(mode)).0);
+            }
+        }
+        out
+    }
+
+    fn sine(i: usize) -> f32 {
+        0.5 * (std::f32::consts::TAU * 440.0 * i as f32 / 48_000.0).sin()
+    }
+
+    /// Spec "Hard to Lookahead after a pause": after a second of silence in
+    /// Hard, switching back to Lookahead plays none of the tone the
+    /// Lookahead line held when it was last used.
+    #[test]
+    fn switching_back_to_lookahead_replays_no_old_audio() {
+        let mut plugin = Corrosion::default();
+        run(&mut plugin, 1, 0, 20, sine);
+        run(&mut plugin, 0, 0, 94, |_| 0.0);
+        let back = run(&mut plugin, 1, 0, 1, |_| 0.0);
+        let worst = back[..48].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert_eq!(worst, 0.0, "the first 48 samples replayed audio at {worst}");
+    }
+
+    fn rms(xs: &[f32]) -> f32 {
+        (xs.iter().map(|x| x * x).sum::<f32>() / xs.len() as f32).sqrt()
+    }
+
+    /// Spec "No dropout on the switch": a held tone keeps its level across
+    /// a Hard → Lookahead switch (2 ms before against 2 ms after, within
+    /// 3 dB), and the switch steps no further than the tone does.
+    #[test]
+    fn switching_to_lookahead_leaves_no_gap() {
+        let mut plugin = Corrosion::default();
+        let before = run(&mut plugin, 0, 0, 20, sine);
+        let after = run(&mut plugin, 1, 20 * BLOCK, 4, sine);
+        let db = 20.0 * (rms(&after[..96]) / rms(&before[before.len() - 96..])).log10();
+        assert!(
+            db.abs() <= 3.0,
+            "the level moved {db:.2} dB over the switch"
+        );
+        let step = |xs: &[f32]| {
+            xs.windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0f32, f32::max)
+        };
+        let steady = step(&before[before.len() - 960..]);
+        let mut joined = vec![before[before.len() - 1]];
+        joined.extend_from_slice(&after[..960]);
+        let switch = step(&joined);
+        assert!(
+            switch <= 1.5 * steady,
+            "largest step {switch:.4} over the switch, {steady:.4} steady"
+        );
     }
 }

@@ -16,35 +16,35 @@
 
 ## 3. Position Wander range
 
-- [ ] 3.1 Confirm the choice with the maintainer (shrink to 0–0.5, recommended; rescale; or widen), since every option is BREAKING or changes saved sounds; record it
-- [ ] 3.2 Add the `strike-position` scenarios as tests (90 % vs 100 % differ; stored 0.8 loads as 0.5 bit-identically, for a preset and for host state) and verify the first fails on current code
-- [ ] 3.3 Change `position_wander_param` to 0–0.5 (`src/params.rs`), keep `presets/factory` bit-identical (`generated_bank_equals_the_files_on_disk`), and verify 3.2 and the control-response tests pass
+- [x] 3.1 Confirm the choice with the maintainer (shrink to 0–0.5, recommended; rescale; or widen), since every option is BREAKING or changes saved sounds; record it
+- [ ] 3.2 Add the `strike-position` scenarios as tests (90 % vs 100 % differ; an old preset's 0.3 / 0.8 load as 0.6 / 1.0 bit-identically; an old project's value and kit pad likewise; new state round-trips) and verify the first fails on current code (rescale chosen, see design.md)
+- [ ] 3.3 Apply half the value as the depth, add the marker and the preset and host migrations (parameter and kit pads), double the factory generator's range and reseed so the bank sounds the same, and verify 3.2 and the control-response tests pass
 - [ ] 3.4 Add the **BREAKING** automation note to the Wiki (EN + ES) and Troubleshooting; `export_guide_data` + `parameters.es.json`; update `docs/internals/Interaction-Bus-and-Contact.md`, `docs/internals/Parameters.md`, `docs/ARCHITECTURE.md`; verify the guide and internals checks pass
 
 ## 4. Web app diode dot
 
-- [ ] 4.1 Add the `diode-stage` scenarios as a test on `WebEngine` (a loud block reports ≥ 6 dB, a quiet one < 0.1 dB) and verify the loud case fails on current code
-- [ ] 4.2 Publish the meter at the end of `process_block` and drop the duplicate in `Plugin::process`; verify 4.1 passes, the plugin's diode-dot tests pass and a render hash of the default patch is unchanged
+- [x] 4.1 Add the `diode-stage` scenarios as a test on `WebEngine` (a loud block reports ≥ 6 dB, a quiet one < 0.1 dB) and verify the loud case fails on current code
+- [x] 4.2 Publish the meter at the end of `process_block` and drop the duplicate in `Plugin::process`; verify 4.1 passes, the plugin's diode-dot tests pass and a render hash of the default patch is unchanged
 - [ ] 4.3 Check in Chromium (`web/scripts/smoke.cjs` or by hand) that the dot lights on a loud preset; update `docs/internals/Web-App.md` and `docs/internals/Output-Protection.md`; verify `internals_wiki` passes
 
 ## 5. Lookahead limiter switch
 
-- [ ] 5.1 Add the `output-limiting` scenarios as tests (no stale samples after Hard → Lookahead; no dropout on the switch) and verify the first fails on current code
-- [ ] 5.2 Clear the lookahead lines on every mode change and crossfade from the Hard path over the delay; verify 5.1, `tests/limiter.rs`, `no_alloc` and `scripts/check_clicks.py` on a rendered switch pass
-- [ ] 5.3 Update `docs/internals/Output-Protection.md`, `docs/ARCHITECTURE.md`; verify `internals_wiki` passes
+- [x] 5.1 Add the `output-limiting` scenarios as tests (no stale samples after Hard → Lookahead; no dropout on the switch) and verify the first fails on current code
+- [x] 5.2 Clear the lookahead lines on every mode change and crossfade from the Hard path over the delay; verify 5.1, `tests/limiter.rs`, `no_alloc` and `scripts/check_clicks.py` on a rendered switch pass
+- [x] 5.3 Update `docs/internals/Output-Protection.md`, `docs/ARCHITECTURE.md`; verify `internals_wiki` passes
 
 ## 6. Empty kit in Kit mode
 
-- [ ] 6.1 Confirm the choice with the maintainer (round-trip as Kit, recommended; or document today's behaviour); record it
-- [ ] 6.2 Add the "Empty kit round trip" scenario as a test, plus a host-state round trip of an empty Kit project (to prove the host path already works), and verify the preset test fails on current code
-- [ ] 6.3 Write `kit` in Kit mode even when empty (`src/presets/mod.rs`); verify 6.2, the old-Kit migration tests and `tests/preset_roundtrip.rs` pass, and the factory bank is unchanged
-- [ ] 6.4 Update the Wiki's Kit page (EN + ES) if it mentions empty kits, `docs/internals/Kit-Mode.md`, `docs/internals/Presets-and-Migrations.md`; verify the checks pass
+- [x] 6.1 Confirm the choice with the maintainer (round-trip as Kit, recommended; or document today's behaviour); record it
+- [x] 6.2 Add the "Empty kit round trip" scenario as a test, plus a host-state round trip of an empty Kit project (to prove the host path already works), and verify the preset test fails on current code
+- [x] 6.3 Write `kit` in Kit mode even when empty (`src/presets/mod.rs`); verify 6.2, the old-Kit migration tests and `tests/preset_roundtrip.rs` pass, and the factory bank is unchanged
+- [x] 6.4 Update the Wiki's Kit page (EN + ES) if it mentions empty kits, `docs/internals/Kit-Mode.md`, `docs/internals/Presets-and-Migrations.md`; verify the checks pass
 
 ## 7. Drop Envelope Spread
 
-- [ ] 7.1 Add the "bottom of the range acts" scenario as a test and verify it fails on current code
-- [ ] 7.2 Clamp to 40–1000 ms in `src/dsp/exciters/metal_chain.rs`; verify 7.1 passes and the factory bank is bit-identical
-- [ ] 7.3 Update `docs/internals/Hit-Exciters.md` (or the page that describes Metal Chain) and the Wiki if it states the range; verify the checks pass
+- [x] 7.1 Add the "bottom of the range acts" scenario as a test and verify it fails on current code
+- [x] 7.2 Clamp to 40–1000 ms in `src/dsp/exciters/metal_chain.rs`; verify 7.1 passes and the factory bank is bit-identical
+- [x] 7.3 Update `docs/internals/Hit-Exciters.md` (or the page that describes Metal Chain) and the Wiki if it states the range; verify the checks pass
 
 ## 8. Stale comments and docs
 

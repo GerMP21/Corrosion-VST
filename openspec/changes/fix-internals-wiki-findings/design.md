@@ -36,7 +36,7 @@ Each claim was re-checked against `dev` on 2026-11-26 by reading the code (none 
 - Alternative: keep the sound and rename/re-describe it as a level control ("Wire Force"?): a parameter-name change is a host-visible rename; the spec delta becomes "its help says it sets the brush's level". Not recommended: Pressure already sets level.
 - Wire Brush presets move: bank tests, reseed.
 
-### 3. Position Wander: shrink the range to 0–0.5 (recommended)
+### 3. Position Wander: shrink the range to 0–0.5 (recommended; *not chosen*: the maintainer chose Alternative A, rescale, see Measurements)
 
 - `position_wander_param` becomes 0–0.5 (default unchanged at 0). Values above 0.5 in presets and projects clamp on load to 0.5, which is exactly what the bus did with them, so saved sounds are bit-identical: no migration code. **BREAKING for automation:** normalised automation now spans half the old plain range.
 - Alternative A, rescale (`depth = 0.5 · value`, range kept 0–1): automation keeps its normalised meaning but every stored value would need halving, and old and new presets can't be told apart without a new marker field; **BREAKING** too, with migration risk.
@@ -46,7 +46,7 @@ Each claim was re-checked against `dev` on 2026-11-26 by reading the code (none 
 
 `process_block` ends by publishing `post_chain.take_clipper_reduction_db()` to the meter; `Plugin::process` drops its own publish. One path, so the plugin and the web app can't diverge again. Plugin output is bit-identical (the meter is read-only for audio).
 
-### 5. Limiter switch: clear, then crossfade from the Hard path
+### 5. Limiter switch: clear, then crossfade from the Hard path (*As built: feed the line in Hard instead of clearing it*, see Measurements)
 
 On a mode change into Lookahead, clear both delay lines (`LookaheadLimiter::reset`) and, for the delay's length (48 samples), crossfade linearly from the Hard-limited sample to the lookahead output, so there is neither stale audio nor a 1 ms gap. On a change into Hard, nothing is replayed (the Hard path has no state); clear the lookahead lines then too, so the next switch starts clean. Mode changes are already detected per block (`latency_change`).
 
@@ -80,4 +80,29 @@ Task 8.1 rebuilds the list from the Internals pages (every "the comment says", "
 
 ## Measurements
 
-(filled in during apply)
+### Decisions (tasks 3.1 and 6.1, maintainer, 2026-12-02)
+
+- **Position Wander: rescale** (Alternative A), not the recommended shrink. The parameter keeps 0–1; the bus applies `depth = 0.5 · value` (`InteractionState::set_position_wander`). Old values `v` acted as `min(v, 0.5)` and migrate to `min(2·v, 1)`: ×2 then ×0.5 is exact in binary floating point, so saved sounds are bit-identical. A marker tells new state from old: `extra.position_wander_full_range: true` in presets, and a persisted `position-wander-full-range` field in host state. Migration doubles the parameter and every kit pad's `position_wander`, in presets and in host state (the `kit` field). The factory bank's values double (its generator's range 0–0.4 becomes 0–0.8), so it sounds the same. **BREAKING for automation:** normalised automation now gives half the depth it gave below 0.5.
+- **Empty kit: round-trip as Kit** (recommended).
+
+
+### Group 7: Drop Envelope Spread
+
+`the_bottom_of_the_drop_spread_range_acts` failed on the old code (40 ms dropped the links exactly like 50 ms) and passes with the 40–1000 ms clamp; at 40 ms the last of 12 links lands within 44 ms. The factory bank's smallest stored Drop Envelope Spread is 83.41 ms (presets and pads), so no preset moves. The Wiki doesn't state the clamp; the Internals Hit Exciters table did and is updated.
+
+### Group 6: empty kit
+
+`an_empty_kit_preset_round_trips_as_kit` failed on the old code (the preset came back in Tonal) and passes now; `an_empty_kit_project_round_trips_as_kit` passed before and after (the host path was never affected: the persisted `kit` field is always written). The old-Kit migration tests, `tests/preset_roundtrip.rs` and `generated_bank_equals_the_files_on_disk` pass (no factory preset is in Kit mode without pads). Wiki: one line on the Kit page (EN + ES).
+
+### Group 4: the web app's diode dot
+
+- The tests live in `web/engine/tests/engine.rs`, not beside `WebEngine` in `src/web/mod.rs`: that module builds only with the `web-host` feature, which only the `web/` workspace (with its patched NIH-plug) can enable. Run with `cd web && cargo test --target x86_64-unknown-linux-gnu -p corrosion-web-engine` (CI's `web` job runs `cargo test -p corrosion-web-engine`).
+- `a_loud_block_reports_the_diode_reduction` reported 0.00 dB on the old code and passes now. *As built:* the spec's 6 dB needs a block that really drives the diode that far: a Hard Mallet chord at velocity 127 with Drive 5 reached only 2.32 dB at the default Analog Ceiling, so the test lowers the ceiling to 0.2 (the diode's limit is the ceiling ÷ 1.3). `a_quiet_block_reports_no_reduction` passes before and after.
+- The publish moved from `Plugin::process` into the end of `Corrosion::process_block`; the meter is read-only for audio, so the plugin's output can't change (checked with the final render hashes).
+
+### Group 5: limiter switch
+
+- *As built (maintainer, 2026-12-02):* the design's "clear the lines, then crossfade from Hard" would fade to silence: a cleared line outputs zeros for its first 48 samples, so the crossfade ends on silence and the signal jumps back at sample 48. Instead the Lookahead lines are fed while Hard is in use (`LookaheadLimiter::feed`, no limiting), so they always hold the last 48 samples; a mode change in either direction crossfades the two paths linearly over 48 samples (`follow_limiter_mode`, `limiter_fade_remaining`), and a switch into Lookahead starts its gain at unity (`release_gain`).
+- `switching_back_to_lookahead_replays_no_old_audio` failed on the old code (the first 48 samples replayed the old tone at 0.4999) and passes now (exactly 0 after a silent Hard second). `switching_to_lookahead_leaves_no_gap` failed on the old code (−3.61 dB over the first 2 ms, the line's silence) and passes now: −2.10 dB, largest step 0.0313 against the tone's 0.0288 (1.09×, bound 1.5×).
+- `tests/limiter.rs`, the plugin's limiter tests and `no_alloc` pass. `scripts/check_clicks.py` was not run on a rendered switch: its fixed 0.5 sample-delta threshold is far looser than the in-test step bound, so it adds nothing here.
+- Steady in either mode the output is bit-identical (Hard returns the clamp, Lookahead the limiter, as before; the extra writes in Hard don't touch the output).

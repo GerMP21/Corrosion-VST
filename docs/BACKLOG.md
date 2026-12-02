@@ -138,33 +138,11 @@ pages describe the code as it is today, so each fix also updates its page.
   saved sounds don't change) or the range shrinks to 0–0.5 (BREAKING for
   automation); `every_sound_shaping_control_changes_its_note` covers the top of
   the range.
-- [ ] **[BUG] The web app's diode dot never lights.** Only `Plugin::process`
-  publishes the clipper's gain reduction to the `DiodeMeter`
-  (`src/lib.rs:1511`). `WebEngine::process` never calls
-  `take_clipper_reduction_db`, so `report()` reads a meter nothing writes
-  (`src/web/mod.rs:146-162, 216`). Found by reading the code, not run.
-  *Accept:* the web engine publishes the meter after each block; a test drives
-  the engine into the clipper and sees a non-zero `diode_reduction_db` in the
-  report.
-- [ ] **[BUG] The Lookahead limiter replays old samples on a switch from Hard.**
-  The limiters aren't cleared when the Limiter mode changes, so the first
-  48 samples after Hard → Lookahead replay what the delay line held when it was
-  last used (`src/lib.rs:1279-1291`, `lookahead_limiter.rs`). *Accept:* the
-  delay line is cleared or crossfaded on the switch, with a test.
 - [ ] **[BUG] Spread Width's help is backwards.** It says "Higher sounds wider",
   but the side gain `(1 − w/2)(1 − 0.6w)` falls as Width rises
   (`src/gui/controls.rs:1088`); related to the HRTF mono remix item below.
   *Accept:* the help and the user Wiki describe what Width does, or Width is
   changed to widen (with the mono remix item).
-- [ ] **[VERIFY] A Kit preset with an empty kit loads as Tonal.** Saving in Kit
-  mode with no pads writes no `kit` field, and `migrate_old_kit_mode` then
-  loads the preset as Tonal (`src/presets/mod.rs:83-90, 671-707`). Found by
-  reading the code. *Accept:* decide whether an empty kit should round-trip as
-  Kit; if so, a round-trip test.
-- [ ] **[BUG] Metal Chain's Spread starts at 50 ms, not 40.** The host range
-  starts at 40 ms but the exciter clamps to 50–1000 ms, so the bottom of the
-  range is dead (`src/dsp/exciters/metal_chain.rs:111`). *Accept:* the range
-  and the clamp agree.
 - [ ] **[CHORE] Stale comments and docs.** About 30 places where a comment,
   `docs/ARCHITECTURE.md`, the README or `CLAUDE.md` says something the code
   doesn't do, listed with file and line in

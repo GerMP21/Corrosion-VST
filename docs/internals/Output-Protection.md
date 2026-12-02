@@ -152,9 +152,9 @@ The editor's Brickwall Limiter panel has a red dot that lights when the diode st
 
 - `clip_and_meter` tracks the peaks of the curve's input and output (absolute, high-rate samples, both channels).
 - `take_block_reduction_db` returns `20·log10(peak_in / peak_out)` (0 when the input stayed under the knee) and clears the peaks. `PostProcessingChain::take_clipper_reduction_db` forwards it.
-- `Plugin::process` publishes it once per block to `DiodeMeter`, an `AtomicU32` holding the bits of a non-negative `f32`. For non-negative floats the bit patterns order like the values, so `fetch_max` keeps the largest reduction since the editor last called `take` (a `swap(0)`). Relaxed atomics, no lock, no allocation.
+- `Corrosion::process_block` publishes it at the end of every block to `DiodeMeter`, so every host of that block path feeds the meter: the plugin's `process`, the web engine and the offline renderer. `DiodeMeter` is an `AtomicU32` holding the bits of a non-negative `f32`. For non-negative floats the bit patterns order like the values, so `fetch_max` keeps the largest reduction since the editor last called `take` (a `swap(0)`). Relaxed atomics, no lock, no allocation.
 - The editor (`advance_diode_dot` in `src/gui/editor.rs`) takes it every frame: the dot rests at 30 % brightness under 0.1 dB, reaches full `DANGER_RED` at 6 dB, rises at once and falls at 20 dB/s.
-- **Web app.** `WebEngine::process` calls `process_block` directly, and nothing on that path calls `take_clipper_reduction_db`; `WebEngine::report` reads `plugin.diode_meter.take()`. As the code stands, the engine never publishes to that meter, so the web report's `diode_reduction_db` stays 0 (see [Web App](Web-App)).
+- **Web app.** `WebEngine::process` calls `process_block` too, and `WebEngine::report` takes the same meter, so the web app's dot follows the diode exactly as the plugin's does (`a_loud_block_reports_the_diode_reduction`, `a_quiet_block_reports_no_reduction` in `web/engine/tests/engine.rs`; see [Web App](Web-App)). The publish used to sit in `Plugin::process` alone, and the web report stayed at 0.
 
 ## The output limiter
 
@@ -176,7 +176,7 @@ After the Output gain, `Corrosion::limit_frame` applies the Limiter Mode chosen 
 The window holds the 48 newest inputs, not the sample being output: that sample's gain was set while it was still in the window, one call earlier, and may have released by a sliver since. The final clamp removes that sliver and is the actual guarantee. Both modes reach the same ceiling (`both_limiter_modes_reach_the_same_ceiling`: peak within 0.65–0.7 at a ceiling of 0.7 and Output ×4).
 
 - **Latency.** The 48 samples are reported to the host while Lookahead is selected (`Corrosion::latency_change`); see [Post Chain](Post-Chain#latency).
-- **State.** The limiters run only while Lookahead is selected, and nothing clears them on a mode switch, so the first 48 samples after switching back to Lookahead are what the line held when it was last used. `reset()` and the end of an All Sound Off fade clear them.
+- **State and switching.** While Hard is selected the Lookahead lines are still written (`LookaheadLimiter::feed`, a store and an index step, no limiting), so they always hold the last 48 samples of the signal. A mode change (`follow_limiter_mode`, at a block's start) crossfades linearly from the old path to the new one over those 48 samples, and a switch into Lookahead starts its gain at unity (`release_gain`). So switching back to Lookahead never replays what the line held when it was last used, and it doesn't start from 1 ms of silence: across a Hard → Lookahead switch on a held 440 Hz tone the level moves −2.1 dB over the first 2 ms and the largest step is 1.09× the tone's own (`switching_back_to_lookahead_replays_no_old_audio`, `switching_to_lookahead_leaves_no_gap`). Clearing the line on the switch instead would fade to silence and jump back at 1 ms. Steady in either mode the output is what that path alone gives. The first mode after `new`, `initialize` or `reset` applies at once; `reset()` and the end of an All Sound Off fade clear the lines.
 
 ## Traps
 

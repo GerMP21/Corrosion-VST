@@ -97,14 +97,14 @@ Because `pad_gain` comes after the clamp, a pad's level reaches the post chain a
 | Path | How the kit travels |
 |---|---|
 | Host project | `kit` is a persisted field. After a restore, NIH-plug calls `initialize` again, and `Corrosion::prepare` rebuilds the table with `kit_table.load(&params.kit)`; nothing is deserialized on the audio thread. |
-| Preset file | `Preset::from_params` writes the optional `kit` field only when the kit has pads; `into_params` loads it into both `params.kit` and `params.kit_table` (no field: no pads). Schema version stays "4". |
+| Preset file | `Preset::from_params` writes the optional `kit` field whenever Note Mode is Kit (empty when there are no pads), and in other modes only when the kit has pads; `into_params` loads it into both `params.kit` and `params.kit_table` (no field: no pads). Schema version stays "4". |
 | Editor | Assign stores `KitPad::from_params` in `params.kit` and the built pad with `kit_table.set`; Clear removes both; loading a preset replaces both. |
 | Web app | The editor sends the kit as JSON when `generation()` moves; the engine rebuilds its table. |
 | Factory drum kits | `src/presets/factory/drums.rs` builds ten kits of 12 pads with `KitPad::from_params`; see [Factory Bank](Factory-Bank). |
 
 **Migration.** Before pads existed, Kit mode mapped note ranges to objects. A preset (`migrate_old_kit_mode`) or project (`migrate_host_old_kit_mode`) in Kit mode with no `kit` field loads as Tonal, so it keeps sounding.
 
-**Trap:** a preset saved in Kit mode with an empty kit writes no `kit` field (it is skipped when empty), so on loading, the same migration turns it into Tonal. A project is not affected: the persisted field is always written.
+**Empty kits round-trip.** A preset saved in Kit mode always carries its `kit` field, even with no pads, so the old-Kit migration (which keys on a Kit preset *without* the field) leaves it in Kit mode (`an_empty_kit_preset_round_trips_as_kit`). A project was never affected: the persisted field is always written (`an_empty_kit_project_round_trips_as_kit`).
 
 ## Editor in brief
 

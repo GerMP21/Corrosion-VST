@@ -902,7 +902,7 @@ the output ceiling. The diode stage limits at it ÷ 1.3 in every quality
 mode (headroom for the half-bands' overshoot and the DC blocker's tilt), and after output gain
 the selected limiter stops at it: **Hard** (default) is
 `apply_output_limiter(sample, ceiling)`, a clamp to `±ceiling`; **Lookahead**
-uses it as its threshold (`h07-hard-limiter-honors-analog-ceiling`). The Lookahead limiter's delay (`LOOKAHEAD_LIMITER_SAMPLES`) is reported to the host as latency in `initialize`, from the restored Limiter Mode, and again whenever the mode changes (`Corrosion::latency_change`). So no
+uses it as its threshold (`h07-hard-limiter-honors-analog-ceiling`). The Lookahead limiter's delay (`LOOKAHEAD_LIMITER_SAMPLES`) is reported to the host as latency in `initialize`, from the restored Limiter Mode, and again whenever the mode changes (`Corrosion::latency_change`). A mode change crossfades the two paths over the 48-sample delay, and the Lookahead lines are fed while Hard is in use, so a switch neither replays old audio nor drops out (`fix-internals-wiki-findings`; before, the first 48 samples after Hard → Lookahead replayed what the line held when last used). So no
 output sample exceeds the ceiling, whatever the gain or mode
 (`hard_mode_stays_under_a_low_ceiling`,
 `both_limiter_modes_reach_the_same_ceiling`). `LIMITER_THRESHOLD = 0.9661` is
@@ -936,7 +936,10 @@ knee width `w`, the curve is linear below `K = L·(1 − w)` and
   `new()`: error 2.3e-5, monotonic, 0.63× libm's cost, and the same on gnu
   and musl.
 - **Meter:** the clipper tracks its curve's input and output peaks per host
-  block. The plugin publishes the reduction in dB to `DiodeMeter` (an
+  block. `process_block` publishes the reduction in dB at the end of each
+  block, so the plugin and the web engine both feed it (until
+  `fix-internals-wiki-findings` only `Plugin::process` did, and the web app's
+  dot never lit), to `DiodeMeter` (an
   `AtomicU32` holding the maximum since the editor last read it). The editor
   takes it every frame and brightens the Brickwall Limiter panel's red dot
   from 30 % to full `DANGER_RED` over 0.1–6 dB, releasing at 20 dB/s. It

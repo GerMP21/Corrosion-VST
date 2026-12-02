@@ -263,6 +263,54 @@ fn a_preset_without_a_kit_has_no_pads() {
     assert_eq!(params.kit_table.keys().count(), 0);
 }
 
+/// Spec "Empty kit round trip": a preset saved in Kit mode with no pads
+/// loads back in Kit mode, with no pads.
+#[test]
+fn an_empty_kit_preset_round_trips_as_kit() {
+    let mut preset = crate::presets::factory::base("Empty Kit");
+    preset.play_mode = PlayMode::Kit.to_int();
+    let params = preset.into_params();
+    assert!(params.kit.read().unwrap().is_empty());
+    let saved = Preset::from_params("Empty Kit", &params);
+    let json = serde_json::to_string(&saved).unwrap();
+    let loaded = Preset::from_json_str(&json).unwrap();
+    assert_eq!(loaded.play_mode, PlayMode::Kit.to_int(), "saved as {json}");
+    let reloaded = loaded.into_params();
+    assert!(reloaded.kit.read().unwrap().is_empty());
+    assert_eq!(reloaded.kit_table.keys().count(), 0);
+}
+
+/// The host path already keeps an empty Kit project in Kit mode: the `kit`
+/// field is always persisted, so the old-Kit migration leaves it alone.
+#[test]
+fn an_empty_kit_project_round_trips_as_kit() {
+    use nih_plug::prelude::{Params, Plugin};
+    use nih_plug::wrapper::state::{ParamValue, PluginState};
+    let mut preset = crate::presets::factory::base("Empty Kit");
+    preset.play_mode = PlayMode::Kit.to_int();
+    let params = preset.into_params();
+    let mut state = PluginState {
+        version: String::new(),
+        params: [
+            (
+                "play_mode".to_string(),
+                ParamValue::I32(PlayMode::Kit.to_int()),
+            ),
+            ("diode_asymmetry".to_string(), ParamValue::F32(0.25)),
+        ]
+        .into_iter()
+        .collect(),
+        fields: params.serialize_fields(),
+    };
+    assert!(
+        state.fields.contains_key("kit"),
+        "{:?}",
+        state.fields.keys()
+    );
+    crate::Corrosion::filter_state(&mut state);
+    assert!(matches!(state.params["play_mode"], ParamValue::I32(m) if m == PlayMode::Kit.to_int()));
+}
+
 #[test]
 fn project_round_trip_keeps_the_kit() {
     use nih_plug::prelude::Params;

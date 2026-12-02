@@ -667,7 +667,8 @@ pub struct Preset {
     pub play_mode: i32,
     #[serde(default)]
     pub extra: PresetParameters,
-    /// Kit mode's pads (`per-key-kits`); absent when the kit is empty.
+    /// Kit mode's pads (`per-key-kits`). Always present in Kit mode (empty
+    /// when there are no pads); in other modes absent when the kit is empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<crate::kit::KitState>,
 }
@@ -701,9 +702,14 @@ impl Preset {
             quality_mode: params.quality_mode.value(),
             play_mode: params.play_mode.value(),
             extra: PresetParameters::from_params(params),
+            // In Kit mode the field is always written, even empty, so the
+            // preset loads back in Kit mode: a Kit preset without it is from
+            // before `per-key-kits` and loads as Tonal. Other modes write it
+            // only when the kit has pads.
             kit: {
                 let kit = params.kit.read().unwrap_or_else(|e| e.into_inner());
-                (!kit.is_empty()).then(|| kit.clone())
+                let kit_mode = params.play_mode.value() == crate::params::PlayMode::Kit.to_int();
+                (kit_mode || !kit.is_empty()).then(|| kit.clone())
             },
         }
     }

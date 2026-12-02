@@ -197,7 +197,7 @@ A dropped chain: several links fall, each strikes the object once with a Hertzia
 |---|---|---|
 | Link Count | 3–15, 9 (rounded) | number of links (code clamp 2–20) |
 | Chain Mass | 0.2–1.4, 0.8 | each link's mass, and how deep it dents the surface |
-| Drop Envelope Spread | 40–400 ms, 220 | when the last link drops (code clamp 50–1 000, so 40 acts as 50) |
+| Drop Envelope Spread | 40–400 ms, 220 | when the last link drops (the code clamps to 40–1 000 ms, so the whole host range acts; `the_bottom_of_the_drop_spread_range_acts`) |
 | Internal Rattle | 0–1, 0.3 | level of the rattle noise |
 | Rattle Color | 0–1, 0.3 | rattle high-pass cutoff, `200 + 3000·color` Hz |
 

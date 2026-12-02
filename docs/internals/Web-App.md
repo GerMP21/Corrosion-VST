@@ -211,7 +211,7 @@ Measured when the app was built (numbers in its design document): wasm runs 1.3â
 
 | Where | What |
 |---|---|
-| `web/engine/tests/engine.rs` | A note sounds and silence is silent; a parameter change reaches the engine; the engine plays like the offline renderer; factory presets loaded through the engine sound like their offline render. Ignored tables print native block costs. |
+| `web/engine/tests/engine.rs` | A note sounds and silence is silent; a parameter change reaches the engine; the engine plays like the offline renderer; factory presets loaded through the engine sound like their offline render; a loud block's report carries the diode stage's reduction (â‰¥ 6 dB) and a quiet one's stays under 0.1 dB. Ignored tables print native block costs. |
 | `web/engine/tests/bridge.rs` | Every command round-trips; an editor parameter, an editor-keyboard note, a kit edit and a preset load each reach the engine through `EditorBridge` + `WebEngine::apply`; the report carries the diode meter; the page tempo drives the synced echo. |
 | `web/engine/tests/no_alloc.rs` | Blocks and the parameter, MIDI, editor-note, release and tempo commands don't allocate. |
 | `web/scripts/smoke.cjs` | Headless Chromium (Playwright): the editor starts, audio starts, a strip key and a computer key sound, a preset chosen in the editor reaches the engine, the page (not the editor) scrolls, no console error. |
