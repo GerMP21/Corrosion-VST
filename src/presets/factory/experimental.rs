@@ -324,7 +324,14 @@ pub fn experimental_preset(exciter: i32, object: Object, try_index: u32) -> Pres
         .map(|id| (*id, SPECIFIC_RANGE));
     for (id, range) in specific.chain(SHARED_RANGES.iter().copied()) {
         let ptr = ptrs[id];
-        let value = draw(range, ptr, unit(seed, draw_index(id)));
+        let mut value = draw(range, ptr, unit(seed, draw_index(id)));
+        if id == "position_wander" {
+            // The bank was drawn when the wander's depth was the value
+            // itself; it is now half the value, so the drawn depth is stored
+            // doubled (exact), and the preset sounds as it did
+            // (`fix-internals-wiki-findings`).
+            value *= 2.0;
+        }
         set(&mut json, id, value, matches!(ptr, ParamPtr::IntParam(_)));
     }
     Preset::from_json_str(&json.to_string()).expect("generated preset parses")

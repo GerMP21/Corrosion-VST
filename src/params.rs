@@ -97,6 +97,13 @@ pub struct CorrosionParams {
     #[persist = "kit"]
     pub kit: Arc<std::sync::RwLock<crate::kit::KitState>>,
 
+    /// Marks this state's Position Wander values as stored on the full-range
+    /// scale (the depth is half the value). Always `true` when saved; host
+    /// state without it is from before and is doubled on restore
+    /// (`migrate_host_position_wander`, `fix-internals-wiki-findings`).
+    #[persist = "position-wander-full-range"]
+    pub position_wander_full_range: Arc<std::sync::atomic::AtomicBool>,
+
     /// The pads as the audio thread reads them at note-on (not a parameter).
     pub kit_table: Arc<crate::kit::KitTable>,
 
@@ -2809,6 +2816,7 @@ impl Default for CorrosionParams {
             // 75 % of the 1080 x 840 base: fits a host window on a 1080p screen.
             editor_state: EguiState::from_size(810, 630),
             kit: Arc::default(),
+            position_wander_full_range: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             kit_table: Arc::default(),
 
             // Sound generation defaults

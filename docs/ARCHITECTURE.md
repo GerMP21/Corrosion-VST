@@ -764,7 +764,11 @@ note.
     sample), so a strike or a bow swell sweeps the contact point and the
     timbre. At 0 the voice never touches the offset, and the output is
     bit-identical to before the routing existed.
-  - **Wander** (`position_wander`) adds a bounded sine drift at **Wander Rate**
+  - **Wander** (`position_wander`, depth = half the value, so 0–1 gives ±0–0.5;
+    until `fix-internals-wiki-findings` the depth was the value clamped at 0.5
+    and the top half was dead; older presets, pads and projects are doubled on
+    load behind a marker, bit-identically; **BREAKING** for its automation)
+    adds a bounded sine drift at **Wander Rate**
     (`position_wander_rate`, 0.1–5 Hz, default 0.1), independent of Position
     Envelope. Presets and saved host state (DAW projects, through
     `Plugin::filter_state`) that predate Wander Rate load the rate their

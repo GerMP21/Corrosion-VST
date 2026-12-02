@@ -17,9 +17,9 @@
 ## 3. Position Wander range
 
 - [x] 3.1 Confirm the choice with the maintainer (shrink to 0–0.5, recommended; rescale; or widen), since every option is BREAKING or changes saved sounds; record it
-- [ ] 3.2 Add the `strike-position` scenarios as tests (90 % vs 100 % differ; an old preset's 0.3 / 0.8 load as 0.6 / 1.0 bit-identically; an old project's value and kit pad likewise; new state round-trips) and verify the first fails on current code (rescale chosen, see design.md)
-- [ ] 3.3 Apply half the value as the depth, add the marker and the preset and host migrations (parameter and kit pads), double the factory generator's range and reseed so the bank sounds the same, and verify 3.2 and the control-response tests pass
-- [ ] 3.4 Add the **BREAKING** automation note to the Wiki (EN + ES) and Troubleshooting; `export_guide_data` + `parameters.es.json`; update `docs/internals/Interaction-Bus-and-Contact.md`, `docs/internals/Parameters.md`, `docs/ARCHITECTURE.md`; verify the guide and internals checks pass
+- [x] 3.2 Add the `strike-position` scenarios as tests (90 % vs 100 % differ; an old preset's 0.3 / 0.8 load as 0.6 / 1.0 bit-identically; an old project's value and kit pad likewise; new state round-trips) and verify the first fails on current code (rescale chosen, see design.md)
+- [x] 3.3 Apply half the value as the depth, add the marker and the preset and host migrations (parameter and kit pads), double the factory generator's range and reseed so the bank sounds the same, and verify 3.2 and the control-response tests pass
+- [x] 3.4 Add the **BREAKING** automation note to the Wiki (EN + ES) and Troubleshooting; `export_guide_data` + `parameters.es.json`; update `docs/internals/Interaction-Bus-and-Contact.md`, `docs/internals/Parameters.md`, `docs/ARCHITECTURE.md`; verify the guide and internals checks pass
 
 ## 4. Web app diode dot
 

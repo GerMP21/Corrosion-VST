@@ -1654,10 +1654,10 @@
     {
       "file": "params/drop_envelope_spread/min.opus",
       "gain_db": 2.5,
-      "peak_db": -5.9,
+      "peak_db": -6.1,
       "ref": "param:drop_envelope_spread:min",
-      "rms_db": -13.5,
-      "seconds": 2.6,
+      "rms_db": -18.5,
+      "seconds": 2.3,
       "set": "param:drop_envelope_spread",
       "source": "drop_envelope_spread = 40"
     },
@@ -2765,7 +2765,7 @@
     },
     {
       "file": "params/position_wander/min.opus",
-      "gain_db": -1.5,
+      "gain_db": -1.6,
       "peak_db": -9.2,
       "ref": "param:position_wander:min",
       "rms_db": -17.7,
@@ -2775,7 +2775,7 @@
     },
     {
       "file": "params/position_wander/mid.opus",
-      "gain_db": -1.5,
+      "gain_db": -1.6,
       "peak_db": -9.1,
       "ref": "param:position_wander:mid",
       "rms_db": -17.7,
@@ -2785,7 +2785,7 @@
     },
     {
       "file": "params/position_wander/max.opus",
-      "gain_db": -1.5,
+      "gain_db": -1.6,
       "peak_db": -9.1,
       "ref": "param:position_wander:max",
       "rms_db": -17.7,
@@ -5114,7 +5114,7 @@
       "source": "preset Cog Tick (percussion)"
     }
   ],
-  "fingerprint": "121df7285cc3d490",
-  "generator_commit": "8ef6a8c",
+  "fingerprint": "eb68d6a16c4b3fd8",
+  "generator_commit": "8eda2f3",
   "sample_rate": 48000
 }

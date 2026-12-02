@@ -143,7 +143,7 @@ Position Wander adds a slow sine to the strike point: `sin(phase) · amount`, wi
 
 | Control | Range, default | Note |
 |---|---|---|
-| Pos Wander (`position_wander`) | 0–1, 0 | `InteractionState::set_position_wander` clamps the amount to **0–0.5** |
+| Pos Wander (`position_wander`) | 0–1, 0 | `InteractionState::set_position_wander` uses **half the value** as the depth (0–0.5), so the whole range acts (`the_top_of_the_wander_range_acts`); it used to clamp the value at 0.5, and the top half did nothing |
 | Wander Rate (`position_wander_rate`) | 0.1–5 Hz, 0.1 | clamped again to 0.1–5 in `set_interaction_params` |
 
 - It is a deterministic sine, not noise: the phase starts at 0 at every note-on (the bus is reset with the bank), so every note wanders the same way.
@@ -151,6 +151,7 @@ Position Wander adds a slow sine to the strike point: `sin(phase) · amount`, wi
 - **Trap:** because of the 0.5 clamp, the upper half of the Pos Wander knob does nothing more than its middle. (The `VoiceControls` doc comment calls it "randomized movement"; it is a sine.)
 - `wander_period_follows_wander_rate` checks the rate.
 - **Migration.** Presets and DAW projects saved before Wander Rate existed load the rate their Position Envelope used to set, `legacy_wander_rate(pe) = 0.1 + 4.9·pe`, with Position Envelope 0 ([Presets and Migrations](Presets-and-Migrations)).
+- **Migration of the depth.** Presets, kit pads and DAW projects saved before the depth became half the value have their Pos Wander doubled on load (`legacy_position_wander(v) = min(2v, 1)`), the depth they had: exact in floating point, so they sound bit-identical. A marker (`extra.position_wander_full_range` in presets, the persisted `position-wander-full-range` field in host state) says a value is already on the new scale ([Presets and Migrations](Presets-and-Migrations)). Host automation can't be migrated: old Pos Wander automation now drifts half as far.
 
 ## Live versus note-on
 

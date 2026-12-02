@@ -70,7 +70,8 @@ fn bench_sixteen_voice_manager_wander(c: &mut Criterion) {
         b.iter(|| {
             let mut manager = VoiceManager::new();
             let controls = VoiceControls {
-                position_wander: 0.5,
+                // The full range: a depth of 0.5.
+                position_wander: 1.0,
                 position_wander_rate: 5.0,
                 ..VoiceControls::default()
             };

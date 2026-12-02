@@ -73,7 +73,62 @@ pub fn migrate_preset_json(mut value: serde_json::Value) -> serde_json::Value {
     migrate_onset_level(&mut value);
     migrate_diode_stage(&mut value);
     migrate_old_kit_mode(&mut value);
+    migrate_position_wander(&mut value);
     value
+}
+
+/// Position Wander's value as stored before its depth became half the value
+/// (`fix-internals-wiki-findings`): the depth was the value clamped at 0.5,
+/// so the same depth now needs twice the value, at most 1. Doubling is exact
+/// in floating point, so the note sounds bit-identical. Shared by the preset
+/// and host-state migrations.
+pub fn legacy_position_wander(value: f32) -> f32 {
+    (2.0 * value).min(1.0)
+}
+
+/// The JSON number `value`, doubled as [`legacy_position_wander`] does.
+fn double_wander(value: &mut serde_json::Value) {
+    if let Some(v) = value.as_f64() {
+        *value = serde_json::json!(legacy_position_wander(v as f32));
+    }
+}
+
+/// A preset without `position_wander_full_range` is from before Position
+/// Wander's depth became half its value: double its value and its kit pads'
+/// values, and mark it. The field is optional, so the schema version stays
+/// at 4.
+fn migrate_position_wander(value: &mut serde_json::Value) {
+    let marked = value
+        .get("extra")
+        .and_then(|extra| extra.get("position_wander_full_range"))
+        .and_then(serde_json::Value::as_bool)
+        == Some(true);
+    if marked {
+        return;
+    }
+    if let Some(extra) = value
+        .get_mut("extra")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        if let Some(wander) = extra.get_mut("position_wander") {
+            double_wander(wander);
+        }
+        extra.insert("position_wander_full_range".into(), serde_json::json!(true));
+    }
+    if let Some(pads) = value
+        .get_mut("kit")
+        .and_then(|kit| kit.get_mut("pads"))
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for pad in pads {
+            if let Some(wander) = pad
+                .get_mut("values")
+                .and_then(|values| values.get_mut("position_wander"))
+            {
+                double_wander(wander);
+            }
+        }
+    }
 }
 
 /// Before `per-key-kits`, Kit mode mapped keys to objects in 10-note slots.
@@ -266,6 +321,11 @@ pub struct PresetParameters {
     /// Position wander rate in hertz. Presets that predate it get the rate
     /// their Position Envelope used to set (`migrate_wander_rate`).
     pub position_wander_rate: f32,
+    /// Marks Position Wander as stored on its full-range scale (the depth
+    /// is half the value). Presets without it are from before and have
+    /// their value doubled on load (`migrate_position_wander`).
+    #[serde(default)]
+    pub position_wander_full_range: bool,
     pub fundamental_anchor: f32,
     pub res_damping: f32,
     pub res_brightness: f32,
@@ -430,6 +490,7 @@ impl PresetParameters {
             position_wander: params.position_wander.value(),
             position_envelope: params.position_envelope.value(),
             position_wander_rate: params.position_wander_rate.value(),
+            position_wander_full_range: true,
             fundamental_anchor: params.fundamental_anchor.value(),
             res_damping: params.res_damping.value(),
             res_brightness: params.res_brightness.value(),

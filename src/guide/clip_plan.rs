@@ -280,7 +280,7 @@ pub const RECIPES: &[Recipe] = &[
         phrase: DemoPhrase::Notes,
         changes: &[
             ("strike_position", 0.2),
-            ("position_wander", 0.3),
+            ("position_wander", 0.6),
             ("space_mode", 3.0),
             ("space_amount", 0.3),
             ("delay_time", 0.4),

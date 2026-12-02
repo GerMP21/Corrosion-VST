@@ -73,7 +73,7 @@ Nothing here is resized later. That is the base of the real-time contract: `proc
 
 ## filter_state: migrating saved projects
 
-A DAW project stores the plugin's state as parameter values by ID plus persisted fields. When it reopens, NIH-plug restores that state directly, never through the preset loader, so the preset migrations in `presets::migrate_preset_json` don't run. `Plugin::filter_state(state: &mut PluginState)` is NIH-plug's hook to rewrite the state before it is applied. Corrosion runs four migrations, in this order:
+A DAW project stores the plugin's state as parameter values by ID plus persisted fields. When it reopens, NIH-plug restores that state directly, never through the preset loader, so the preset migrations in `presets::migrate_preset_json` don't run. `Plugin::filter_state(state: &mut PluginState)` is NIH-plug's hook to rewrite the state before it is applied. Corrosion runs five migrations, in this order:
 
 | Function | Triggers when | Writes |
 |---|---|---|
@@ -81,6 +81,7 @@ A DAW project stores the plugin's state as parameter values by ID plus persisted
 | `migrate_host_onset_level` | no `mseg_onset_level`, and `mseg_onset` is present | `mseg_onset_level = presets::legacy_onset_level(mseg_onset)`. Onset Time used to set the level too. |
 | `migrate_host_diode_stage` | the state has parameters but no `diode_asymmetry` | `diode_softness = 0`, `diode_asymmetry = 0`: a hard, symmetric knee, the closest to the old clipper. An empty state (nothing saved) is left to the defaults. |
 | `migrate_host_old_kit_mode` | no persisted `kit` field, and `play_mode` is Kit (1) | `play_mode = Tonal` (0). The old Kit mode mapped note ranges to objects; without pads, the project would be silent. |
+| `migrate_host_position_wander` | no persisted `position-wander-full-range` field (and the state isn't empty) | `position_wander` and the kit pads' values doubled (`min(2v, 1)`): Pos Wander's depth is now half its value, so this keeps the old depth exactly. The field is always saved as `true`. |
 
 Each migration is a no-op on state that already has its field, so it is safe to run on every restore. `host_state_tests` in `src/lib.rs` cover each one in both directions.
 

@@ -132,12 +132,6 @@ pages describe the code as it is today, so each fix also updates its page.
   by ear: make it brighten (a high-pass or a tilt, levelled), or rename and
   re-describe it; help text, user Wiki (EN + ES) and Internals page Hit
   Exciters match the code; bank tests pass.
-- [ ] **[BUG] The top half of Pos Wander does nothing.** The host range is 0–1,
-  but the bus clamps the amount to 0–0.5 (`src/dsp/interaction.rs:82`).
-  *Accept:* the whole range acts (rescale, with preset and host migrations so
-  saved sounds don't change) or the range shrinks to 0–0.5 (BREAKING for
-  automation); `every_sound_shaping_control_changes_its_note` covers the top of
-  the range.
 - [ ] **[BUG] Spread Width's help is backwards.** It says "Higher sounds wider",
   but the side gain `(1 − w/2)(1 − 0.6w)` falls as Width rises
   (`src/gui/controls.rs:1088`); related to the HRTF mono remix item below.

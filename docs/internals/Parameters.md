@@ -105,6 +105,7 @@ The Gesture Modifiers (Env Amount, Velocity To Peak, Global Time Scale, Velocity
 |---|---|---|---|
 | `editor_state` | `#[persist = "editor-state"]`, `gui` feature only | `Arc<EguiState>` | The window size, default 810×630 (75 % of the 1080×840 base). |
 | `kit` | `#[persist = "kit"]` | `Arc<RwLock<KitState>>` | Kit mode's pads, saved with the project; touched only off the audio thread. |
+| `position_wander_full_range` | `#[persist = "position-wander-full-range"]` | `Arc<AtomicBool>` | Always `true`: marks the state's Pos Wander values as on the half-value-depth scale. State without it is from before and is doubled on restore (`migrate_host_position_wander`). |
 | `kit_table` | none (not saved) | `Arc<KitTable>` | The audio thread's lock-free copy of the pads, rebuilt from `kit` in `initialize`. See [Kit Mode](Kit-Mode). |
 
 ## Enums and their integers
@@ -208,7 +209,7 @@ All are note-on.
 | `thickness`, `heat`, `sludge` | 0..1 | 0.5, 0, 0 | N |
 | `strike_position` | 0..1 | 0.5 | H |
 | `coupling_stiffness` | 0..1 | 1 | H |
-| `position_wander` | 0..1 | 0 | H |
+| `position_wander` | 0..1 (depth = half the value) | 0 | H |
 | `position_wander_rate` | 0.1..5 Hz | 0.1 | H |
 | `position_envelope` | 0..1 | 0 | H |
 | `fundamental_anchor` | 0..1 | 0.3 | H |

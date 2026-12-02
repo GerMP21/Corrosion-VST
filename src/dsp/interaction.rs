@@ -91,9 +91,12 @@ impl InteractionState {
         self.strike_position = position.clamp(0.0, 1.0);
     }
 
-    /// Enable bounded position wandering.
+    /// Enable bounded position wandering. `amount` is Position Wander's
+    /// value (0–1); the depth is half of it, so the whole host range acts
+    /// and the position swings at most ±0.5 (`fix-internals-wiki-findings`;
+    /// the depth used to be the value clamped at 0.5).
     pub fn set_position_wander(&mut self, amount: f32, rate_hz: f32, sample_rate: f32) {
-        self.position_wander_amount = amount.clamp(0.0, 0.5);
+        self.position_wander_amount = 0.5 * amount.clamp(0.0, 1.0);
         self.position_wander_rate = rate_hz / sample_rate * 2.0 * PI;
     }
 
