@@ -96,6 +96,7 @@ Tests: `factory_re_entered_after_silence_starts_silent` (it came back at 0.15 RM
 - **Four parallel combs**, delays `COMB_DELAYS_48K = [1553, 1657, 1789, 1913]` samples at 48 kHz (32–40 ms), mutually prime, times `size_scale = 0.5 + 1.5·size` (Factory Size 0–1, default 0.5 → 1.25) and `fs/48 000`. Feedback `(0.7 + 0.28·impedance)·(1 − 0.3·clutter)`: 0.49 to 0.98, about 0.76 at the defaults (Wall Impedance 0.5, Machinery Clutter 0.3). The comb outputs are averaged (×0.25).
 - **Two series all-passes**, 200 and 300 samples at 48 kHz, coefficient 0.5, not scaled by size.
 - Output × size. Below size 0.001 the reverb outputs 0 and doesn't advance.
+- Each comb is a ring over its whole buffer: written at `comb_write` and read `comb_delays` samples back, so changing the length doesn't move what is stored. Size glides (see [Delay-length glides](#delay-length-glides)).
 - Delays are always rebuilt from the 48 kHz constants (`update_delays`), never from the previous lengths, so repeated per-block updates can't compound (`factory_delays_stable_across_repeated_updates`). Decay time doesn't depend on the sample rate (`factory_decay_does_not_depend_on_the_sample_rate`).
 - The comment on `COMB_DELAYS_48K` calls a scale of 1 "size 0.5's neutral scale"; the formula gives 1.25 at size 0.5 (1.0 at size 1/3).
 
@@ -107,6 +108,7 @@ Tests: `factory_re_entered_after_silence_starts_silent` (it came back at 0.15 RM
 - Loop: `state = state·(1 − c) + delayed·c`, then `write = input + state·(0.6 + 0.35·tension)` (Spring Tension: feedback 0.6–0.95).
 - Dispersion coefficient `c = 0.5 + 0.4·s + (s − 0.5)·r`, with `r = 0.7` below 0.5 and 0.2 above (Spring Wire Stiffness `s`): 0.15 (dark) at 0, 0.7 at the default 0.5, 1.0 (passes everything) at 1. That is its 48 kHz value; `update_delay` (run with the parameters and the sample rate) converts it once with `rate::smoother` into `dispersion_coeff`, so the corner stays in hertz at every rate and the 48 kHz output is bit-identical to before (`spring_is_bit_identical_at_48k`). The first echo leaves the delay line before the filter; from the second on, each pass goes through it once.
 - Output: the delay line's output times `tank × 0.7`, so the first echo arrives one full delay after the input (`spring_echo_arrives_after_full_delay`). Below tank 0.001 it outputs 0.
+- The line is a ring over the whole buffer, written at `delay_index` and read `delay_length` back; Tank Size glides (below).
 
 ### Echo
 
@@ -117,6 +119,17 @@ Tests: `factory_re_entered_after_silence_starts_silent` (it came back at 0.15 RM
 - **Modulation.** Machinery Movement `m` (smoothed, τ 20 ms, `ECHO_MOVEMENT_SMOOTHING_SECONDS`) drives a sine LFO at `0.05 + 2·m` Hz with depth ±`10 %·m` of the delay. Unmodulated, the delay is rounded to a whole sample and read directly; modulated, it is read with 4-point Hermite interpolation, so the sweep glides instead of repeating or skipping samples (`echo_modulation_glides`, `unmodulated_echo_is_a_single_sample`). Smoothing the depth keeps a knob move from jumping the read head (`changing_machinery_movement_does_not_tick`).
 - **High Frequency Damping** is a one-pole low-pass inside the loop, cutoff `20 000 × (1500/20 000)^amount` Hz (about 5.5 kHz at the default 0.5, 1.5 kHz at 1), coefficient from the cutoff in hertz so the tone is the same at every rate; bypassed at 0. Each repeat is darker than the last.
 - **Levels.** Wet = filtered read × `ECHO_WET_GAIN` 0.7; the line is written with `input + wet × 0.45`, so each repeat is 0.315× (about −10 dB) of the last before damping. There is no feedback control.
+- **Delay Time glides** (below): the read head follows the knob, or the synced division, instead of jumping to it.
+
+### Delay-length glides
+
+Echo Delay Time, Factory Size and Spring Tank Size set a delay length. Jumping a read head to a new position clicks: the signal there has a different phase, and a Size step is also a gain step. So each of the three follows its control through a glide, like a tape machine's varispeed:
+
+- **The law.** Per sample, `current += clamp((target − current)·k, ±max)`, with `k` a 50 ms one-pole (`DELAY_GLIDE_SECONDS`, `delay_glide_coeff`, defined in seconds so it is the same at every rate). `max` caps the read head's speed at one sample per sample on the longest line it moves: the Echo's delay itself, the Spring's delay (`floor(0.08·fs)` samples per unit of Tank Size) and the longest Factory comb (1913 × 1.5 × `fs/48 000` per unit of Size). So the read head moves between standing still and twice real time: a pitch shift of at most an octave while it moves. Small moves take about 50 ms; a full Delay Time sweep (37 440 samples at 48 kHz) takes about 0.8 s under the cap, then 0.7 s more of the one-pole's tail.
+- **Exact settling.** Within 1e-3 samples of the target (`DELAY_GLIDE_SNAP_SAMPLES`) the glide snaps to it, and the line reads its whole-sample delay through exactly the static code path, so a settled delay is bit-identical to one that never moved. The glide state is `f64` (`delay_current`, `size_current`, `tank_current`): in `f32` the one-pole's step near 29 000 samples falls under half an `f32` step a few samples short of the target and stalls there, never snapping.
+- **Reading while it moves.** The Echo reads through its Hermite interpolator; the Factory combs and the Spring read with linear interpolation (`read_linear`; inside a feedback loop the difference only lasts as long as the glide). Size and Tank Size also scale the wet output, and that gain follows the glided value.
+- **First value.** The first sample after `new()`, `reset()` (including the clear after a Space mode change) or a sample-rate change takes the target at once (`delay_primed`, `size_primed`, `tank_primed`), so a preset or project loads at its setting.
+- **Measured** (203 Hz sine; largest wet step in the second after a jump against the steady signal): Delay Time 0.25 → 0.75 went from 11.6× to under 2.5×; 1/8 → 1/4 at 120 BPM from 47×; Factory Size 0.2 → 0.8 and Tank Size 0.2 → 0.8 now stay within 2.5× of the larger steady state, before or after (1.4–1.9×; about 22× and 5× before). A full Delay Time sweep never moves the delay more than one sample per sample (`echo_read_speed_is_capped`), the delay settles exactly within 2 s (`echo_settles_to_the_exact_delay`), and static renders of each mode at 0.1 / 0.5 / 0.9 match stored hashes (`static_settings_are_bit_identical`). The tests use 203 Hz rather than 200 Hz because both echo jumps are whole numbers of 200 Hz cycles, which would hide a jump. `render_echo_glide_auditions` (ignored) writes WAVs of the glide and of a two-head crossfade for comparison.
 
 ### Buffer sizing for 192 kHz
 
@@ -133,7 +146,6 @@ About 1.8 MB of `f32` in all, the echo 1.35 MB of it. The clamps on the computed
 
 ## Traps
 
-- **Unsmoothed controls.** Echo Delay Time (and a change of synced division) jumps the read head; Factory Size and Spring Tank Size change their delay lengths with `index %= delay`. All of these can click under automation.
 - **Mono room.** The Factory room is mono; only Spring and Echo keep left and right apart.
 - **Body cost.** The body runs even at BODY 0, and computes `2π·f/fs` (a division) per mode per sample.
 

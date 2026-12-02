@@ -64,4 +64,30 @@ None: no parameter or preset change.
 
 ## Measurements
 
-To fill in: the step bound per scenario (worst ratio), the time a full Delay Time and Size sweep takes to settle, the render-hash comparison for static settings, the echo glide-vs-crossfade verdict, and the `post_processing_chain` benchmark median before and after.
+Measured 2026-12-02 (gnu, x86_64); "before" is `dev` at `3c9e33f`.
+
+**Jumps** (203 Hz sine at 0.5, 48 kHz; largest wet step in the second after the change, as a multiple of the steady signal's):
+
+| Scenario | Before (jump) | After (glide) | Bound |
+|---|---|---|---|
+| Echo Delay Time 0.25 → 0.75 | 11.6× | ≤ 2.5× of before | vs before |
+| Sync 1/8 → 1/4 at 120 BPM | 47.1× | ≤ 2.5× of before | vs before |
+| Factory Size 0.2 → 0.8 (and 0.8 → 0.2) | 87× of before; ≈ 22× of the larger steady state | 1.63× (1.44×) of the larger steady state | vs max(before, settled) |
+| Tank Size 0.2 → 0.8 (and 0.8 → 0.2) | 52× of before; ≈ 5× of the larger steady state | 1.80× (1.90×) | vs max(before, settled) |
+
+**Read speed and settling:** Delay Time 0 → 1 never moves the delay more than one sample per sample (`echo_read_speed_is_capped`), and the 37 440-sample sweep settles exactly in about 1.5 s (0.78 s under the cap, the rest the one-pole's tail to 1e-3 samples). 0.25 → 0.75 settles within 2 s and the next impulse repeats as a single sample at exactly 29 040 samples.
+
+**Static bit identity:** a probe over the three modes × size / tank / delay 0.1, 0.5, 0.9 × 44.1, 48, 96 kHz (impulse plus noise burst; the echo also with its default damping and with Machinery Movement 0.4) gave identical hashes against the clean tree, both after the ring restructure alone (task 2.1) and with the glides. The 9 libm-free 48 kHz cases are stored in `STATIC_HASHES` and match on gnu and on musl. `render_presets` over the bank (214) and `render_guide_clips` (511) are bit-identical to the clean tree.
+
+**Echo: glide vs crossfade (task 1.3).** `render_echo_glide_auditions` renders plucks every 250 ms with the echo's wet, for a 1 s Delay Time sweep (0.2 → 0.8, set per 512-sample block) and a 1/8 → 1/4 switch, with the glide and with a 30 ms two-head crossfade (a test-only reimplementation of the same loop). Largest wet steps: sweep 0.029 (glide) vs 0.044 (crossfade, restarted every block, comb-filtered); sync 0.042 vs 0.040. **The maintainer chose the glide by ear (2026-12-02).**
+
+**Benchmarks** (`post_processing_chain*`, 5 interleaved runs, median; noise ±10–15 %): `post_processing_chain` 2297.8 → 2271.3 µs (0.99×), `_eco` 666.4 → 698.9 µs (1.05×), `_idle` 1883.4 → 1937.0 µs (1.03×). `no_alloc` passes.
+
+**As built:**
+- *Bound for Factory Size and Tank Size (maintainer, 2026-12-02).* The scenarios compared the transient with the steady signal before the change, but Size and Tank Size are also the wet gain (×0.2 → ×0.8) and the Spring is a comb whose gain at 203 Hz depends on its length, so even a perfect glide settles 4–10× above the old steps. They now compare with the larger steady state, before or after; the Echo keeps "before" (its gain doesn't change).
+- *203 Hz, not 200 Hz.* Both echo jumps (0.39 s, 0.25 s) are whole numbers of 200 Hz cycles, so the jumping head landed on the same phase and the old code passed; the scenario's text now says 203 Hz.
+- *Stored hashes only for libm-free configurations.* The echo's default damping uses `powf` and `exp`, which round differently on Windows and macOS, where CI also runs the tests; those configurations are checked against a clean tree once instead.
+- *Glide state in `f64`.* In `f32` the 50 ms one-pole stalls 2–4 samples short of a target near 29 000 samples (its step falls under half an ulp), never reaching the 1e-3 snap; found by `echo_settles_to_the_exact_delay` (first repeat at 29 036 instead of 29 040).
+- *Priming happens on the first processed sample* after `new`, `reset` or a rate change, not in `set_parameters`, so the latest value set before the first sample wins and the clear after a Space mode change (a `reset`) re-primes.
+- *The Size and Tank glides run on the control value* (size, tank), with the speed cap computed for the longest comb or the tank line, rather than on each comb's length; the wet gain uses the same glided value.
+- `spring_delay_index_stays_inside_a_shorter_delay` asserted the old "ring of length delay" invariant (write index inside the delay); it now checks that a shrink keeps every index inside the buffer and processing finite.

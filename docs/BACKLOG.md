@@ -90,10 +90,6 @@ mark it FIXED there and remove it here.
 
   *Accept:* each change is bit-identical (render hashes) or measured, with
   `scripts/bench_ratios.py`, medians of 5.
-- [ ] **[BUG] O5. Delay-length controls click when moved.** Echo Delay Time,
-  Factory Size and Spring Tank Size jump their read heads (`space.rs:108`,
-  `:231`, `:402`). *Accept:* the delay glides (the echo already interpolates);
-  no step above the dry signal's in a sweep test.
 - [ ] **[CHORE] O6. Split the largest files.** `editor.rs`, `voice/mod.rs`,
   `lib.rs`, `params.rs` and `core.rs` are 2 700–6 900 lines; move test modules
   to sibling files and split the editor by panel. *Accept:* no behaviour

@@ -245,7 +245,8 @@ The body also runs while BODY is 0 (`post_chain.rs:218`).
 
 **Fix:** update it at a control rate (every 32 samples, interpolated), or use a recurrence for `sin(nθ)`.
 
-### O5. Delay-length controls jump their read heads
+### ~~O5. Delay-length controls jump their read heads~~ — FIXED
+> **Status: FIXED** (2026-12-02) — OpenSpec change [`glide-delay-length-controls`](openspec/changes/glide-delay-length-controls/proposal.md). Echo Delay Time (and the synced division), Factory Size and Spring Tank Size glide: a 50 ms one-pole capped at one sample per sample (tape-like; chosen over a 30 ms two-head crossfade by ear, maintainer), read between samples while moving and snapped to the exact whole-sample delay when settled, so static renders are bit-identical (44.1 / 48 / 96 kHz against a clean tree; stored libm-free hashes). Largest wet step after a jump, against the steady signal: Delay Time 11.6× → under 2.5×, 1/8 → 1/4 sync 47× → under 2.5×; Factory Size and Tank Size about 22× and 5× → 1.4–1.9× of the larger steady state. Tests: `echo_delay_time_jump_glides`, `synced_division_change_glides`, `factory_size_jump_glides`, `spring_tank_size_jump_glides`, `echo_read_speed_is_capped`, `echo_settles_to_the_exact_delay`, `the_first_delay_time_applies_at_once`, `static_settings_are_bit_identical`.
 
 The echo already interpolates (Hermite) for modulation, so smoothing the delay is cheap.
 - **Echo Delay Time** (`space.rs:402`): unsmoothed, so automating it or changing the tempo-synced division clicks.
