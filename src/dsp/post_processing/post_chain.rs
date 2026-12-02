@@ -78,6 +78,15 @@ pub struct PostProcessingChain {
     body_amount_primed: bool,
     /// Per-sample one-pole coefficient for the body-amount smoother.
     body_smoothing_coeff: f32,
+    /// Whether the body is at rest: BODY and its smoothed value are 0, so
+    /// it is neither run nor ringing. Raising BODY starts it from rest.
+    body_resting: bool,
+    /// Test-only: skip the body stage entirely, and the last sample's body
+    /// input (the mono sum) and wet contribution, for the body tests.
+    #[cfg(test)]
+    body_bypassed: bool,
+    #[cfg(test)]
+    probe_body: (f32, f32),
     quality_mode: PostQualityMode,
 
     sample_rate: f32,
@@ -124,6 +133,11 @@ impl PostProcessingChain {
             body_amount_target: 0.0,
             body_amount_primed: false,
             body_smoothing_coeff: Self::smoothing_coeff(48000.0),
+            body_resting: true,
+            #[cfg(test)]
+            body_bypassed: false,
+            #[cfg(test)]
+            probe_body: (0.0, 0.0),
             quality_mode: PostQualityMode::Normal,
             sample_rate: 48000.0,
         }
@@ -290,10 +304,39 @@ impl PostProcessingChain {
         } else {
             self.body_amount + diff * self.body_smoothing_coeff
         };
-        let body_wet = self.body.process((driven_left + driven_right) * 0.5) * self.body_amount;
+        let body_in = (driven_left + driven_right) * 0.5;
+        #[cfg(test)]
+        if self.body_bypassed {
+            return self.process_after_body(driven_left, driven_right);
+        }
+        // At BODY 0 (target and smoothed) the body does nothing; on the
+        // sample it gets there its ringing is cleared, so raising BODY
+        // again starts from rest.
+        if self.body_amount == 0.0 && self.body_amount_target == 0.0 {
+            if !self.body_resting {
+                self.body.reset();
+                self.body_resting = true;
+            }
+            #[cfg(test)]
+            {
+                self.probe_body = (body_in, 0.0);
+            }
+            return self.process_after_body(driven_left, driven_right);
+        }
+        self.body_resting = false;
+        let body_wet = self.body.process(body_in) * self.body_amount;
+        #[cfg(test)]
+        {
+            self.probe_body = (body_in, body_wet);
+        }
         let bodied_left = driven_left + body_wet;
         let bodied_right = driven_right + body_wet;
+        self.process_after_body(bodied_left, bodied_right)
+    }
 
+    /// Steps 4 on: spread, Space, the diode stage.
+    #[inline(always)]
+    fn process_after_body(&mut self, bodied_left: f32, bodied_right: f32) -> (f32, f32) {
         // 4. HRTF Stereo Spread
         let (spread_left, spread_right) = self.spread.process(bodied_left, bodied_right);
 
@@ -367,6 +410,7 @@ impl PostProcessingChain {
         self.space_fading_out = SpaceMode::Off;
         self.space_fade_remaining = 0;
         self.body.reset();
+        self.body_resting = true;
         self.spread.reset();
         self.factory_reverb.reset();
         self.spring_left.reset();
@@ -688,6 +732,80 @@ mod tests {
                 (l - expected.0).abs() <= 1e-6 && (r - expected.1).abs() <= 1e-6,
                 "sample {i}"
             );
+        }
+    }
+
+    /// Broadband stereo noise in ±0.3 from a fixed seed.
+    fn noise_pair(seed: u32) -> impl FnMut() -> (f32, f32) {
+        let mut noise = crate::dsp::utils::noise::Noise::default();
+        noise.reseed(seed);
+        move || (noise.bipolar() * 0.3, noise.bipolar() * 0.3)
+    }
+
+    /// Spec "Raising BODY starts from rest": after a second of a 200 Hz tone
+    /// at BODY 0, BODY 1 (0.2) adds what a freshly reset body fed the same
+    /// input from then on adds, mixed through the same smoother.
+    #[test]
+    fn raising_body_starts_from_rest() {
+        let mut chain = routing_chain(0.0, 0.5);
+        for i in 0..48_000 {
+            let x = tone(i, 200.0, 0.3);
+            chain.process(x, x);
+        }
+        chain.set_body_amount(0.2);
+        let mut fresh = FemBodyResonator::new();
+        fresh.set_sample_rate(SR);
+        fresh.set_parameters(0.5, 0.5);
+        let mut worst = 0.0f32;
+        for i in 48_000..50_400 {
+            let x = tone(i, 200.0, 0.3);
+            chain.process(x, x);
+            let (input, wet) = chain.probe_body;
+            let expected = fresh.process(input) * chain.body_amount;
+            worst = worst.max((wet - expected).abs());
+        }
+        assert!(
+            worst <= 1e-6,
+            "body contribution {worst:.2e} away from a body at rest"
+        );
+    }
+
+    /// Spec "BODY above 0 is unchanged": BODY 2 through the precomputed body
+    /// is bit-identical to the old per-sample arithmetic.
+    #[test]
+    fn body_two_is_bit_identical_to_the_per_sample_body() {
+        for (material, volume) in [(0.5, 0.5), (0.1, 0.9), (0.9, 0.2)] {
+            let make = |legacy: bool| {
+                let mut chain = routing_chain(0.4, volume);
+                chain.set_body_params(material, volume);
+                chain.body.legacy_arithmetic = legacy;
+                chain
+            };
+            let (mut new, mut old) = (make(false), make(true));
+            let mut input = noise_pair(5);
+            for i in 0..24_000 {
+                let (l, r) = input();
+                let (a, b) = (new.process(l, r), old.process(l, r));
+                assert_eq!(
+                    (a.0.to_bits(), a.1.to_bits()),
+                    (b.0.to_bits(), b.1.to_bits()),
+                    "material {material}, volume {volume}, sample {i}"
+                );
+            }
+        }
+    }
+
+    /// Spec "BODY 0 matches no body": the same chain with the body stage
+    /// removed, sample for sample (values: `x + 0.0` may turn −0 into +0).
+    #[test]
+    fn body_zero_matches_no_body() {
+        let mut chain = routing_chain(0.0, 0.5);
+        let mut bypassed = routing_chain(0.0, 0.5);
+        bypassed.body_bypassed = true;
+        let mut input = noise_pair(9);
+        for i in 0..24_000 {
+            let (l, r) = input();
+            assert_eq!(chain.process(l, r), bypassed.process(l, r), "sample {i}");
         }
     }
 

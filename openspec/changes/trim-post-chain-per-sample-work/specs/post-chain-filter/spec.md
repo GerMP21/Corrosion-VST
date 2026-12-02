@@ -1,10 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: Component drift is refreshed at a control rate
-While Component Tolerance is above 0 and the cutoff and resonance are not moving, the filter MAY refresh its drifted coefficients every 16 samples instead of every sample. Its level over any 50 ms window SHALL stay within 0.1 dB of a per-sample refresh fed the same input and the same drift.
+While Component Tolerance is above 0 and the cutoff and resonance are not moving, the filter MAY refresh its drifted coefficients every 4 samples instead of every sample. Its level over any 50 ms window SHALL stay within 0.1 dB of a per-sample refresh fed the same input and the same drift.
 
 #### Scenario: Control-rate drift tracks the per-sample drift
-- **WHEN** white noise at 0.25 RMS runs through the filter at cutoff 2 kHz, resonance 0.5 and Component Tolerance 1 for ten seconds at 48 kHz, with the drift refreshed every 16 samples and, in a reference, every sample, from the same noise seed
+- **WHEN** white noise at 0.25 RMS runs through the filter at cutoff 2 kHz, resonance 0.5 and Component Tolerance 1 for ten seconds at 48 kHz, with the drift refreshed every 4 samples and, in a reference, every sample, from the same noise seed
 - **THEN** every 50 ms window's level differs by at most 0.1 dB between the two
 
 ### Requirement: Tolerance back to 0 restores the exact cutoff

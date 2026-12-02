@@ -1344,6 +1344,18 @@ impl ModalResonator {
             .set_envelope_offset(amount, envelope);
     }
 
+    /// The per-mode strike-position weights in use (test-only).
+    #[cfg(test)]
+    pub(crate) fn strike_weights(&self) -> &[f32] {
+        &self.interaction_bus.mode_coefficients
+    }
+
+    /// The strike-position weights' test-only switch to the old path.
+    #[cfg(test)]
+    pub(crate) fn set_weight_recurrence(&mut self, enabled: bool) {
+        self.interaction_bus.recurrence_enabled = enabled;
+    }
+
     /// The effective strike position after the last update (base position,
     /// envelope offset and wander, clamped to 0..1).
     pub fn effective_strike_position(&self) -> f32 {

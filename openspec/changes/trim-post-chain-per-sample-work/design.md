@@ -35,7 +35,7 @@ See proposal.md for why. What the code does today (`dev`, 2026-11-26); the revie
 - In `PostProcessingChain::process`, when `body_amount == 0.0 && body_amount_target == 0.0`, skip `body.process` and add nothing. On the sample the smoothed amount first reaches 0 with a 0 target, reset the body (`fill` on 16 floats, no allocation). So raising BODY again starts from rest.
 - Output at BODY 0 differs from today only where `x + 0.0` flips a negative zero to positive; the existing `post-chain-routing` scenario ("within 1e-6") and the new one ("sample for sample", compared as values, not bits) both hold.
 
-### O3: refresh the drift every 16 samples
+### O3: refresh the drift every 16 samples (*As built: every 4*, see Measurements)
 
 - While tolerance is above 0 and cutoff and resonance are settled, advance the drift noise every sample as today (so its statistics and the noise sequence are unchanged), but call `update_coefficients` only every 16th sample. When the cutoff or resonance move, refresh every sample as today.
 - 16 samples is 0.33 ms at 48 kHz, 1/900 of the drift's time constant. The drifted cutoff can move by at most about `DRIFT_DEPTH × 16/τ` of its spread in that time, far under 0.1 %.
@@ -71,4 +71,70 @@ None: no parameter or preset changes.
 
 ## Measurements
 
-To fill in: the stage audit (1.1), render-hash comparison results, the twins' medians before and after for each of O1–O4, the O3 level-difference table, the O4 worst weight error, and the BODY-from-0 clip verdict.
+### Stage audit (task 1.1)
+
+What each `set_sample_rate` the plugin used to call every block refreshes, and whether anything depends on it being called again at an unchanged rate:
+
+| Stage | `set_sample_rate` refreshes | Depends on the per-block call? |
+|---|---|---|
+| `WdfLadderFilter` (×2) | smoothing and drift coefficients (pure functions of the rate); `update_coefficients` | **Yes:** the coefficient after Component Tolerance returns to 0 (known). Test: `tolerance_back_to_zero_restores_the_exact_cutoff` |
+| `LorenzDrive` (×2) | smoothing coefficient | No: a pure function of the rate |
+| `FemBodyResonator` | mode frequencies, decays, force gain | No: `set_body_params` recomputes the same every block from the same values |
+| `HrtfSpread` | proximity steps | No: pure functions of the rate |
+| `FactoryReverb`, `SpringReverb`, `FactoryEcho` | glide coefficient, delays, damping, movement smoother, **and `size_primed` / `tank_primed` / `delay_primed = false`** | **Yes, the other way round:** re-priming every block made each glide snap to its target on the block's first sample, so Delay Time, Factory Size and Tank Size automation jumped in the plugin (found here; see below). Tests: `delay_time_automation_glides_through_the_plugin`, `size_automation_glides_through_the_plugin` |
+| Post chain itself | BODY smoothing coefficient; Space fade length (and `remaining.min(length)`) | No: pure; the `min` is a no-op at an unchanged rate |
+| `OversampledClipper` | control and DC-blocker coefficients | No: pure |
+| `LookaheadLimiter` (×2) | release coefficient | No: pure; `set_threshold` doesn't use it |
+
+**Found: the delay-length glides didn't reach the plugin.** `glide-delay-length-controls` tested its glides on the Space processors directly. In the plugin, `apply_post_chain_params` called `set_sample_rate` every block, which re-primed them, so a Delay Time change between blocks still jumped at the next block: through `begin_block`, the largest step after Delay Time 0.25 → 0.75 was 14.1× the steady step (0.1267 vs 0.0090), and after Factory Size 0.2 → 0.8, 4.5× the larger steady state. With the rate cached they glide: both plugin-level tests pass under the 2.5× bound. Maintainer (2026-12-02): fix it here and note it in that change.
+
+### O1: configure on change (task 1.4)
+
+*As built:* two caches, `post_chain_rate` and `limiter_rate` (`Option<u32>`, `None` after `prepare`/`initialize` and `reset`), one per call site, because `configure_output_limiters` and `apply_post_chain_params` are called separately (tests call each alone). The All Sound Off fade clears the chain's state but not its coefficients, so it leaves the caches alone. `Corrosion::reconfigure_every_block` (test-only) restores the old per-block calls. `WdfLadderFilter::set_parameters` refreshes the coefficients when the tolerance changes (not on its first, snapping call, which already does).
+
+Render hashes against the base commit (`a8ed890`), gnu, release, 48 kHz, through `PresetRenderer` in 512-sample blocks; automation swaps the parameters between renders:
+
+| Scenario | Result |
+|---|---|
+| `sheet_lightning`, 16 notes, 2 s, Normal and Render quality | identical |
+| The 16 exciters' default patch, a held note released at 1.5 s | all 16 identical |
+| Space Mode automation (0, 1, 2, 3, 0, 3, 1, 2), Quality automation (1, 3, 0, 2, 1), BODY automation (2, 4, 1, 2.5) | identical |
+| Component Tolerance automation (0.5, 0, 1, 0, 0.2) | **differs**, from the block where Tolerance reaches 0 |
+| Delay Time automation (0.3, 0.7, 0.1, 0.5) | differs, as intended: the glide now reaches the plugin |
+
+The tolerance difference: the old per-block `set_sample_rate` ran *before* `set_filter_params`, so in the block where Tolerance reached 0 it recomputed `g` with the old tolerance and the drifted cutoff stayed for that block; the next block's call cleared it. Now the cutoff is exact from that block. The first differing frame is 9 731, three samples into the block (9 728) where Tolerance first reaches 0. Difference over that block: −34.7 dB and −26.8 dB under the signal (the two transitions to 0), then −49 to −52 dB while the filter and reverb tails carry it. The maintainer accepted the difference (2026-12-02); the spec's "steady settings" scenario (Tolerance 0, no automation) stays bit-identical (`steady_settings_render_identically_without_per_block_reconfiguration`).
+
+### O2: the body (tasks 2.1–2.4)
+
+- `raising_body_starts_from_rest` failed on the old code (the contribution was 1.13e-2 away from a body at rest) and passes now (within 1e-6). `body_two_is_bit_identical_to_the_per_sample_body` (three material/volume pairs, through the chain) and `precomputed_coefficients_match_the_per_sample_arithmetic` (44.1 / 48 / 96 kHz, four pairs) compare against `FemBodyResonator::legacy_arithmetic`, the old per-sample code kept under a test-only switch. `body_zero_matches_no_body` compares against a chain with the body stage bypassed.
+- *As built:* `PostProcessingChain::process` is split after the body (`process_after_body`, `#[inline(always)]`), so the resting path skips straight to the spread. The resting flag `body_resting` is set by `new`, `reset` and the first sample at BODY 0.
+- **By ear (task 2.4):** a held, bowed Pipe C3 (default patch), BODY 0 → 2 at 1.5 s, → 0 at 4 s, → 2 at 5 s, rendered on the base commit and on this change. The first differing sample is 31 samples after the first raise. Difference: −35.7 dB under the signal in the first 50 ms after the first raise, −47.5 dB over 0.5 s; −36.1 / −47.7 dB after the second; identical through the drop to 0. No larger sample-to-sample step in either. Maintainer (2026-12-02): keep the rest at BODY 0. No Wiki line: nobody hears it.
+
+### O3: filter drift at a control rate (tasks 3.1–3.2)
+
+The design's premise didn't hold: the drift's slow part moves over 0.3 s, but the one-pole driven by normalized noise (`drift_norm` ≈ 295 at 48 kHz) carries a small per-sample jitter, and holding it for 16 samples moved one window past the bound. Ten seconds of noise at 0.25 RMS, 2 kHz, resonance 0.5, Tolerance 1, 50 ms windows against a per-sample refresh (the windows themselves swing 9.2 dB from the drift):
+
+| Refresh every | Worst window | 99th percentile | Median | Windows over 0.1 dB |
+|---|---|---|---|---|
+| 2 samples | 0.024 dB | 0.017 dB | 0.0012 dB | 0 / 200 |
+| **4 samples** | **0.046 dB** | **0.028 dB** | **0.0027 dB** | **0 / 200** |
+| 8 samples | 0.141 dB | 0.028 dB | 0.0066 dB | 1 / 200 |
+| 12 samples | 0.144 dB | 0.040 dB | 0.0094 dB | 1 / 200 |
+| 16 samples (proposed) | 0.119 dB | 0.070 dB | 0.0098 dB | 1 / 200 |
+| 32 samples | 0.110 dB | 0.098 dB | 0.0170 dB | 1 / 200 |
+
+Maintainer (2026-12-02): every 4 samples, which meets the spec's bound as written; the spec and proposal now say 4. The noise still advances every sample, so its sequence (and the input jitter that shares it) is unchanged. `control_rate_drift_tracks_the_per_sample_drift` and `no_tolerance_is_unchanged_by_the_refresh_interval` passed as references before the change (the interval was ignored) and pass after it.
+
+### O4: strike-position weights (tasks 4.1–4.2)
+
+- Render-quality banks are small: Pipe holds 9 modes, the largest object (Chain, Coil Spring) 20, and `MAX_MODES` (with Damage's companion modes) is 96. So the spec's Pipe scenario only reaches `n = 9`; `moving_weights_are_accurate_at_the_largest_bank` adds a sweep of the position over 0..1 (20 001 steps, both ends) at 96 modes.
+- Worst weight error against `sin(n·π·p)` in `f64`:
+
+| Path | First 20 modes | All 96 modes | Pipe scenario (9 modes, lock applied) |
+|---|---|---|---|
+| Old: `mode_coefficient_1d` in `f32` | 4.58e-6 | **3.71e-5** (over the 1e-5 bound) | passes |
+| `f64` recurrence | 2.98e-8 | 2.98e-8 | 9.69e-7 |
+
+  The old path's error is the `f32` argument `n·π·p` (about `n` ulps of rounding), so it fails the bound at the largest bank; the recurrence is limited by the final `f32` rounding. `moving_weights_are_accurate_at_the_largest_bank` failed on the old code and passes now; the Pipe scenario passed before and after (reference).
+- Wandering Pipe note (Render, Wander 0.5 at 5 Hz, 2 s), recurrence against the old path: difference −107.4 dB under the note (bound −80 dB). Still position: bit-identical (`still_position_weights_are_bit_identical`).
+- *As built:* "moving" means the weights were recomputed for a new position on this sample and the previous one (`position_moving`). A single change (Strike Position automation, once per block) and the first sample of a move keep `mode_coefficient_1d`, so a still or block-stepped position is bit-identical. `BidirectionalInteractionBus::recurrence_enabled` (test-only) selects the old path.

@@ -82,14 +82,6 @@ mark it FIXED there and remove it here.
   (`src/dsp/post_processing/lorenz_drive.rs:193`). *Accept:* kept as a
   documented foldback (ARCHITECTURE, Wiki Drive page), or made monotonic with
   bank tests and a reseed.
-- [ ] **[CHORE] O1–O4. Per-block and per-sample waste.**
-  - O1: the post chain is reconfigured every block (`src/lib.rs:1052`).
-  - O2: the FEM body divides per sample and runs at BODY 0.
-  - O3: the filter calls `tan()` every sample while Component Tolerance is on.
-  - O4: strike-position wander recomputes every mode's `sin` per sample.
-
-  *Accept:* each change is bit-identical (render hashes) or measured, with
-  `scripts/bench_ratios.py`, medians of 5.
 - [ ] **[CHORE] O6. Split the largest files.** `editor.rs`, `voice/mod.rs`,
   `lib.rs`, `params.rs` and `core.rs` are 2 700–6 900 lines; move test modules
   to sibling files and split the editor by panel. *Accept:* no behaviour

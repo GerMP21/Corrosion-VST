@@ -3930,6 +3930,107 @@ mod tests {
             .collect()
     }
 
+    /// A held Bow note on Pipe C4 in Render quality (the largest bank)
+    /// with `controls`, the weights' recurrence on or off.
+    fn render_quality_voice(controls: VoiceControls, recurrence: bool) -> Voice {
+        let mut voice = Voice::new();
+        voice.note_on_with_controls(
+            60,
+            127.0,
+            ModalProfileId::Pipe,
+            0,
+            1.0,
+            0.0,
+            0.0,
+            1,
+            VoiceControls {
+                mode_count_scale: 2.0,
+                ..controls
+            },
+        );
+        voice.resonator.set_weight_recurrence(recurrence);
+        voice
+    }
+
+    fn wandering() -> VoiceControls {
+        VoiceControls {
+            position_wander: 0.5,
+            position_wander_rate: 5.0,
+            ..VoiceControls::default()
+        }
+    }
+
+    /// Spec "Wandering weights stay accurate": every mode's weight within
+    /// 1e-5 of `sin(n·π·p)` in double precision, at every sample of two
+    /// seconds of a 5 Hz wander over the whole string (the fundamental's
+    /// lock minimum applied as the voice applies it).
+    #[test]
+    fn wandering_weights_stay_accurate() {
+        let anchor = wandering().fundamental_anchor;
+        let mut voice = render_quality_voice(wandering(), true);
+        let modes = voice.resonator.strike_weights().len();
+        // Pipe's bank is small (9 modes in Render); the bus test
+        // `moving_weights_are_accurate_at_the_largest_bank` covers 96.
+        assert!(modes >= 9, "Render Pipe holds {modes} modes");
+        let (mut worst, mut low, mut high) = (0.0f64, 1.0f32, 0.0f32);
+        for _ in 0..96_000 {
+            voice.process_sample(48_000);
+            let p = voice.resonator.effective_strike_position();
+            (low, high) = (low.min(p), high.max(p));
+            for (i, &w) in voice.resonator.strike_weights().iter().enumerate() {
+                let mut expected = ((i + 1) as f64 * std::f64::consts::PI * f64::from(p)).sin();
+                if i == 0 && anchor > 0.0 {
+                    expected = expected.max(f64::from(anchor));
+                }
+                worst = worst.max((f64::from(w) - expected).abs());
+            }
+        }
+        assert!(
+            low < 0.05 && high > 0.95,
+            "the wander covered {low}..{high}"
+        );
+        assert!(
+            worst <= 1e-5,
+            "worst weight error {worst:.2e} over {modes} modes"
+        );
+    }
+
+    /// Spec "Still position is unchanged": with no wander and no Position
+    /// Envelope the output is bit-identical to the old weights.
+    #[test]
+    fn still_position_weights_are_bit_identical() {
+        let render = |recurrence: bool| {
+            let mut voice = render_quality_voice(VoiceControls::default(), recurrence);
+            (0..48_000)
+                .map(|_| voice.process_sample(48_000).to_bits())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(render(true), render(false));
+    }
+
+    /// Spec "Wandering output barely moves": against the old weights, the
+    /// difference stays 80 dB under the note.
+    #[test]
+    fn wandering_output_barely_moves() {
+        let render = |recurrence: bool| {
+            let mut voice = render_quality_voice(wandering(), recurrence);
+            (0..96_000)
+                .map(|_| voice.process_sample(48_000))
+                .collect::<Vec<_>>()
+        };
+        let (new, old) = (render(true), render(false));
+        let rms = |xs: &mut dyn Iterator<Item = f32>| {
+            let (sum, n) = xs.fold((0.0f64, 0usize), |(s, n), x| {
+                (s + f64::from(x).powi(2), n + 1)
+            });
+            (sum / n as f64).sqrt()
+        };
+        let level = rms(&mut old.iter().copied());
+        let diff = rms(&mut new.iter().zip(&old).map(|(a, b)| a - b));
+        let db = 20.0 * (diff.max(1e-30) / level).log10();
+        assert!(db <= -80.0, "difference {db:.1} dB under the note");
+    }
+
     #[test]
     fn force_envelope_moves_the_strike_position() {
         let track = strike_track(

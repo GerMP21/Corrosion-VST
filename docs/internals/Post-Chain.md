@@ -124,7 +124,7 @@ A mono input stays exactly mono: `mono_input_stays_mono` asserts `l == r` bit fo
 
 | Setter | Parameters (and macro bias) |
 |---|---|
-| `set_sample_rate` | the host rate, every block |
+| `set_sample_rate` | the host rate, only when it changed since the last configuration (`post_chain_rate`, cleared by `initialize` and `reset`) |
 | `set_filter_params` | Filter Cutoff × Brightness factor (clamped 20–20 000 Hz), Filter Resonance, Component Tolerance |
 | `set_drive_params` | Drive Amount + Violence offset (0–5), Bias Starvation, Chaos Depth + Violence offset (0–1) |
 | `set_body_params`, `set_body_amount` | Chassis Material, Chassis Volume; BODY ÷ 5 (`body_mix`) |
@@ -219,7 +219,7 @@ Only the Lookahead limiter adds reported latency.
 
 ## Traps
 
-- **The chain is reconfigured every block.** `apply_post_chain_params` calls `set_sample_rate` and every `set_*` method on each block, whether or not anything changed. That recomputes smoothing coefficients, the filter's `tan`, the body's mode table and the reverb's delay lengths. It is cheap but redundant. The reverb's delays are always derived from their 48 kHz constants, never from the previous delay, so repeated updates can't compound.
+- **The parameters are re-sent every block; the rate is not.** `apply_post_chain_params` calls every `set_*` method on each block, whether or not anything changed (cheap: they store values and recompute a few coefficients). `set_sample_rate`, which rebuilds every stage's rate-dependent state, runs only when the host rate changes: `Corrosion` remembers the rate it configured (`post_chain_rate`, and `limiter_rate` for the output limiters) and clears it in `initialize` and `reset`. Calling it every block, as the plugin once did, wasn't only wasted work: the Space processors' `set_sample_rate` re-primes their delay glides, so automated Delay Time, Factory Size and Tank Size jumped at the next block instead of gliding (`delay_time_automation_glides_through_the_plugin`, `size_automation_glides_through_the_plugin`). With the rate and the controls steady the output is bit-identical either way (`steady_settings_render_identically_without_per_block_reconfiguration`, against the test-only `reconfigure_every_block`), and a rate change rebuilds everything at the next block (`a_rate_change_reconfigures_the_post_chain`). The reverb's delays are always derived from their 48 kHz constants, never from the previous delay, so repeated updates can't compound.
 - **A new chain's clipper is at 16×.** `PostProcessingChain::new()` records `PostQualityMode::Normal` but doesn't call `set_oversample_factor`, and `OversampledClipper::new()` starts at 16×. The plugin calls `set_quality_mode` in every block, so this only matters to code that builds a chain by hand (tests, benchmarks, `offline::analyze_post_chain_aliasing_at_quality`, which sets the mode).
 - **Changing Quality clears the clipper's filter memory.** `set_oversample_factor` resets the half-band and DC state when the number of stages changes, which gives a short discontinuity if audio is playing.
 - **Clamps inside stages shape loud signals.** The filter's stage saturators (soft above 0.7, at most 1), the Lorenz drive's output clamp (±1 whenever Drive Amount is above 0.001), the body's ±10 per mode and ±1 overall, and the spread's ±1.5 are guards, not the protection stage. A voice mix above ±1 is already reshaped before it reaches the diode stage.

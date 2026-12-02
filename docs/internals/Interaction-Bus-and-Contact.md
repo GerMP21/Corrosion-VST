@@ -28,7 +28,9 @@ The same, as a list:
 
 - The same 1D shape is used for all nine objects, by the mode's **index in the bank** (`n` is the bank index, not a physical mode number). Plates, tanks and cogs have no 2D or circular shapes; the per-object generators make their own spectra, and the strike position only sets these weights.
 - **Fundamental Anchor** (`fundamental_anchor`, 0–1, default 0.3): when above 0, `c₀ = max(c₀, anchor)`, so the first mode in the bank never vanishes and the note keeps its pitch even when struck at a node of it.
-- The weights live in `BidirectionalInteractionBus::mode_coefficients`, a buffer preallocated to `MAX_MODES`. They are a pure function of (effective position, lock, lock minimum, mode count), cached in `cached_for`: the per-mode `sin` runs only when the position actually moves.
+- The weights live in `BidirectionalInteractionBus::mode_coefficients`, a buffer preallocated to `MAX_MODES`. They are a pure function of (effective position, lock, lock minimum, mode count), cached in `cached_for`: nothing is recomputed while the position holds still.
+- **While the position moves** (Pos Wander, or the Position Envelope above 0, which change it every sample), the weights come from the Chebyshev recurrence `s(n+1) = 2·cos(πp)·s(n) − s(n−1)` in `f64` (`sine_harmonics`): one `sin` and one `cos` per sample for the whole bank, instead of one `sin` per mode. It is also more accurate: within 3e-8 of `sin(nπp)` at the largest bank (96 modes), where the per-mode `f32` formula drifts up to 3.7e-5 because its argument `n·π·p` is rounded in `f32` (`moving_weights_are_accurate_at_the_largest_bank`, `wandering_weights_stay_accurate`). A note's output moves by about −107 dB against the old formula (`wandering_output_barely_moves`).
+- **A still position keeps the exact formula.** The recurrence is used only when the weights were recomputed for a new position on this sample and the previous one (`position_moving`). A single change, such as Strike Position automation applied once per block, and the first sample of a move use `mode_coefficient_1d`, so a note without wander or Position Envelope is bit-identical to before (`still_position_weights_are_bit_identical`).
 
 ### The effective position
 
@@ -125,7 +127,7 @@ Strike Position, Coupling Stiffness, Position Wander, Wander Rate, Position Enve
 
 ## Source files
 
-- [`src/dsp/interaction.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/interaction.rs): `mode_coefficient_1d`, `InteractionState` (position, wander, envelope offset, fed-back displacement and velocity) and `BidirectionalInteractionBus` with its weight cache.
+- [`src/dsp/interaction.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/interaction.rs): `mode_coefficient_1d`, `sine_harmonics` (the recurrence for a moving position), `InteractionState` (position, wander, envelope offset, fed-back displacement and velocity) and `BidirectionalInteractionBus` with its weight cache.
 - [`src/dsp/utils/contact.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/contact.rs): `solve_force`, the Illinois regula falsi for `F = h(F)`, and its tests.
 - [`src/dsp/resonators/core.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core.rs): `ContactPrediction`, `ModalResonator::contact_prediction`, `set_interaction_params` and where the bus weights enter the per-sample loop.
 - [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `Voice::contact_prediction`, which scales and caps the prediction.

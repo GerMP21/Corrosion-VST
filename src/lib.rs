@@ -984,6 +984,19 @@ pub struct Corrosion {
     /// Test-only switch: `false` bypasses the voice mix's DC blocker, to
     /// compare against the path without it (`block-voice-mix-dc`).
     pub(crate) mix_dc_blocker_enabled: bool,
+    /// The host rate the post chain, and the output limiters, were last
+    /// configured for; `None` after `initialize` and `reset`. Their
+    /// rate-dependent state (smoothing coefficients, the body's tables, the
+    /// Space delays, the filter's coefficients, the limiters' release) is
+    /// rebuilt only when the rate changes, not every block
+    /// (`trim-post-chain-per-sample-work`).
+    post_chain_rate: Option<u32>,
+    limiter_rate: Option<u32>,
+    /// Test-only switch: `true` reconfigures the post chain's and the
+    /// limiters' sample-rate state on every block, as the plugin did before
+    /// `trim-post-chain-per-sample-work`, to compare against.
+    #[cfg(test)]
+    pub(crate) reconfigure_every_block: bool,
 }
 
 /// The per-block values `Corrosion::begin_block` resolves and each
@@ -1021,6 +1034,10 @@ impl Default for Corrosion {
             editor_note_state: gui_notes::EditorNoteState::default(),
             mix_dc_blocker: dsp::StereoDcBlocker::new(VOICE_MIX_DC_CUTOFF_HZ),
             mix_dc_blocker_enabled: true,
+            post_chain_rate: None,
+            limiter_rate: None,
+            #[cfg(test)]
+            reconfigure_every_block: false,
         }
     }
 }
@@ -1032,11 +1049,27 @@ impl Corrosion {
     fn configure_output_limiters(&mut self, sample_rate: u32) -> (i32, f32) {
         let limiter_mode = self.params.limiter_mode.value();
         let limiter_threshold = self.params.analog_ceiling.value().clamp(0.1, 1.0);
-        self.lookahead_left.set_sample_rate(sample_rate as f32);
-        self.lookahead_right.set_sample_rate(sample_rate as f32);
+        if self.rate_changed(self.limiter_rate, sample_rate) {
+            self.limiter_rate = Some(sample_rate);
+            self.lookahead_left.set_sample_rate(sample_rate as f32);
+            self.lookahead_right.set_sample_rate(sample_rate as f32);
+        }
         self.lookahead_left.set_threshold(limiter_threshold);
         self.lookahead_right.set_threshold(limiter_threshold);
         (limiter_mode, limiter_threshold)
+    }
+
+    /// Whether a stage configured for `configured` needs `sample_rate`'s
+    /// state: the rate changed, or nothing has been configured since
+    /// `initialize`/`reset`. Re-sending the same rate every block would
+    /// also re-prime the Space glides, so automation would jump at each
+    /// block instead of gliding.
+    fn rate_changed(&self, configured: Option<u32>, sample_rate: u32) -> bool {
+        #[cfg(test)]
+        if self.reconfigure_every_block {
+            return true;
+        }
+        configured != Some(sample_rate)
     }
 
     /// Push the current parameter values (plus macro biases) into the post
@@ -1049,7 +1082,10 @@ impl Corrosion {
         bias: &MacroBias,
         body_amount: f32,
     ) {
-        self.post_chain.set_sample_rate(sample_rate as f32);
+        if self.rate_changed(self.post_chain_rate, sample_rate) {
+            self.post_chain_rate = Some(sample_rate);
+            self.post_chain.set_sample_rate(sample_rate as f32);
+        }
         let biased_cutoff =
             (self.params.filter_cutoff.value() * bias.filter_cutoff_factor).clamp(20.0, 20_000.0);
         self.post_chain.set_filter_params(
@@ -1287,6 +1323,8 @@ impl Corrosion {
     /// calls it too (`add-web-app`).
     fn prepare(&mut self, sample_rate: f32) -> u32 {
         self.voice_manager.set_sample_rate(sample_rate as u32);
+        self.post_chain_rate = None;
+        self.limiter_rate = None;
         self.mix_dc_blocker.set_sample_rate(sample_rate);
         let latency = if self.params.limiter_mode.value() == 1 {
             dsp::LOOKAHEAD_LIMITER_SAMPLES as u32
@@ -1444,6 +1482,8 @@ impl Plugin for Corrosion {
         self.output_gain_smoother = OnePoleSmoother::new(self.params.output.value());
         self.lookahead_left.reset();
         self.lookahead_right.reset();
+        self.post_chain_rate = None;
+        self.limiter_rate = None;
         self.panic_gain = 1.0;
         self.panic_step = 0.0;
     }
@@ -4492,5 +4532,197 @@ mod editor_keyboard_tests {
         };
         let _ = block(&mut plugin, vec![off]);
         assert!(!plugin.editor_notes.held().contains(64));
+    }
+}
+
+/// When the post chain is configured (`trim-post-chain-per-sample-work`):
+/// its sample-rate state follows the host rate, not every block.
+#[cfg(test)]
+mod post_chain_configuration_tests {
+    use super::Corrosion;
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::presets::Preset;
+    use nih_plug::prelude::Plugin;
+    use std::sync::Arc;
+
+    const SR: u32 = 48_000;
+    const BLOCK: usize = crate::offline::OFFLINE_BLOCK_SIZE;
+
+    fn frame_bits(frames: &[(f32, f32)]) -> Vec<(u32, u32)> {
+        frames
+            .iter()
+            .map(|&(l, r)| (l.to_bits(), r.to_bits()))
+            .collect()
+    }
+
+    /// Spec "Steady settings are bit-identical": Space, BODY above 0, master
+    /// drive, Component Tolerance 0, 16 notes in 512-sample blocks.
+    #[test]
+    fn steady_settings_render_identically_without_per_block_reconfiguration() {
+        let mut preset = Preset::from_params("Steady", &crate::CorrosionParams::default());
+        preset.body = 2.0;
+        preset.drive = 1.2;
+        preset.extra.component_tolerance = 0.0;
+        preset.extra.space_mode = 1;
+        preset.extra.space_amount = 0.4;
+        let notes: Vec<OfflineNote> = (52..68)
+            .map(|note| OfflineNote::on(0, note, 0.85))
+            .collect();
+        let render = |every_block: bool| {
+            let mut renderer = PresetRenderer::new(&preset);
+            renderer.plugin_mut().reconfigure_every_block = every_block;
+            renderer.render(&notes, SR, 24_000).output
+        };
+        assert_eq!(
+            frame_bits(&render(false)),
+            frame_bits(&render(true)),
+            "the steady render moved without the per-block reconfiguration"
+        );
+    }
+
+    /// A plugin whose post chain has been configured by one block at `rate`.
+    fn configured_at(rate: u32) -> Corrosion {
+        let mut preset = Preset::from_params("Rate", &crate::CorrosionParams::default());
+        preset.body = 2.0;
+        preset.extra.space_mode = 3;
+        preset.extra.space_amount = 0.5;
+        preset.extra.component_tolerance = 0.0;
+        let mut plugin = Corrosion {
+            params: Arc::new(preset.into_params()),
+            ..Corrosion::default()
+        };
+        plugin.reset();
+        plugin.begin_block(rate, None);
+        plugin
+    }
+
+    /// Spec "A rate change still takes effect": after a block at 96 kHz the
+    /// chain matches one configured at 96 kHz from new.
+    #[test]
+    fn a_rate_change_reconfigures_the_post_chain() {
+        let mut changed = configured_at(SR);
+        for _ in 0..3 {
+            changed.begin_block(SR, None);
+        }
+        changed.begin_block(96_000, None);
+        let mut fresh = configured_at(96_000);
+        let run = |plugin: &mut Corrosion| {
+            plugin.post_chain.reset();
+            plugin.begin_block(96_000, None);
+            (0..9_600)
+                .map(|i| {
+                    let x = 0.4 * (std::f32::consts::TAU * 220.0 * i as f32 / 96_000.0).sin();
+                    plugin.post_chain.process(x, x)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(frame_bits(&run(&mut changed)), frame_bits(&run(&mut fresh)));
+    }
+
+    /// The largest sample-to-sample step of the chain's left output around
+    /// a control change made between blocks, as the host automates: before
+    /// it (the last 0.5 s), in the second after it, and 3–4 s after it.
+    /// The plugin's own per-block configuration runs (`begin_block`).
+    fn steps_through_the_plugin(
+        before: impl Fn(&mut Preset),
+        after: impl Fn(&mut Preset),
+    ) -> (f32, f32, f32) {
+        let make = |f: &dyn Fn(&mut Preset)| {
+            let mut preset = Preset::from_params("Glide", &crate::CorrosionParams::default());
+            preset.body = 0.0;
+            preset.extra.space_amount = 1.0;
+            preset.extra.spread_width = 0.0;
+            preset.extra.analog_ceiling = 1.0;
+            preset.extra.diode_asymmetry = 0.0;
+            f(&mut preset);
+            Arc::new(preset.into_params())
+        };
+        let mut plugin = Corrosion {
+            params: make(&before),
+            ..Corrosion::default()
+        };
+        plugin.reset();
+        let change_block = 141; // sample 72 192, 1.5 s in
+        let mut out = Vec::new();
+        for block in 0..516 {
+            if block == change_block {
+                plugin.params = make(&after);
+            }
+            plugin.begin_block(SR, None);
+            for i in block * BLOCK..(block + 1) * BLOCK {
+                let x = 0.5 * (std::f32::consts::TAU * 203.0 * i as f32 / SR as f32).sin();
+                out.push(plugin.post_chain.process(x, x).0);
+            }
+        }
+        let step = |xs: &[f32]| {
+            xs.windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0, f32::max)
+        };
+        let at = change_block * BLOCK;
+        (
+            step(&out[at - 24_000..at]),
+            step(&out[at - 1..at + 48_000]),
+            step(&out[at + 144_000..at + 192_000]),
+        )
+    }
+
+    /// The delay-length glides reach the plugin: automating Delay Time
+    /// between blocks bends the repeats instead of jumping them. The echo's
+    /// bound, as its unit test (spec "Echo Delay Time jump").
+    #[test]
+    fn delay_time_automation_glides_through_the_plugin() {
+        let (before, transient, _) = steps_through_the_plugin(
+            |p| {
+                p.extra.space_mode = 3;
+                p.extra.delay_time = 0.25;
+                p.extra.machinery_movement = 0.0;
+                p.extra.high_frequency_damping = 0.0;
+            },
+            |p| {
+                p.extra.space_mode = 3;
+                p.extra.delay_time = 0.75;
+                p.extra.machinery_movement = 0.0;
+                p.extra.high_frequency_damping = 0.0;
+            },
+        );
+        assert!(
+            transient <= 2.5 * before,
+            "Delay Time through the plugin: step {transient:.4} after, {before:.4} before ({:.1}×)",
+            transient / before
+        );
+    }
+
+    /// Factory Size and Tank Size glide through the plugin too (the reverbs'
+    /// bound: against the larger steady state).
+    #[test]
+    fn size_automation_glides_through_the_plugin() {
+        for (name, mode, set) in [
+            (
+                "Factory Size 0.2 → 0.8",
+                1,
+                (|p: &mut Preset, v: f32| p.extra.factory_size = v) as fn(&mut Preset, f32),
+            ),
+            ("Tank Size 0.2 → 0.8", 2, |p: &mut Preset, v: f32| {
+                p.extra.spring_tank_size = v
+            }),
+        ] {
+            let (before, transient, settled) = steps_through_the_plugin(
+                |p| {
+                    p.extra.space_mode = mode;
+                    set(p, 0.2);
+                },
+                |p| {
+                    p.extra.space_mode = mode;
+                    set(p, 0.8);
+                },
+            );
+            let reference = before.max(settled);
+            assert!(
+                transient <= 2.5 * reference,
+                "{name} through the plugin: step {transient:.4} after, steady {before:.4} / {settled:.4} ({:.1}×)",
+                transient / reference
+            );
+        }
     }
 }

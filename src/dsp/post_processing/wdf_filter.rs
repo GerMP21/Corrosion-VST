@@ -58,6 +58,13 @@ pub struct WdfLadderFilter {
     /// Whether at least one `set_parameters` call has happened since
     /// new/reset. The first call snaps; later calls smooth.
     smoothing_primed: bool,
+    /// Samples until the drifted coefficients are refreshed again while the
+    /// cutoff and resonance hold still (`DRIFT_REFRESH_INTERVAL`).
+    drift_countdown: u32,
+    /// Test-only: the refresh interval, `DRIFT_REFRESH_INTERVAL` unless a
+    /// test sets 1 (the old per-sample refresh) to compare against.
+    #[cfg(test)]
+    pub(crate) drift_refresh_interval: u32,
 }
 
 /// Resonance at and above which the ladder self-oscillates.
@@ -75,6 +82,13 @@ impl WdfLadderFilter {
     /// Component Tolerance (one standard deviation).
     const DRIFT_TAU_SECONDS: f32 = 0.3;
     const DRIFT_DEPTH: f32 = 0.3;
+    /// While the cutoff and resonance hold still, the drifted coefficients
+    /// (a `tan`) are refreshed every this many samples instead of every
+    /// sample (`trim-post-chain-per-sample-work`). The drift's slow part
+    /// moves over 0.3 s, but it carries a small per-sample jitter: refreshed
+    /// every 16 samples, one 50 ms window in 200 moved 0.119 dB from the
+    /// per-sample refresh; every 4, at most 0.046 dB (maintainer's choice).
+    const DRIFT_REFRESH_INTERVAL: u32 = 4;
 
     /// Creates the filter with a wide-open cutoff and zero resonance.
     pub fn new() -> Self {
@@ -94,6 +108,9 @@ impl WdfLadderFilter {
             sample_rate: 48000.0,
             smoothing_coeff: 0.0,
             smoothing_primed: false,
+            drift_countdown: 0,
+            #[cfg(test)]
+            drift_refresh_interval: Self::DRIFT_REFRESH_INTERVAL,
         };
         filter.recompute_smoothing_coeff();
         filter.update_coefficients();
@@ -104,16 +121,25 @@ impl WdfLadderFilter {
     ///
     /// Cutoff and resonance update *targets*; the smoothers track them at
     /// audio rate inside `process()`. Component tolerance jumps immediately
-    /// because it is a noise scale, not a coefficient. The first call after
+    /// because it is a noise scale, not a coefficient; a change of it
+    /// refreshes the coefficients, so back at 0 the exact cutoff applies. The first call after
     /// `new`/`reset` snaps so initial setup reaches the requested response
     /// without an audible ramp.
     pub fn set_parameters(&mut self, cutoff_hz: f32, resonance: f32, tolerance: f32) {
         self.target_cutoff_hz = cutoff_hz.clamp(20.0, 20000.0);
         self.target_resonance = resonance.clamp(0.0, 1.0);
-        self.component_tolerance = tolerance.clamp(0.0, 1.0);
+        let tolerance = tolerance.clamp(0.0, 1.0);
+        let tolerance_changed = tolerance != self.component_tolerance;
+        self.component_tolerance = tolerance;
         if !self.smoothing_primed {
             self.smoothing_primed = true;
             self.settle();
+        } else if tolerance_changed {
+            // At 0, `process` stops refreshing the coefficients while the
+            // cutoff and resonance hold still, so the last drifted cutoff
+            // would stay; refresh now. (Above 0, `process` refreshes them
+            // before its next sample anyway, so this changes nothing there.)
+            self.update_coefficients();
         }
     }
 
@@ -132,6 +158,19 @@ impl WdfLadderFilter {
         self.sample_rate = sample_rate;
         self.recompute_smoothing_coeff();
         self.update_coefficients();
+    }
+
+    /// Samples between refreshes of the drifted coefficients.
+    #[inline(always)]
+    fn drift_refresh_interval(&self) -> u32 {
+        #[cfg(test)]
+        {
+            self.drift_refresh_interval.max(1)
+        }
+        #[cfg(not(test))]
+        {
+            Self::DRIFT_REFRESH_INTERVAL
+        }
     }
 
     fn recompute_smoothing_coeff(&mut self) {
@@ -185,8 +224,19 @@ impl WdfLadderFilter {
             let noise = self.tolerance_noise.bipolar() * self.drift_norm;
             self.drift += self.drift_coeff * (noise - self.drift);
         }
-        if cutoff_changed || resonance_changed || drifting {
+        if cutoff_changed || resonance_changed {
             self.update_coefficients();
+            self.drift_countdown = 0;
+        } else if drifting {
+            // Refresh the drifted `tan` every `DRIFT_REFRESH_INTERVAL`
+            // samples. The noise above still advances every sample, so its
+            // sequence is unchanged.
+            if self.drift_countdown == 0 {
+                self.update_coefficients();
+                self.drift_countdown = self.drift_refresh_interval() - 1;
+            } else {
+                self.drift_countdown -= 1;
+            }
         }
 
         // Apply component tolerance as subtle noise/jitter. Gated on the
@@ -248,6 +298,7 @@ impl WdfLadderFilter {
         self.s = [0.0; 4];
         self.tolerance_noise.reseed(0);
         self.drift = 0.0;
+        self.drift_countdown = 0;
         // Re-prime so the next `set_parameters` snaps to the requested values.
         self.smoothing_primed = false;
     }
@@ -262,6 +313,99 @@ impl Default for WdfLadderFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// White noise in [-amplitude, amplitude] from a fixed seed.
+    fn noise_input(seed: u32, amplitude: f32) -> impl FnMut() -> f32 {
+        let mut noise = crate::dsp::utils::noise::Noise::default();
+        noise.reseed(seed);
+        move || noise.bipolar() * amplitude
+    }
+
+    /// Level of `xs` in dB (RMS).
+    fn level_db(xs: &[f32]) -> f32 {
+        let ms = xs.iter().map(|x| x * x).sum::<f32>() / xs.len() as f32;
+        10.0 * ms.max(1e-30).log10()
+    }
+
+    /// `seconds` of white noise at 0.25 RMS through a filter at cutoff
+    /// 2 kHz, resonance 0.5 and `tolerance`, refreshing the drift every
+    /// `interval` samples.
+    fn drifting_render(tolerance: f32, interval: u32, seconds: f32) -> Vec<f32> {
+        let mut filter = WdfLadderFilter::new();
+        filter.drift_refresh_interval = interval;
+        filter.set_sample_rate(48_000.0);
+        filter.set_parameters(2_000.0, 0.5, tolerance);
+        // Uniform noise of amplitude 0.25·√3 has an RMS of 0.25.
+        let mut input = noise_input(21, 0.25 * 3.0f32.sqrt());
+        (0..(seconds * 48_000.0) as usize)
+            .map(|_| filter.process(input()))
+            .collect()
+    }
+
+    /// Spec "Control-rate drift tracks the per-sample drift": every 50 ms
+    /// window of ten seconds within 0.1 dB of a per-sample refresh.
+    #[test]
+    fn control_rate_drift_tracks_the_per_sample_drift() {
+        let control = drifting_render(1.0, WdfLadderFilter::DRIFT_REFRESH_INTERVAL, 10.0);
+        let per_sample = drifting_render(1.0, 1, 10.0);
+        let worst = control
+            .chunks(2_400)
+            .zip(per_sample.chunks(2_400))
+            .map(|(a, b)| (level_db(a) - level_db(b)).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst <= 0.1, "a 50 ms window moved {worst:.3} dB");
+    }
+
+    /// Spec "No tolerance is unchanged": at Component Tolerance 0 the
+    /// refresh interval changes nothing.
+    #[test]
+    fn no_tolerance_is_unchanged_by_the_refresh_interval() {
+        let control = drifting_render(0.0, WdfLadderFilter::DRIFT_REFRESH_INTERVAL, 1.0);
+        let per_sample = drifting_render(0.0, 1, 1.0);
+        let bits = |xs: &[f32]| xs.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&control), bits(&per_sample));
+    }
+
+    /// Spec "Tolerance back to 0 restores the cutoff": with cutoff and
+    /// resonance unchanged, the drifted coefficient goes away within one
+    /// block, with no `set_sample_rate` (the plugin no longer calls it
+    /// every block).
+    #[test]
+    fn tolerance_back_to_zero_restores_the_exact_cutoff() {
+        let sr = 48_000.0;
+        let mut drifted = WdfLadderFilter::new();
+        drifted.set_sample_rate(sr);
+        drifted.set_parameters(2_000.0, 0.5, 1.0);
+        let mut input = noise_input(7, 0.25);
+        for _ in 0..48_000 {
+            drifted.process(input());
+        }
+        let mut clean = WdfLadderFilter::new();
+        clean.set_sample_rate(sr);
+        clean.set_parameters(2_000.0, 0.5, 0.0);
+        assert_ne!(
+            drifted.g, clean.g,
+            "one second of drift left the cutoff alone"
+        );
+
+        drifted.set_parameters(2_000.0, 0.5, 0.0);
+        for _ in 0..512 {
+            drifted.process(input());
+        }
+        assert_eq!(drifted.g.to_bits(), clean.g.to_bits(), "g after one block");
+        assert_eq!(drifted.g_comp.to_bits(), clean.g_comp.to_bits());
+
+        drifted.reset();
+        clean.reset();
+        drifted.set_parameters(2_000.0, 0.5, 0.0);
+        clean.set_parameters(2_000.0, 0.5, 0.0);
+        let mut a = noise_input(11, 0.25);
+        let mut b = noise_input(11, 0.25);
+        for i in 0..4_800 {
+            let (x, y) = (drifted.process(a()), clean.process(b()));
+            assert_eq!(x.to_bits(), y.to_bits(), "sample {i} after a reset");
+        }
+    }
 
     /// Drives `filter` with a one-second sine burst then one second of
     /// silence and returns `(max_abs, all_finite, tail_max_abs)`, where the
