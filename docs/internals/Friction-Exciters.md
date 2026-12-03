@@ -37,12 +37,12 @@ A bow drawn across the object with a Stribeck friction curve: static friction be
 
 - `μs = 0.4 + 0.3·grip`, `μd = 0.2 + 0.1·grip`, Stribeck speed `vs = 0.01 + 0.02 · speed · slip`.
 - Below `vs`: `μ` falls from `μs` to `μd` along a smoothstep. Above it: `μ = μd + (μs − μd) · exp(−(|v_rel| − vs) · falloff)`, with `falloff = 10 · (0.485 / slip)²` (exactly 10 at the default Slip Curve).
-- The bow position advances by the bow speed per sample and wraps at 1; the ripple is `1 + 0.3 · grip · sin(2π · position)`.
+- The ripple's phase advances by `bow speed · RIPPLE_HZ_PER_SPEED / fs` per sample (3150 Hz per unit of speed) and wraps at 1; the ripple is `1 + 0.3 · grip · sin(2π · phase)`. So the ripple is `3150 · speed` Hz at every rate: 2956 Hz on the default patch (bow speed 0.938 at velocity 100), 15.75 kHz at the top speed (5), under 44.1 kHz's Nyquist frequency (`the_bow_ripple_has_one_pitch_at_every_rate`, `the_bow_ripple_never_folds` in `tests/bow_exciter.rs`).
 - Force `= P · μ · sign(v_rel) · ripple · 2`.
 
 **What it really does.** `v_rel` is about 0.94 at velocity 100 and `V` hardly moves it, so the bow stays on the sliding branch and never sticks. At the default Slip Curve `exp(−9.2)` makes `μ ≈ μd` (0.2485); at Slip Curve 1.5 the falloff drops to about 1 and `μ` rises to about 0.36. So Slip Curve acts as a force level, and the sound is a steady push, shaped by the MSEG, with the ripple on top. A bow that really sticks and slips is an open item in `docs/BACKLOG.md`: seeing the resonator ×1000 makes it stick, but drives the bowed presets into a raucous regime.
 
-**Trap: the ripple aliases, differently at each rate.** The ripple's phase advances by the bow speed per **48 kHz** sample (`rate::step`), so its true frequency is `bow_speed · 48 000` Hz, about 45 kHz on the default patch. Sampled at 48 kHz it folds to `(1 − 0.94) · 48 000 ≈ 3 kHz`; at 44.1 kHz it lands near 0.9 kHz; at 96 kHz it stays at 45 kHz, inaudible. Measured on the struct alone (default controls, velocity 100): 942 Hz at 44.1 kHz, 2 959 Hz at 48 kHz, 45 038 Hz at 96 kHz. The ripple is 14.5 % deep at the default Rosin Grip, so the bow's texture depends on the host rate; `every_exciter_has_the_same_level_at_any_sample_rate` checks level only and doesn't see it. Not documented in the code as intended.
+**Why the ripple is in hertz.** It used to advance by the bow speed per 48 kHz sample, about 45 kHz on the default patch, which folded to a different pitch at every rate (942 Hz at 44.1 kHz, 2 959 Hz at 48 kHz, 45 kHz at 96 kHz) and fell as the bow sped up. The constant was chosen so the default note keeps its old 48 kHz pitch. The bowed presets were re-levelled where it moved them: four leads, whose old folded ripple drove them hard, by +4.9 to +14.6 dB of Output; Beam Bow Chorale's bow speed went 0.5 → 0.6 so its chord stays harmonic.
 
 `bow_controls_change_output` (in `src/voice/mod.rs`) and `tests/bow_exciter.rs` cover the basics.
 

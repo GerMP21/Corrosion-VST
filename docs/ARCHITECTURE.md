@@ -735,6 +735,14 @@ body are **48 kHz references**. Each is converted to the host rate through
 
 Every conversion is exactly the identity at 48 kHz. Exciters cache their converted
 constants in `set_sample_rate`, which the voice calls when the rate changes.
+One exception was defined in hertz instead: the Bow's roughness ripple used a
+48 kHz phase step (`rate::step`), so at about 45 kHz it folded to a different
+pitch at every rate (942 / 2 959 / 45 041 Hz at 44.1 / 48 / 96 kHz). It is now
+`3150 · bow speed` Hz (`RIPPLE_HZ_PER_SPEED`; 2 956 Hz on the default patch),
+the same at every rate and under Nyquist at the top speed
+(`fix-internals-wiki-findings`, chosen by the maintainer over keeping the
+folded 48 kHz pitch). It moved four bowed leads (re-levelled +4.9 to +14.6 dB
+of Output) and Beam Bow Chorale (bow speed 0.6, by ear).
 The resonator reports velocity in 48 kHz-sample units, which is what the
 exciters' contact laws assume. New per-sample code should follow the same
 rule.

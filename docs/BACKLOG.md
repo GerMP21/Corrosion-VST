@@ -117,13 +117,6 @@ against the docs. These issues are new; the ones the 2026-11-14 review already
 lists aren't repeated. The
 pages describe the code as it is today, so each fix also updates its page.
 
-- [ ] **[BUG] Bow's Roughness ripple aliases, at a pitch that depends on the
-  sample rate.** The ripple's phase advances by the bow speed per 48 kHz sample,
-  so it sits near 45 kHz and folds back: measured at 942 Hz at 44.1 kHz,
-  2959 Hz at 48 kHz and 45 kHz at 96 kHz (`src/dsp/exciters/bow.rs:126`).
-  *Accept:* the ripple's frequency is the same at 44.1, 48 and 96 kHz and below
-  Nyquist, with a test; bowed presets checked by ear and the bank tests pass;
-  Internals page Friction Exciters updated.
 - [ ] **[BUG] Wire Stiffness (Wire Brush) is a level control, not a tone
   control.** The filter uses the low-pass coefficient `dt/(RC+dt)`, so
   stiffness scales a single impulse's level by about 29 dB (0.0129 / 0.145 /

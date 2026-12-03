@@ -114,3 +114,19 @@ Task 8.1 rebuilds the list from the Internals pages (every "the comment says", "
 - **Bit-identity:** `render_presets` over the whole factory bank (214 WAVs) on the base commit (old files, old code) and on this change (new files, new code): every WAV identical. The legacy corpus (50 presets, none with Pos Wander above 0) also renders identically.
 - Tests and benchmark that used Wander 0.5 for a depth of 0.5 now use 1.0 (`wandering()` in the voice tests, `voice_manager_sixteen_voices_wander`, `control_response`'s Wander Rate setup). The "singing-bowed-lead" recipe's Pos Wander goes 0.3 → 0.6 (Wiki text too), so it sounds the same.
 - Guide data unchanged (the range and the ⓘ text still hold). Wiki (EN + ES): Pos Wander's text on the Mechanical Linkage page, older presets, DAW projects (migration and the **BREAKING** automation note), Troubleshooting, the recipe.
+
+### Group 1: Bow Roughness ripple
+
+- **Today, measured** (the default Bow, velocity 100, bow speed 0.9384 after 1 s): true ripple 45 041 Hz, heard at 941 Hz (44.1 kHz), 2959 Hz (48 kHz) and 45 041 Hz (96 kHz). At 48 kHz it also runs backwards with velocity: 6927 Hz at velocity 80, 2959 at 100, 2397 at 127.
+- **A/B at 48 kHz** (the default patch and the 22 curated Bow presets, C4 held 1.6 s), against today:
+
+| Option | Pads and drones | The four bowed leads | Other |
+|---|---|---|---|
+| `K·v` (recommended) | −30 to −42 dB difference, level within 0.1 dB | Bowed Beam Lead −11.45 dB, Bowed Cable Lead −10.16, Bowed Spring Lead −7.35, Pipe Bow Lead −4.61 dB of level | Bowed Cable Sub +1.26 dB; Low Sheet Bow, Sheet Bow Organ, Sheet Spring Organ −11 to −19 dB difference; Sheet Bow Shimmer, Sheet Bow Drone and Glass Sheet Lead chaotic (any change diverges) |
+| A: fold at 48 kHz (signed) | ≤ −25 dB in 20 of 23 | about unchanged | the chaotic two diverge |
+| B: no ripple | like `K·v` | like `K·v` | Roughness keeps only its friction effect |
+
+- **Maintainer (2026-12-03): `K·v`**, `RIPPLE_HZ_PER_SPEED = 3150` (2956 Hz on the default patch, the old 48 kHz pitch within 0.1 %; the audition used 3155). The phase step is `speed · 3150 / fs`, cached in `set_sample_rate`.
+- Tests (`tests/bow_exciter.rs`): `the_bow_ripple_has_one_pitch_at_every_rate` (942 vs 2959 Hz on the old code) and `the_bow_ripple_never_folds` (19 294 vs 47 999 Hz at speed 5 on the old code) fail before and pass now. `every_sound_shaping_control_changes_its_note` passes.
+- **Bank:** the seeder was run on gnu on the base commit and on this change; only the 28 files (and 29 level entries) that differ between those two runs are taken, so the seeder's platform dependence moves nothing else. Re-levelled Output: Bowed Cable Lead 0.5085 → 1.529, Pipe Bow Lead 1.011 → 3.157, Bowed Spring Lead 1.179 → 5.61, Bowed Beam Lead 1.064 → 3.078 (+9.6, +9.9, +13.5, +9.2 dB), Bowed Cable Sub 7.686 → 6.055, `experimental/bow/pipe` 21.67 → 8.781, `bow/plate` 5.364 → 0.7491, `bow/taut_cable` 70.69 → 47.89, `bow/coil_spring` 11.45 → 9.952; the rest within 0.03 dB-scale rounding. The leads pass their character checks after re-levelling.
+- **Beam Bow Chorale** failed `chord_patches_are_pitched_harmonic_sustaining_and_clean` (the I-Beam's mode near 2564 Hz came through, 37.8 cents off the series). Roughness 0.1 or Speed 0.6 fix it; the maintainer chose **Speed 0.5 → 0.6** by ear (same level; −19.7 dB from today). Its Output 15.37 → 15.38.

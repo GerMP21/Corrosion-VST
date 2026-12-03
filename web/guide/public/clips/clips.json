@@ -336,7 +336,7 @@
       "gain_db": 9.8,
       "peak_db": -1.0,
       "ref": "param:mseg_onset:min",
-      "rms_db": -19.9,
+      "rms_db": -19.8,
       "seconds": 2.8,
       "set": "param:mseg_onset",
       "source": "mseg_onset = 0.001"
@@ -356,38 +356,38 @@
       "gain_db": 9.8,
       "peak_db": -1.2,
       "ref": "param:mseg_onset:max",
-      "rms_db": -20.0,
+      "rms_db": -19.9,
       "seconds": 2.8,
       "set": "param:mseg_onset",
       "source": "mseg_onset = 1"
     },
     {
       "file": "params/mseg_onset_level/min.opus",
-      "gain_db": 6.8,
-      "peak_db": -3.9,
+      "gain_db": 6.7,
+      "peak_db": -4.0,
       "ref": "param:mseg_onset_level:min",
-      "rms_db": -22.8,
+      "rms_db": -22.9,
       "seconds": 2.8,
       "set": "param:mseg_onset_level",
       "source": "mseg_onset_level = 0"
     },
     {
       "file": "params/mseg_onset_level/mid.opus",
-      "gain_db": 6.8,
+      "gain_db": 6.7,
       "peak_db": -2.5,
       "ref": "param:mseg_onset_level:mid",
-      "rms_db": -21.2,
+      "rms_db": -21.5,
       "seconds": 2.8,
       "set": "param:mseg_onset_level",
       "source": "mseg_onset_level = 0.5"
     },
     {
       "file": "params/mseg_onset_level/max.opus",
-      "gain_db": 6.8,
+      "gain_db": 6.7,
       "peak_db": -1.0,
       "ref": "param:mseg_onset_level:max",
-      "rms_db": -17.0,
-      "seconds": 2.8,
+      "rms_db": -17.5,
+      "seconds": 2.7,
       "set": "param:mseg_onset_level",
       "source": "mseg_onset_level = 1"
     },
@@ -416,7 +416,7 @@
       "gain_db": 7.0,
       "peak_db": -10.6,
       "ref": "param:mseg_attack:max",
-      "rms_db": -29.5,
+      "rms_db": -29.6,
       "seconds": 2.9,
       "set": "param:mseg_attack",
       "source": "mseg_attack = 2"
@@ -483,7 +483,7 @@
     },
     {
       "file": "params/mseg_sustain/min.opus",
-      "gain_db": 10.1,
+      "gain_db": 10.0,
       "peak_db": -1.0,
       "ref": "param:mseg_sustain:min",
       "rms_db": -17.6,
@@ -493,7 +493,7 @@
     },
     {
       "file": "params/mseg_sustain/mid.opus",
-      "gain_db": 10.1,
+      "gain_db": 10.0,
       "peak_db": -1.0,
       "ref": "param:mseg_sustain:mid",
       "rms_db": -19.7,
@@ -503,7 +503,7 @@
     },
     {
       "file": "params/mseg_sustain/max.opus",
-      "gain_db": 10.1,
+      "gain_db": 10.0,
       "peak_db": -1.0,
       "ref": "param:mseg_sustain:max",
       "rms_db": -19.1,
@@ -1773,7 +1773,7 @@
     },
     {
       "file": "params/bow_speed/min.opus",
-      "gain_db": 4.0,
+      "gain_db": 3.5,
       "peak_db": -1.0,
       "ref": "param:bow_speed:min",
       "rms_db": -5.2,
@@ -1783,37 +1783,37 @@
     },
     {
       "file": "params/bow_speed/mid.opus",
-      "gain_db": 4.0,
-      "peak_db": -7.0,
+      "gain_db": 3.5,
+      "peak_db": -7.5,
       "ref": "param:bow_speed:mid",
-      "rms_db": -25.7,
+      "rms_db": -26.2,
       "seconds": 2.8,
       "set": "param:bow_speed",
       "source": "bow_speed = 1.05"
     },
     {
       "file": "params/bow_speed/max.opus",
-      "gain_db": 4.0,
-      "peak_db": -7.1,
+      "gain_db": 3.5,
+      "peak_db": -7.5,
       "ref": "param:bow_speed:max",
-      "rms_db": -25.7,
+      "rms_db": -26.2,
       "seconds": 2.8,
       "set": "param:bow_speed",
       "source": "bow_speed = 2"
     },
     {
       "file": "params/rosin_grip/min.opus",
-      "gain_db": 7.1,
-      "peak_db": -5.6,
+      "gain_db": 7.0,
+      "peak_db": -5.7,
       "ref": "param:rosin_grip:min",
-      "rms_db": -24.2,
+      "rms_db": -24.3,
       "seconds": 2.7,
       "set": "param:rosin_grip",
       "source": "rosin_grip = 0.05"
     },
     {
       "file": "params/rosin_grip/mid.opus",
-      "gain_db": 7.1,
+      "gain_db": 7.0,
       "peak_db": -3.0,
       "ref": "param:rosin_grip:mid",
       "rms_db": -21.8,
@@ -1823,7 +1823,7 @@
     },
     {
       "file": "params/rosin_grip/max.opus",
-      "gain_db": 7.1,
+      "gain_db": 7.0,
       "peak_db": -1.0,
       "ref": "param:rosin_grip:max",
       "rms_db": -19.9,
@@ -4585,8 +4585,8 @@
     },
     {
       "file": "exciter-presets/bow.opus",
-      "gain_db": -16.6,
-      "peak_db": -16.9,
+      "gain_db": -15.9,
+      "peak_db": -16.2,
       "ref": "set:exciter-presets:Bow",
       "rms_db": -17.7,
       "seconds": 4.0,
@@ -4745,7 +4745,7 @@
     },
     {
       "file": "object-presets/sheet-metal.opus",
-      "gain_db": 0.4,
+      "gain_db": 0.5,
       "peak_db": -13.3,
       "ref": "set:object-presets:Sheet Metal",
       "rms_db": -17.7,
@@ -4905,20 +4905,20 @@
     },
     {
       "file": "recipes/singing-bowed-lead/before.opus",
-      "gain_db": -4.8,
-      "peak_db": -12.2,
+      "gain_db": -0.7,
+      "peak_db": -1.0,
       "ref": "set:recipes:singing-bowed-lead:before",
-      "rms_db": -17.7,
+      "rms_db": -18.5,
       "seconds": 4.0,
       "set": "set:recipes:singing-bowed-lead",
       "source": "preset Pipe Bow Lead (before)"
     },
     {
       "file": "recipes/singing-bowed-lead/after.opus",
-      "gain_db": -4.8,
-      "peak_db": -11.9,
+      "gain_db": -0.7,
+      "peak_db": -2.8,
       "ref": "set:recipes:singing-bowed-lead:after",
-      "rms_db": -18.5,
+      "rms_db": -20.0,
       "seconds": 4.0,
       "set": "set:recipes:singing-bowed-lead",
       "source": "preset Pipe Bow Lead (after)"
@@ -4985,8 +4985,8 @@
     },
     {
       "file": "recipes/spring-pad/before.opus",
-      "gain_db": 8.2,
-      "peak_db": -4.7,
+      "gain_db": 8.1,
+      "peak_db": -4.5,
       "ref": "set:recipes:spring-pad:before",
       "rms_db": -17.7,
       "seconds": 4.0,
@@ -4995,7 +4995,7 @@
     },
     {
       "file": "recipes/spring-pad/after.opus",
-      "gain_db": 8.2,
+      "gain_db": 8.1,
       "peak_db": -4.2,
       "ref": "set:recipes:spring-pad:after",
       "rms_db": -18.0,
@@ -5005,20 +5005,20 @@
     },
     {
       "file": "recipes/dying-battery-lead/before.opus",
-      "gain_db": 3.7,
-      "peak_db": -9.9,
+      "gain_db": 2.1,
+      "peak_db": -3.9,
       "ref": "set:recipes:dying-battery-lead:before",
-      "rms_db": -17.7,
+      "rms_db": -21.1,
       "seconds": 4.0,
       "set": "set:recipes:dying-battery-lead",
       "source": "preset Bowed Cable Lead (before)"
     },
     {
       "file": "recipes/dying-battery-lead/after.opus",
-      "gain_db": 3.7,
-      "peak_db": -9.2,
+      "gain_db": 2.1,
+      "peak_db": -1.0,
       "ref": "set:recipes:dying-battery-lead:after",
-      "rms_db": -19.2,
+      "rms_db": -18.5,
       "seconds": 4.0,
       "set": "set:recipes:dying-battery-lead",
       "source": "preset Bowed Cable Lead (after)"
@@ -5085,7 +5085,7 @@
     },
     {
       "file": "demos/chords.opus",
-      "gain_db": 15.5,
+      "gain_db": 15.3,
       "peak_db": -1.7,
       "ref": "set:demos:chords",
       "rms_db": -17.7,
@@ -5114,7 +5114,7 @@
       "source": "preset Cog Tick (percussion)"
     }
   ],
-  "fingerprint": "eb68d6a16c4b3fd8",
-  "generator_commit": "8eda2f3",
+  "fingerprint": "588ae3c82ddb9229",
+  "generator_commit": "598ecf8",
   "sample_rate": 48000
 }

@@ -2,10 +2,10 @@
 
 ## 1. Bow Roughness ripple
 
-- [ ] 1.1 Measure today's ripple at 44.1, 48 and 96 kHz (default Bow, Roughness 1) and the default bow speed; render A/B clips of the default patch and every Bow factory preset with the recommended `K · v` ripple and the two alternatives; get the maintainer's choice and record it with the numbers in design.md
-- [ ] 1.2 Add the `sample-rate-independence` scenarios as tests (same ripple at three rates; below Nyquist at maximum speed) and verify they fail on current code
-- [ ] 1.3 Implement the chosen ripple in `src/dsp/exciters/bow.rs`; verify 1.2 passes, `tests/bow_exciter.rs` and `every_sound_shaping_control_changes_its_note` pass
-- [ ] 1.4 Run the bank tests, reseed (`cargo run --release --bin seed_presets`), record what moved; update `docs/internals/Friction-Exciters.md`, `docs/ARCHITECTURE.md` and the Wiki's Bow page (EN + ES) if it describes Roughness; regenerate guide clips (`scripts/build-guide-clips.sh`); verify `generated_bank_equals_the_files_on_disk` and `npm run check -- --complete` pass
+- [x] 1.1 Measure today's ripple at 44.1, 48 and 96 kHz (default Bow, Roughness 1) and the default bow speed; render A/B clips of the default patch and every Bow factory preset with the recommended `K · v` ripple and the two alternatives; get the maintainer's choice and record it with the numbers in design.md
+- [x] 1.2 Add the `sample-rate-independence` scenarios as tests (same ripple at three rates; below Nyquist at maximum speed) and verify they fail on current code
+- [x] 1.3 Implement the chosen ripple in `src/dsp/exciters/bow.rs`; verify 1.2 passes, `tests/bow_exciter.rs` and `every_sound_shaping_control_changes_its_note` pass
+- [x] 1.4 Run the bank tests, reseed (`cargo run --release --bin seed_presets`), record what moved; update `docs/internals/Friction-Exciters.md`, `docs/ARCHITECTURE.md` and the Wiki's Bow page (EN + ES) if it describes Roughness; regenerate guide clips (`scripts/build-guide-clips.sh`); verify `generated_bank_equals_the_files_on_disk` and `npm run check -- --complete` pass
 
 ## 2. Brush Wire Stiffness
 
