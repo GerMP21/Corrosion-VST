@@ -293,13 +293,15 @@ A fix applied to one path and not the other is the classic drift risk. Some of t
 
 **Fix:** `From<i32>` (or `from_int`) on `SpaceMode` and `PostQualityMode`, beside the enums, as `Object::from_int` already does.
 
-### O9. Changing Quality clears the clipper's filters
+### ~~O9. Changing Quality clears the clipper's filters~~ — FIXED
+> **Status: FIXED** (2026-12-03) — OpenSpec change [`smooth-quality-switch-and-stereo-factory`](openspec/changes/smooth-quality-switch-and-stereo-factory/proposal.md). A factor change while audio plays crossfades the old oversampling (its filter states copied into a preallocated second set) into the new one over 3 ms, mixed before the DC blocker; before the first sample a change still just clears the filters. Every switch between the four quality modes under a 200 Hz sine at 0.9 of the ceiling now steps at most 1.04× the step before it (was 1.86–6.84×). Tests: `changing_quality_does_not_click`, `a_factor_change_fades_and_ends_on_the_mono_path`, `quality_changes_are_alloc_free` (`no_alloc`); fixed-quality renders bit-identical to the base commit.
 
 `src/dsp/post_processing/oversampled_clipper.rs` (`set_oversample_factor`) zeroes the half-band states when the factor changes. Switching quality while audio plays gives a short discontinuity.
 
 **Fix:** crossfade 2–5 ms, or accept it and say so in the Quality tooltip.
 
-### O10. The Factory reverb is mono
+### ~~O10. The Factory reverb is mono~~ — FIXED
+> **Status: FIXED** (2026-12-03) — OpenSpec change [`smooth-quality-switch-and-stereo-factory`](openspec/changes/smooth-quality-switch-and-stereo-factory/proposal.md). The maintainer chose by ear a Freeverb-style stereo room: the right channel has its own combs and all-passes, each 48 samples (at 48 kHz) longer than the left's; the left is the old room bit for bit. Tail correlation 0.009 (room alone; was 1), mean RMS within 0.02 dB, T30 +3.1 %, steady across 44.1–192 kHz. Tests: `the_factory_room_tail_is_stereo`, `the_stereo_factory_room_keeps_level_and_decay`, `the_stereo_factory_decay_holds_at_every_rate`, `factory_combs_stay_distinct_at_every_size`. 51 Factory presets re-levelled, 27 Wiki clips re-encoded.
 
 `src/dsp/post_processing/post_chain.rs:247-249` sums the input to mono and returns `(wet, wet)`. The Spring runs one tank per channel and the Echo is stereo.
 

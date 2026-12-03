@@ -89,3 +89,31 @@ The same test after the crossfade: every switch within 1.00–1.04× the step be
 - `the_stereo_factory_room_keeps_level_and_decay`: mean wet RMS within 0.02 dB of the left (old) room, right T30 0.636 s against 0.617 s (+3.1 %).
 - `the_stereo_factory_decay_holds_at_every_rate`: each channel's T30 at 44.1, 96 and 192 kHz within 0.4 % of 48 kHz.
 - `factory_combs_stay_distinct_at_every_size` now checks all eight combs (left and right) are distinct at every size.
+
+### CPU (task 3.3)
+
+Base and change binaries run interleaved, five runs, median of the per-run ratios (change ÷ base; `scripts/bench_ratios.py`'s method, with the two builds instead of in-run twins, because the right channel is new work with no twin):
+
+| Benchmark | Base | Change | Median ratio |
+|---|---|---|---|
+| `post_processing_chain` (Factory room) | 2.254 ms | 2.386 ms | 1.076 |
+| `post_processing_chain_steady` | 2.200 ms | 2.273 ms | 1.032 |
+| `post_processing_chain_body_zero` | 2.099 ms | 2.132 ms | 1.015 |
+| `post_processing_chain_eco` | 0.510 ms | 0.568 ms | 1.113 |
+| `plugin_output_path_sixteen_voices` | 29.960 ms | 29.694 ms | 0.996 |
+| `plugin_output_path_sixteen_voices_render` | 61.937 ms | 62.591 ms | 1.013 |
+
+The second channel of combs and all-passes costs about 0.13 ms per post-chain run (+7.6 %); in the plugin path, with 16 voices, it is within noise (0.996× / 1.013×). The Eco ratio (1.113, runs 1.057–1.322) is the noisiest; the Eco chain runs the same room.
+
+### Bank (task 3.4)
+
+`seed_presets` (gnu) run on the base commit and on the change; only the entries that differ between the two runs are taken (the seeder is platform-dependent, so the committed files carry values no gnu run reproduces).
+
+- 51 presets re-levelled, all with Space Mode Factory: 6 Chords, 9 Drones, 1 Lead (Felt Plate Bell, Output 2.014 → 1.995), 35 experimental. Most moved under 0.5 dB of Output. The largest: `experimental/felt_mallet/chain` 13.33 → 9.262 (−3.2 dB), `experimental/metal_chain/tank` 0.7211 → 0.3471 (−6.4 dB; it was +6.4 dB over the target, outside the ±6 dB floor, before the reseed), `experimental/drumstick/plate` 11.61 → 9.485 (−1.8 dB), `experimental/hard_mallet/tank` 1.514 → 2.154 (+3.1 dB).
+- *As built:* `experimental/felt_mallet/pipe` came out re-drawn (try 1) in the change's run, but its try 0 measures the same in both trees (Output 2.796, instability 2.01076 dB, over the 2 dB bound in both): the re-draw isn't this change's, so its committed entry (try 0, 2.252) is kept.
+- *As built (maintainer):* Boiler Room Kit's pad levels are kept. The seeder moved its hats by up to +12.3 dB (pad 42: 16.3 → 28.6 dB; 44 +5.4, 46 +2.9, 51 +2.0 dB), but at the current levels the stereo room moves those pads' RMS by −0.17, +0.66, −0.29 and −0.18 dB. The pad leveller's five correction steps don't converge through the compressing chain (+12.3 dB of pad gain on pad 42 gives +3.7 dB of RMS), so a small change jumps far. Every pad still meets the floor.
+- The bank tests (`presets::factory::tests`, 24) pass, `generated_bank_equals_the_files_on_disk` included.
+
+### Guide clips (task 3.5)
+
+All 511 clips rendered in both trees: 27 differ and were re-encoded. They are the 12 Factory parameter clips (Factory Size, Machinery Clutter, Wall Impedance, Space Amount; Amount 0's clip glides from the default amount over the first 20 ms, so it carries a short room too), the presets and kit with a Factory room (4 exciter, 2 object, Boiler Room Kit), 7 recipe clips and the Chords home demo. `npm run check -- --complete` passes.
