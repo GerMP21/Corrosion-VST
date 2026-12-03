@@ -50,7 +50,7 @@
 
 - [x] 8.1 Rebuild the list: every discrepancy the Internals pages note ("still says", "despite its name", "the comment says") plus the backlog's examples, minus those owned by `tidy-review-nits` and `widen-hrtf-spread`; record it with file and line in design.md `## Measurements`
 - [x] 8.2 Fix each listed comment, doc comment, `docs/ARCHITECTURE.md`, `README.md` and `CLAUDE.md` line; tick them off in the list; verify `cargo doc --no-deps --no-default-features` adds no warnings
-- [ ] 8.3 After `trim-post-chain-per-sample-work` has landed, rename `wdf_filter.rs` → `ladder_filter.rs` and `WdfLadderFilter` → `LadderFilter` in its own commit; verify render hashes of the default patch are unchanged and `internals_wiki` passes with the Source files links updated
+- [x] 8.3 After `trim-post-chain-per-sample-work` has landed, rename `wdf_filter.rs` → `ladder_filter.rs` and `WdfLadderFilter` → `LadderFilter` in its own commit; verify render hashes of the default patch are unchanged and `internals_wiki` passes with the Source files links updated
 - [x] 8.4 Remove the "despite its name"/"still says" notes from the Internals pages whose discrepancy is now gone; verify `internals_wiki` passes
 
 ## 9. Close-out

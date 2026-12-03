@@ -2434,7 +2434,7 @@ mod vendor_metadata_tests {
 #[cfg(test)]
 mod c5_measurements {
     use super::{apply_drive, handle_note_event, resolve_macro_bias, Corrosion, LIMITER_THRESHOLD};
-    use crate::dsp::{FemBodyResonator, LorenzDrive, WdfLadderFilter};
+    use crate::dsp::{FemBodyResonator, LadderFilter, LorenzDrive};
     use crate::presets::Preset;
     use nih_plug::prelude::NoteEvent;
     use std::sync::Arc;
@@ -2472,7 +2472,7 @@ mod c5_measurements {
         let sr = SAMPLE_RATE as f32;
         let biased_cutoff =
             (params.filter_cutoff.value() * bias.filter_cutoff_factor).clamp(20.0, 20_000.0);
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(sr);
         filter.set_parameters(
             biased_cutoff,

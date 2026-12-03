@@ -78,7 +78,7 @@ No parameter uses NIH-plug's smoothers: `.value()` is the raw value, read at blo
 | Output | `output_gain_smoother` | 20 ms |
 | Pressure | per voice, `PRESSURE_SMOOTHING_S` | 10 ms |
 | Body mix | `PostProcessingChain` | 20 ms |
-| Filter cutoff and resonance | `WdfLadderFilter` | about 20 ms, first value snaps |
+| Filter cutoff and resonance | `LadderFilter` | about 20 ms, first value snaps |
 | Drive Amount | `LorenzDrive` | about 20 ms, first value snaps |
 | Machinery Movement | `FactoryEcho` | 20 ms |
 | Diode Softness and Asymmetry | `OversampledClipper` | 20 ms, snap on the first sample and on reset |

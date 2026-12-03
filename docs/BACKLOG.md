@@ -130,7 +130,7 @@ pages describe the code as it is today, so each fix also updates its page.
   inverted description (`src/params.rs:277`), the `PlayMode` doc still
   describing the old Kit slots (`src/params.rs:1255`), the module docs of
   `src/gui/mod.rs`, `src/dsp/utils/` and `basic.rs`, and the filter's file name
-  `wdf_filter.rs` for a TPT ladder. *Accept:* each corrected or removed;
+  `ladder_filter.rs` for a TPT ladder. *Accept:* each corrected or removed;
   Internals pages unchanged or updated to match.
 
 ## Features (deferred)

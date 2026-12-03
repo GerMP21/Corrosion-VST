@@ -7,8 +7,8 @@
 //! oversampled clipper. Every quality mode runs every stage; modes only
 //! change oversampling (and, at the voice layer, modal density).
 use super::{
-    FactoryEcho, FactoryReverb, FemBodyResonator, HrtfSpread, LorenzDrive, OversampledClipper,
-    SpaceMode, SpringReverb, WdfLadderFilter,
+    FactoryEcho, FactoryReverb, FemBodyResonator, HrtfSpread, LadderFilter, LorenzDrive,
+    OversampledClipper, SpaceMode, SpringReverb,
 };
 
 /// CPU/quality tradeoff level for the post-processing chain.
@@ -45,8 +45,8 @@ impl PostQualityMode {
 
 /// Ordered post-processing pipeline for the plugin output.
 pub struct PostProcessingChain {
-    filter_left: WdfLadderFilter,
-    filter_right: WdfLadderFilter,
+    filter_left: LadderFilter,
+    filter_right: LadderFilter,
     drive_left: LorenzDrive,
     drive_right: LorenzDrive,
     body: FemBodyResonator,
@@ -110,8 +110,8 @@ impl PostProcessingChain {
     /// Creates the chain with default stage instances and sample rate.
     pub fn new() -> Self {
         Self {
-            filter_left: WdfLadderFilter::new(),
-            filter_right: WdfLadderFilter::new(),
+            filter_left: LadderFilter::new(),
+            filter_right: LadderFilter::new(),
             drive_left: LorenzDrive::new(),
             drive_right: LorenzDrive::new(),
             body: FemBodyResonator::new(),
@@ -169,7 +169,7 @@ impl PostProcessingChain {
         self.clipper.set_sample_rate(sample_rate);
     }
 
-    /// Sets the WDF filter controls.
+    /// Sets the ladder filter's controls.
     pub fn set_filter_params(&mut self, cutoff: f32, resonance: f32, tolerance: f32) {
         self.filter_left
             .set_parameters(cutoff, resonance, tolerance);
@@ -712,7 +712,7 @@ mod tests {
         // Hand-built filter → drive per channel → (spread bypassed, space off)
         // → clipper, i.e. the chain minus the body stage.
         let mut chain = routing_chain(0.0, 0.5);
-        let mut filters = [WdfLadderFilter::new(), WdfLadderFilter::new()];
+        let mut filters = [LadderFilter::new(), LadderFilter::new()];
         let mut drives = [LorenzDrive::new(), LorenzDrive::new()];
         for (f, d) in filters.iter_mut().zip(drives.iter_mut()) {
             f.set_sample_rate(SR);

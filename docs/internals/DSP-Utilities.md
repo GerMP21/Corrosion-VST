@@ -21,7 +21,7 @@ flowchart LR
         E["ExcitationInput"]
     end
     N --> V["Voice: rattle, exciters"]
-    N --> F["WDF filter tolerance drift"]
+    N --> F["ladder filter tolerance drift"]
     N --> RZ["Randomizer, editor"]
     DC --> MIX["voice mix, before master drive"]
     GS --> CH["Chain generator"]
@@ -34,7 +34,7 @@ The same as a table:
 
 | Item | File | Used by |
 |---|---|---|
-| `Noise`, `note_seed`, `salted` | `noise.rs` | the voice's Damage rattle, five exciters, the WDF filter's Component Tolerance drift, the randomizer and the editor's randomize button |
+| `Noise`, `note_seed`, `salted` | `noise.rs` | the voice's Damage rattle, five exciters, the ladder filter's Component Tolerance drift, the randomizer and the editor's randomize button |
 | `StereoDcBlocker` | `dc_blocker.rs` | the plugin's voice mix (`Corrosion::block_mix_dc`) |
 | `rate::*` | `rate.rs` | exciters, voice, resonator, FEM body ([Sample Rate Rule](Sample-Rate-Rule)) |
 | `contact::*` | `contact.rs` | contact exciters ([Interaction Bus and Contact](Interaction-Bus-and-Contact)) |
@@ -96,7 +96,7 @@ bipolar() = 2·unit() − 1                          in [−1, 1)
 - **Rate independence.** Per-sample noise forces go through `rate::white_noise`, so their level in the audible band doesn't depend on the sample rate; random event parameters are drawn once per event. See [Sample Rate Rule](Sample-Rate-Rule).
 - **Why integer noise.** It replaced `fract(sin(phase)·K)` hashes whose `f32` phase grew every call, so their resolution coarsened as a note went on, faster at higher rates: their spectrum drifted with note length and sample rate.
 
-Other users: the WDF filter's Component Tolerance random walk ([Filter and Drive](Filter-and-Drive)), the [Randomizer](Randomizer) and the editor's randomize seed (from the clock).
+Other users: the ladder filter's Component Tolerance random walk ([Filter and Drive](Filter-and-Drive)), the [Randomizer](Randomizer) and the editor's randomize seed (from the clock).
 
 Tests: `same_seed_same_sequence_and_different_seeds_differ`, `values_stay_in_range_with_zero_mean`, and `spectrum_is_flat` (four octave bands within 1 dB of their mean, at the start and after 10 million draws).
 

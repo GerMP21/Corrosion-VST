@@ -101,7 +101,7 @@ flowchart TD
     drive --> filt
 
     subgraph post["PostProcessingChain"]
-        filt["<b>WDF filter</b><br/>per channel"]:::plain
+        filt["<b>Ladder filter</b><br/>per channel"]:::plain
         lorenz["<b>Lorenz drive</b><br/>per channel"]:::plain
         body["<b>FEM body</b><br/>on (L+R)/2 · × BODY / 5"]:::plain
         add(("#43;")):::plain
@@ -168,7 +168,7 @@ MIDI Note Event
                                        ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │                       PostProcessingChain                              │
-│  L/R: WDF filter → Lorenz drive (one pair per channel) ─┐             │
+│  L/R: ladder filter → Lorenz drive (one per channel) ───┐             │
 │  FEM body on (L+R)/2, × BODY amount, added to both ─────┤             │
 │  → HRTF spread → Space(Factory|Spring|Echo) →            │             │
 │  OversampledClipper (per channel, half-band IIR 1/4/8/16×)            │
@@ -230,7 +230,7 @@ src/
                       drumstick, wire_brush, metal_pipe, metal_chain, stiff_point,
                       heavy_grinding, corrugated_drag, tension_rise, other_specialty
                       [pneumatic_jet, electromagnetic_hum, tension_snap, particle_rain])
-    post_processing/  wdf_filter, lorenz_drive, fem_body, hrtf_spread, space
+    post_processing/  ladder_filter, lorenz_drive, fem_body, hrtf_spread, space
                       (FactoryReverb/SpringReverb/FactoryEcho), oversampled_clipper
                       (diode stage) + half_band (polyphase IIR), lookahead_limiter,
                       post_chain (PostProcessingChain + PostQualityMode)
@@ -817,7 +817,7 @@ exciters and envelope velocity response.
 
 ## 9. Post-Processing Chain
 
-`PostProcessingChain` runs, per channel, WDF ladder filter → Lorenz drive. It then adds
+`PostProcessingChain` runs, per channel, ladder filter → Lorenz drive. It then adds
 the FEM body resonance (run once on the mono sum, mixed at BODY / 5) to both channels,
 followed by HRTF spread → Space → oversampled clipper. Chassis Volume only retunes the
 body. Every quality mode runs every stage (C5, `fix-post-chain-body-routing`). These are
@@ -829,7 +829,7 @@ the table below gives the gap per stage.
 > contract. The original-specs files are aspirational design notes; promoting
 > any single stage to its full PDE/FDTD / HRIR description would be a feature
 > proposal, not a finish-the-partial task. The cutoff/drive smoothers added in
-> the P1 sweep live inside `WdfLadderFilter` and `LorenzDrive` and ramp at
+> the P1 sweep live inside `LadderFilter` and `LorenzDrive` and ramp at
 > audio rate (~20 ms tau) with first-call snap so static-config flows are
 > unchanged.
 
@@ -837,7 +837,7 @@ Stage summary (as implemented):
 
 | Stage | Reality |
 |---|---|
-| WDF ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit. With Component Tolerance on and the cutoff and resonance still, the drifted `tan` is refreshed every 4 samples (every 50 ms window within 0.046 dB of a per-sample refresh; 16 moved one window 0.119 dB; `trim-post-chain-per-sample-work`, review O3) |
+| Ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit (`LadderFilter` in `ladder_filter.rs`; named `WdfLadderFilter` / `wdf_filter.rs` until `fix-internals-wiki-findings`). With Component Tolerance on and the cutoff and resonance still, the drifted `tan` is refreshed every 4 samples (every 50 ms window within 0.046 dB of a per-sample refresh; 16 moved one window 0.119 dB; `trim-post-chain-per-sample-work`, review O3) |
 | Lorenz drive | real Lorenz attractor state used as a mild gain modulator + soft tube curve. Bias Starvation starves the input gain to 0.3 while the attractor's `z` is above `38 − 22·starvation` (starved about 5 % of the time at 0.1, 87 % at 1, switching at every value), through a 5 ms one-pole follower so it sags rather than clicks; at 0 the stage is bit-identical to no starvation (`m06-m09-smooth-starvation-and-oversample-clipper`) |
 | FEM body | 8 fixed modal resonators — not a finite-element mesh. Per-mode constants precomputed when Material, Volume or the rate change, bit-identical to the old per-sample arithmetic; at BODY 0 (target and smoothed) the body isn't run and its ringing is cleared, so raising BODY starts it from rest (−36 dB difference in the first 50 ms on a held note, inaudible by the maintainer's ear; `trim-post-chain-per-sample-work`, review O2) |
 | HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping (steps 0.2 / 0.5 at 48 kHz, rate-converted with `rate::smoother` since `rate-invariant-spread-and-ridge-wrap`, bit-identical at 48 kHz), plus the undelayed side, then crossfeed — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
@@ -846,7 +846,7 @@ Stage summary (as implemented):
 | Space Mode / Space Amount | only the selected processor runs; a mode change crossfades the outgoing and incoming wets linearly over 20 ms, then clears the outgoing processor's buffers, so no tail is cut and none replays when the mode is chosen again; Space Amount goes through BODY's 20 ms one-pole; both snap on their first set after `new`/`reset` (`smooth-space-and-width`, review R1/R2). Clearing the Echo in one go costs about 57 µs in its block. The spread fades from dry to processed over Spread Width 0–0.05 with its delay and filters always running (R3); bit-identical from 0.05 up, and the bank's 214 renders are unchanged |
 | Spring reverb | one delay line + 1-pole dispersion per channel — not a helical PDE; the dispersion step (0.15 / 0.7 / 1.0 at Wire Stiffness 0 / 0.5 / 1, at 48 kHz) is rate-converted once per parameter change (`rate-invariant-spread-and-ridge-wrap`) |
 | Factory echo | modulated stereo delay; Machinery Movement's depth is smoothed (τ 20 ms) so knob changes don't jump the delay; unmodulated reads are whole samples, modulated reads use 4-point Hermite interpolation (no zipper); High Frequency Damping is a one-pole low-pass in the feedback loop (20 kHz bypassed at 0 → 1.5 kHz at 1), so each repeat is darker; wet level fixed at 0.7 (`m07-m08-interpolate-echo-and-tidy-spread`) |
-| Safety clamps (guards) | Several stages clamp silently, and they shape loud signals: the filter's transistor saturator after each of its four stages (linear to ±0.7, then soft, capped at ±1; `wdf_filter.rs`), the Lorenz drive's tube input at ±5 and its wet and output at ±1 (the output clamp acts on the dry share too once Drive Amount is above 0.001; `lorenz_drive.rs`), the FEM body's mode states at ±10 and its output at ±1 (`fem_body.rs`), and the HRTF spread's output at ±1.5 per channel (`hrtf_spread.rs`, both the mono and the stereo path). They are guards against runaway states, not the protection stage: the diode stage below is the designed clipper, the one with a knee, asymmetry and oversampling. A voice mix above ±1 has already been reshaped by these clamps before it reaches it (`tidy-review-nits`, review N10) |
+| Safety clamps (guards) | Several stages clamp silently, and they shape loud signals: the filter's transistor saturator after each of its four stages (linear to ±0.7, then soft, capped at ±1; `ladder_filter.rs`), the Lorenz drive's tube input at ±5 and its wet and output at ±1 (the output clamp acts on the dry share too once Drive Amount is above 0.001; `lorenz_drive.rs`), the FEM body's mode states at ±10 and its output at ±1 (`fem_body.rs`), and the HRTF spread's output at ±1.5 per channel (`hrtf_spread.rs`, both the mono and the stereo path). They are guards against runaway states, not the protection stage: the diode stage below is the designed clipper, the one with a knee, asymmetry and oversampling. A voice mix above ±1 has already been reshaped by these clamps before it reaches it (`tidy-review-nits`, review N10) |
 | Oversampled clipper (diode stage) | per-polarity tanh-knee diode curve (see "Diode stage" below) run at 4/8/16× through cascaded 2× polyphase half-band IIR stages (`half_band.rs`: elliptic design, 9/5/4/4 all-pass coefficients, flat to 22/48 of the host rate, 93–107 dB stop band), up → curve → down → 2 Hz DC blocker; Eco runs the same curve at the host rate. The limit is the ceiling ÷ 1.3 in every mode, so the filters' overshoot stays under the output limiter. The half-bands delay low frequencies by 4–5 samples (not reported as latency) (`m06-m09-smooth-starvation-and-oversample-clipper`, `add-asymmetric-diode-stage`) |
 
 ### Quality modes (`QualityMode` → `PostQualityMode`)
@@ -1123,7 +1123,7 @@ and the Linux bundle/validator flow uses `x86_64-unknown-linux-gnu`.
 - **Approximate post DSP.** The post/space/output stages are intentionally
   cheaper than `original-specs/post-processing.md`. Treat that spec as a design
   target, not a description of shipped behavior.
-- **Only the clipper is oversampled.** The Lorenz drive and the WDF filter's
+- **Only the clipper is oversampled.** The Lorenz drive and the ladder filter's
   soft clip run at the host rate, so their aliasing is part of the sound: the
   whole-chain aliasing harness (`render --suite aliasing`: Render, drive 2.5,
   a 9 kHz tone) measures −20.5 dB (2026-11-14), the drive's own figure, while

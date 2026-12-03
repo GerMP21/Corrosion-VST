@@ -12,7 +12,7 @@ flowchart TD
     dc["StereoDcBlocker<br/>10 Hz 2nd-order Butterworth"]
     master["apply_drive<br/>master Drive, smoothed per sample"]
     subgraph chain["PostProcessingChain::process"]
-        filt["WdfLadderFilter<br/>one per channel"]
+        filt["LadderFilter<br/>one per channel"]
         lor["LorenzDrive<br/>one per channel"]
         body["FemBodyResonator<br/>on (L+R)/2, x body_amount"]
         add(("+"))
@@ -36,7 +36,7 @@ The same path as a list, in processing order. Everything above the limiter is `C
 1. **Voice mix.** `VoiceManager::process_sample_stereo(sample_rate, width)` sums every voice whose `is_rendering()` is true. There is no normalization: 16 loud voices sum to 16 times one.
 2. **Voice-mix DC blocker.** `Corrosion::block_mix_dc` runs `dsp::StereoDcBlocker` (10 Hz, `VOICE_MIX_DC_CUTOFF_HZ`) on both channels. See [Output Protection](Output-Protection#the-voice-mix-dc-blocker).
 3. **Master drive.** `apply_drive(sample, drive)` per channel, with the drive from `drive_smoother` (the Drive parameter plus the Violence macro's bias). See [Filter and Drive](Filter-and-Drive#the-master-drive).
-4. **Filter**, per channel: `WdfLadderFilter::process`.
+4. **Filter**, per channel: `LadderFilter::process`.
 5. **Lorenz drive**, per channel: `LorenzDrive::process`.
 6. **FEM body**, in parallel: `FemBodyResonator::process((L + R) / 2)`, times the smoothed body amount, added to both channels.
 7. **HRTF spread**: `HrtfSpread::process(L, R)`.
@@ -85,7 +85,7 @@ let gain = self.output_gain_smoother.next();
 
 | Stage | Field(s) | Channels | Struct | Details |
 |---|---|---|---|---|
-| Ladder filter | `filter_left`, `filter_right` | per channel | `WdfLadderFilter` | [Filter and Drive](Filter-and-Drive#the-ladder-filter) |
+| Ladder filter | `filter_left`, `filter_right` | per channel | `LadderFilter` | [Filter and Drive](Filter-and-Drive#the-ladder-filter) |
 | Lorenz drive | `drive_left`, `drive_right` | per channel | `LorenzDrive` | [Filter and Drive](Filter-and-Drive#the-lorenz-drive) |
 | Body | `body` | mono sum, added to both | `FemBodyResonator` | [Body, Spread and Space](Body-Spread-and-Space#the-fem-body) |
 | Spread | `spread` | stereo in, stereo out | `HrtfSpread` | [Body, Spread and Space](Body-Spread-and-Space#the-hrtf-spread) |
@@ -96,7 +96,7 @@ let gain = self.output_gain_smoother.next();
 
 The chain also keeps `space_mode`, `space_amount` (clamped to 0–1, not smoothed), the BODY mix (`body_amount`, its target and a primed flag, smoothed with τ 20 ms in `process`) and `quality_mode`.
 
-`src/dsp/post_processing/mod.rs` declares the nine modules and re-exports the public types: `FemBodyResonator`, `HrtfSpread`, `LookaheadLimiter`, `LorenzDrive`, `DiodeMeter`, `OversampledClipper`, `PostProcessingChain`, `PostQualityMode`, `FactoryEcho`, `FactoryReverb`, `SpaceMode`, `SpringReverb` and `WdfLadderFilter`. `src/dsp/mod.rs` re-exports them again as `dsp::…`, and also `LOOKAHEAD_SAMPLES` as `dsp::LOOKAHEAD_LIMITER_SAMPLES`.
+`src/dsp/post_processing/mod.rs` declares the nine modules and re-exports the public types: `FemBodyResonator`, `HrtfSpread`, `LookaheadLimiter`, `LorenzDrive`, `DiodeMeter`, `OversampledClipper`, `PostProcessingChain`, `PostQualityMode`, `FactoryEcho`, `FactoryReverb`, `SpaceMode`, `SpringReverb` and `LadderFilter`. `src/dsp/mod.rs` re-exports them again as `dsp::…`, and also `LOOKAHEAD_SAMPLES` as `dsp::LOOKAHEAD_LIMITER_SAMPLES`.
 
 ## Mono and stereo handling
 
@@ -141,7 +141,7 @@ The macro bias comes from `resolve_macro_bias` (see [Parameters](Parameters)). V
 |---|---|---|
 | Drive (master) | `drive_smoother` in `src/lib.rs` | 20 ms |
 | Output | `output_gain_smoother` in `src/lib.rs` | 20 ms |
-| Filter Cutoff, Filter Resonance | `WdfLadderFilter` | 20 ms |
+| Filter Cutoff, Filter Resonance | `LadderFilter` | 20 ms |
 | Drive Amount | `LorenzDrive` | 20 ms |
 | BODY | `PostProcessingChain::body_amount` | 20 ms |
 | Space Amount | `PostProcessingChain::space_amount` | 20 ms |

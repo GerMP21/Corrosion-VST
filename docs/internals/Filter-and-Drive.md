@@ -9,17 +9,17 @@ For the routing around them, see [Post Chain](Post-Chain).
 ```mermaid
 flowchart LR
     mix["voice mix<br/>after the 10 Hz DC blocker"] --> master["apply_drive<br/>Drive (editor: Legacy Drive)"]
-    master --> filt["WdfLadderFilter<br/>Filter Cutoff, Resonance, Component Tolerance"]
+    master --> filt["LadderFilter<br/>Filter Cutoff, Resonance, Component Tolerance"]
     filt --> lor["LorenzDrive<br/>Drive Amount, Bias Starvation, Chaos Depth"]
     lor --> rest["FEM body, spread, Space, diode stage"]
 ```
 
 - `apply_drive` (`src/lib.rs`) runs on both channels of the voice mix, in `Corrosion::render_frame_unlimited`, before the post chain.
-- `WdfLadderFilter` and `LorenzDrive` run per channel as the first two stages of `PostProcessingChain::process`: `drive_left.process(filter_left.process(left))`, and the same on the right.
+- `LadderFilter` and `LorenzDrive` run per channel as the first two stages of `PostProcessingChain::process`: `drive_left.process(filter_left.process(left))`, and the same on the right.
 
 ## The ladder filter
 
-`WdfLadderFilter` (`src/dsp/post_processing/wdf_filter.rs`) is a Moog-style four-pole low-pass. **Despite its name it is not a wave-digital filter** and solves no circuit: it is four cascaded TPT (topology-preserving transform, trapezoidal) one-pole stages with a transistor-style soft clip after each, and a resonance feedback solved without a sample of delay. The name stays for preset and ABI stability.
+`LadderFilter` (`src/dsp/post_processing/ladder_filter.rs`) is a Moog-style four-pole low-pass. It is not a wave-digital filter (it was named `WdfLadderFilter` once) and solves no circuit: it is four cascaded TPT (topology-preserving transform, trapezoidal) one-pole stages with a transistor-style soft clip after each, and a resonance feedback solved without a sample of delay. The name stays for preset and ABI stability.
 
 ### Structure
 
@@ -166,7 +166,7 @@ None of these three stages is oversampled; only the diode stage is (see [Output 
 
 ## Source files
 
-- [`src/dsp/post_processing/wdf_filter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/wdf_filter.rs): `WdfLadderFilter`, the zero-delay ladder with saturators, drift and smoothing, and its tests.
+- [`src/dsp/post_processing/ladder_filter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/ladder_filter.rs): `LadderFilter`, the zero-delay ladder with saturators, drift and smoothing, and its tests.
 - [`src/dsp/post_processing/lorenz_drive.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/lorenz_drive.rs): `LorenzDrive`, the attractor, Chaos Depth, Bias Starvation, the tube curve and the crossfade, and their tests.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `apply_drive` and `drive_shape` (the master drive), the drive smoother, and the macro bias (`resolve_macro_bias`).
 - [`src/dsp/utils/noise.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/noise.rs): the deterministic `Noise` generator behind Component Tolerance.

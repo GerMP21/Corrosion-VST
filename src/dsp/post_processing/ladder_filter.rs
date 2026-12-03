@@ -1,6 +1,6 @@
 //! Four-pole ladder-style filter used in the post chain.
 //!
-//! Despite the historical `WdfLadderFilter` type name (kept for ABI/preset
+//! Despite the historical `LadderFilter` type name (kept for ABI/preset
 //! stability), this stage is **not** a Wave Digital Filter circuit solver
 //! and does not perform iterative Newton-Raphson on a non-linear circuit.
 //! It is a much cheaper approximation: four cascaded TPT (topology-preserving
@@ -28,7 +28,7 @@
 #[derive(Clone, Debug)]
 /// Four-pole ladder-style filter approximation with resonance and saturation.
 /// Not a circuit-solver WDF — see the module docstring above.
-pub struct WdfLadderFilter {
+pub struct LadderFilter {
     /// Smoothed (audible) cutoff used to compute `g`. Lags `target_cutoff_hz`
     /// by a few ms so rapid host automation never zippers.
     cutoff_hz: f32,
@@ -70,7 +70,7 @@ pub struct WdfLadderFilter {
 /// Resonance at and above which the ladder self-oscillates.
 pub const SELF_OSCILLATION_RESONANCE: f32 = 0.9;
 
-impl WdfLadderFilter {
+impl LadderFilter {
     /// One-pole smoother time constant in seconds. Slow enough to kill zipper
     /// noise without making knob movement feel laggy.
     const SMOOTHING_TAU_SECONDS: f32 = 0.02;
@@ -304,7 +304,7 @@ impl WdfLadderFilter {
     }
 }
 
-impl Default for WdfLadderFilter {
+impl Default for LadderFilter {
     fn default() -> Self {
         Self::new()
     }
@@ -331,7 +331,7 @@ mod tests {
     /// 2 kHz, resonance 0.5 and `tolerance`, refreshing the drift every
     /// `interval` samples.
     fn drifting_render(tolerance: f32, interval: u32, seconds: f32) -> Vec<f32> {
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.drift_refresh_interval = interval;
         filter.set_sample_rate(48_000.0);
         filter.set_parameters(2_000.0, 0.5, tolerance);
@@ -346,7 +346,7 @@ mod tests {
     /// window of ten seconds within 0.1 dB of a per-sample refresh.
     #[test]
     fn control_rate_drift_tracks_the_per_sample_drift() {
-        let control = drifting_render(1.0, WdfLadderFilter::DRIFT_REFRESH_INTERVAL, 10.0);
+        let control = drifting_render(1.0, LadderFilter::DRIFT_REFRESH_INTERVAL, 10.0);
         let per_sample = drifting_render(1.0, 1, 10.0);
         let worst = control
             .chunks(2_400)
@@ -360,7 +360,7 @@ mod tests {
     /// refresh interval changes nothing.
     #[test]
     fn no_tolerance_is_unchanged_by_the_refresh_interval() {
-        let control = drifting_render(0.0, WdfLadderFilter::DRIFT_REFRESH_INTERVAL, 1.0);
+        let control = drifting_render(0.0, LadderFilter::DRIFT_REFRESH_INTERVAL, 1.0);
         let per_sample = drifting_render(0.0, 1, 1.0);
         let bits = |xs: &[f32]| xs.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         assert_eq!(bits(&control), bits(&per_sample));
@@ -373,14 +373,14 @@ mod tests {
     #[test]
     fn tolerance_back_to_zero_restores_the_exact_cutoff() {
         let sr = 48_000.0;
-        let mut drifted = WdfLadderFilter::new();
+        let mut drifted = LadderFilter::new();
         drifted.set_sample_rate(sr);
         drifted.set_parameters(2_000.0, 0.5, 1.0);
         let mut input = noise_input(7, 0.25);
         for _ in 0..48_000 {
             drifted.process(input());
         }
-        let mut clean = WdfLadderFilter::new();
+        let mut clean = LadderFilter::new();
         clean.set_sample_rate(sr);
         clean.set_parameters(2_000.0, 0.5, 0.0);
         assert_ne!(
@@ -412,7 +412,7 @@ mod tests {
     /// tail is the final 100 ms of the silent section. A per-sample maximum
     /// (not a mean) so a ringing or oscillating tail can't average out.
     fn burst_then_silence(
-        filter: &mut WdfLadderFilter,
+        filter: &mut LadderFilter,
         sr: f32,
         freq_hz: f32,
         amplitude: f32,
@@ -440,7 +440,7 @@ mod tests {
 
     /// Steady-state RMS of the filter output for a sine input, skipping the
     /// first half of the run so the transient has settled.
-    fn steady_rms(filter: &mut WdfLadderFilter, sr: f32, freq_hz: f32, amplitude: f32) -> f32 {
+    fn steady_rms(filter: &mut LadderFilter, sr: f32, freq_hz: f32, amplitude: f32) -> f32 {
         let n = sr as usize / 2;
         let mut sum_sq = 0.0_f64;
         for i in 0..2 * n {
@@ -458,7 +458,7 @@ mod tests {
         // Regression for review C1: the default 20 kHz cutoff used to latch
         // the ladder to a ±1 DC rail at 48 kHz.
         let sr = 48_000.0;
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(sr);
         filter.set_parameters(20_000.0, 0.0, 0.0);
         let (max_abs, finite, tail_max) = burst_then_silence(&mut filter, sr, 1_000.0, 0.1);
@@ -474,7 +474,7 @@ mod tests {
     fn cutoff_sweep_through_quarter_sample_rate_is_stable() {
         for &sr in &[44_100.0_f32, 48_000.0] {
             for &cutoff in &[0.24 * sr, 0.25 * sr, 0.26 * sr, 0.375 * sr, 20_000.0] {
-                let mut filter = WdfLadderFilter::new();
+                let mut filter = LadderFilter::new();
                 filter.set_sample_rate(sr);
                 filter.set_parameters(cutoff, 0.0, 0.0);
                 let (_, finite, tail_max) = burst_then_silence(&mut filter, sr, 1_000.0, 0.1);
@@ -491,7 +491,7 @@ mod tests {
     fn cutoff_above_nyquist_is_clamped() {
         // 20 kHz is above Nyquist at 32 kHz.
         let sr = 32_000.0;
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(sr);
         filter.set_parameters(20_000.0, 0.0, 0.0);
         // Strictly below Nyquist: g = tan(π·fc/fs) is finite and positive
@@ -501,7 +501,7 @@ mod tests {
         assert!(finite && tail_max < 1e-3, "unstable above Nyquist");
 
         // Cutoff set first, then the sample rate lowered underneath it.
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_parameters(20_000.0, 0.0, 0.0);
         filter.set_sample_rate(sr);
         assert!(filter.g.is_finite() && filter.g > 0.0, "g = {}", filter.g);
@@ -521,7 +521,7 @@ mod tests {
         // saturator out of the measurement.
         let sr = 48_000.0;
         let amplitude = 0.05;
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(sr);
         filter.set_parameters(1_000.0, 0.0, 0.0);
         let low = steady_rms(&mut filter, sr, 50.0, amplitude);
@@ -541,7 +541,7 @@ mod tests {
         // well under the cutoff passes at (nearly) its input level.
         let sr = 48_000.0;
         let amplitude = 0.1;
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(sr);
         filter.set_parameters(20_000.0, 0.0, 0.0);
         let rms = steady_rms(&mut filter, sr, 100.0, amplitude);
@@ -556,7 +556,7 @@ mod tests {
     fn max_resonance_stays_bounded() {
         for &sr in &[44_100.0_f32, 48_000.0, 96_000.0] {
             for &cutoff in &[100.0, 1_000.0, 5_000.0, 0.25 * sr, 20_000.0] {
-                let mut filter = WdfLadderFilter::new();
+                let mut filter = LadderFilter::new();
                 filter.set_sample_rate(sr);
                 filter.set_parameters(cutoff, 1.0, 0.0);
                 let (max_abs, finite, _) = burst_then_silence(&mut filter, sr, 1_000.0, 0.5);
@@ -572,7 +572,7 @@ mod tests {
         // sustained tail bounded too.
         for &sr in &[44_100.0_f32, 48_000.0, 96_000.0] {
             for &cutoff in &[100.0, 1_000.0, 5_000.0, 0.25 * sr, 20_000.0] {
-                let mut filter = WdfLadderFilter::new();
+                let mut filter = LadderFilter::new();
                 filter.set_sample_rate(sr);
                 filter.set_parameters(cutoff, 1.0, 0.0);
                 let (_, finite, tail_max) = burst_then_silence(&mut filter, sr, 1_000.0, 0.5);
@@ -592,7 +592,7 @@ mod tests {
         for &sr in &[44_100.0_f32, 48_000.0, 96_000.0] {
             for &cutoff in &[200.0, 1_000.0, 5_000.0, 0.25 * sr, 20_000.0] {
                 for &resonance in &[0.35, 0.6, 0.85] {
-                    let mut filter = WdfLadderFilter::new();
+                    let mut filter = LadderFilter::new();
                     filter.set_sample_rate(sr);
                     filter.set_parameters(cutoff, resonance, 0.0);
                     let (_, finite, tail_max) = burst_then_silence(&mut filter, sr, 1_000.0, 0.5);
@@ -610,7 +610,7 @@ mod tests {
         for &sr in &[44_100.0_f32, 48_000.0, 96_000.0] {
             for &cutoff in &[200.0, 1_000.0, 5_000.0, 0.25 * sr, 20_000.0] {
                 for &resonance in &[0.95, 1.0] {
-                    let mut filter = WdfLadderFilter::new();
+                    let mut filter = LadderFilter::new();
                     filter.set_sample_rate(sr);
                     filter.set_parameters(cutoff, resonance, 0.0);
                     let (_, _, tail_max) = burst_then_silence(&mut filter, sr, 1_000.0, 0.5);
@@ -646,7 +646,7 @@ mod tests {
         // compare the energy above 4 kHz after the filters have settled.
         let sr = 48_000.0;
         let render = |cutoff: f32| {
-            let mut filter = WdfLadderFilter::new();
+            let mut filter = LadderFilter::new();
             filter.set_sample_rate(sr);
             filter.set_parameters(cutoff, 0.0, 0.0);
             let mut seed = 0x2468_ace1_u32;
@@ -670,7 +670,7 @@ mod tests {
     fn tolerance_adds_nothing_to_silence() {
         // Component tolerance shapes signal; it must not create output from
         // silence, including after a reset.
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(48_000.0);
         filter.set_parameters(5_000.0, 0.3, 1.0);
         for i in 0..4_800 {
@@ -689,7 +689,7 @@ mod tests {
 
     #[test]
     fn reset_clears_state_after_loud_input() {
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(48_000.0);
         filter.set_parameters(20_000.0, 0.0, 0.0);
         for i in 0..4_800 {
@@ -703,7 +703,7 @@ mod tests {
 
     #[test]
     fn filter_processes_without_nan() {
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(48000.0);
         filter.set_parameters(1000.0, 0.5, 0.0);
 
@@ -716,7 +716,7 @@ mod tests {
 
     #[test]
     fn zero_input_produces_zero() {
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(48000.0);
 
         for _ in 0..50 {
@@ -736,7 +736,7 @@ mod tests {
         // settles immediately. The smoothed filter must trail the snapped one
         // for at least one millisecond after the change.
         let sr = 48_000.0;
-        let mut smoothed = WdfLadderFilter::new();
+        let mut smoothed = LadderFilter::new();
         smoothed.set_sample_rate(sr);
         smoothed.set_parameters(20_000.0, 0.0, 0.0);
         // Prime past the first-set snap.
@@ -762,7 +762,7 @@ mod tests {
 
     #[test]
     fn low_cutoff_attenuates_high_freqs() {
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(48000.0);
         filter.set_parameters(100.0, 0.0, 0.0);
 
@@ -788,7 +788,7 @@ mod tests {
     /// Spread (dB) between the loudest and quietest 50 ms of 4 s of white
     /// noise through a resonant 1.5 kHz low-pass at `tolerance`.
     fn drift_spread_db(tolerance: f32) -> f32 {
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(48_000.0);
         filter.set_parameters(1500.0, 0.6, tolerance);
         let mut noise = crate::dsp::utils::noise::Noise::default();

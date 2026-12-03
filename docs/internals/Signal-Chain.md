@@ -119,7 +119,7 @@ Each mode of the resonator responds to a constant force with a constant deflecti
 
 | Order | Stage | Signal | What it does | Page |
 |---|---|---|---|---|
-| 1 | `WdfLadderFilter` ×2 | per channel | Four-pole ladder low-pass with soft saturation between stages; cutoff and resonance glide at audio rate. Cutoff is the parameter times the Brightness macro's factor `2^((b − 0.5)·2)`, clamped to 20 Hz–20 kHz. | [Filter and Drive](Filter-and-Drive) |
+| 1 | `LadderFilter` ×2 | per channel | Four-pole ladder low-pass with soft saturation between stages; cutoff and resonance glide at audio rate. Cutoff is the parameter times the Brightness macro's factor `2^((b − 0.5)·2)`, clamped to 20 Hz–20 kHz. | [Filter and Drive](Filter-and-Drive) |
 | 2 | `LorenzDrive` ×2 | per channel | Soft tube curve whose gain a Lorenz attractor modulates; Drive Amount, Bias Starvation, Chaos Depth (Violence adds to the first and last). | [Filter and Drive](Filter-and-Drive) |
 | 3 | `FemBodyResonator` | mono sum `(L + R)/2` | Eight modal body resonators. The result times the body mix (`Body / 5`, smoothed with a 20 ms time constant) is added to both channels, in parallel with the dry signal. | [Body, Spread and Space](Body-Spread-and-Space) |
 | 4 | `HrtfSpread` | stereo | Delays the mid signal by up to 1 ms with Spread Width, shapes it with proximity filters, adds the side back, crossfeeds. | [Body, Spread and Space](Body-Spread-and-Space) |

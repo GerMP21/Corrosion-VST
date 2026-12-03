@@ -77,7 +77,7 @@ Most of the suite is unit tests next to the code, in `#[cfg(test)] mod tests` bl
 | `src/presets/factory/tests.rs` | about 27 | The factory bank: counts, the 16 × 9 experimental grid, determinism, parameter variation, the quality floor for every non-kit preset and every drum pad, each folder's character, and `generated_bank_equals_the_files_on_disk` |
 | `src/dsp/envelopes/mod.rs` | about 24 | ADSR, MSEG, wander |
 | `src/dsp/resonators/core.rs` | about 20 | Mode banks: `mode_banks_match_golden_fixture`, `note_on_banks_fit_max_modes`, in-place rebuilds, sample-rate-independent level |
-| `src/dsp/post_processing/` | about 100 across the files | Each post-chain stage: Space, the oversampled clipper, WDF filter, Lorenz drive, FEM body, limiter, routing |
+| `src/dsp/post_processing/` | about 100 across the files | Each post-chain stage: Space, the oversampled clipper, ladder filter, Lorenz drive, FEM body, limiter, routing |
 | `src/voice/manager.rs`, `src/gui_notes.rs`, `src/kit/tests.rs`, `src/presets/mod.rs` | 15–19 each | Allocation and stealing, the editor note ring, kit pads, preset parsing and migration |
 | `src/guide/` | about 18 | The user Wiki's generated data: `guide_data_equals_the_files_on_disk`, `guide_clip_plan_covers_every_parameter`, and `every_sound_shaping_control_changes_its_note` (every control that should change the sound does, by a floor) |
 | `src/offline/mod.rs`, `src/offline/preset.rs` | 13 | The clipper's transparency, alias bounds and delay; the offline render equals the plugin's own block path |
