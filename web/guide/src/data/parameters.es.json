@@ -40,7 +40,7 @@
   },
   "brush_wire_stiffness": {
     "slots": {
-      "Wire Brush": "Rigidez de los alambres (de la escobilla o de las espiras del muelle, según el modelo). Más alto suena más brillante y más tenso."
+      "Wire Brush": "Rigidez de los alambres: en el Wire Brush, más alto golpea más fuerte, más alto de volumen y un poco más brillante; en el Spring, más alto suena más brillante."
     }
   },
   "cable_braid": {
@@ -656,6 +656,6 @@
     }
   },
   "wire_stiffness": {
-    "help": "Rigidez de los alambres (de la escobilla o de las espiras del muelle, según el modelo). Más alto suena más brillante y más tenso."
+    "help": "Rigidez de los alambres: en el Wire Brush, más alto golpea más fuerte, más alto de volumen y un poco más brillante; en el Spring, más alto suena más brillante."
   }
 }

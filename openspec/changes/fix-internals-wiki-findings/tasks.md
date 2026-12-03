@@ -9,10 +9,10 @@
 
 ## 2. Brush Wire Stiffness
 
-- [ ] 2.1 Measure a single brush impulse's level and spectrum at stiffness 0, 0.3, 1 today; render A/B clips of the Wire Brush presets with the corrected, level-compensated high-pass; get the maintainer's choice (tone control or re-described level control) and record it
-- [ ] 2.2 Add the "Brush Wire Stiffness changes the brush's tone" scenario as a test and verify it fails on current code
-- [ ] 2.3 Implement in `src/dsp/exciters/wire_brush.rs`; verify 2.2 and `every_sound_shaping_control_changes_its_note` pass, and that the ⓘ text ("Higher sounds brighter and tighter") now matches the measured direction
-- [ ] 2.4 Bank tests, reseed, record what moved; update the ⓘ text if needed (`src/gui/controls.rs`), `cargo run --bin export_guide_data` + `parameters.es.json`, the Wiki's Wire Brush page (EN + ES), `docs/internals/Hit-Exciters.md`, `docs/ARCHITECTURE.md`; regenerate guide clips; verify the guide checks pass
+- [x] 2.1 Measure a single brush impulse's level and spectrum at stiffness 0, 0.3, 1 today; render A/B clips of the Wire Brush presets with the corrected, level-compensated high-pass; get the maintainer's choice (tone control or re-described level control) and record it
+- [x] 2.2 Add the scenario as a test (*As built:* re-described as a level control, so the test guards today's behaviour: "Stiffer wires strike harder")
+- [x] 2.3 Correct the code comment in `src/dsp/exciters/wire_brush.rs` (no sound change); verify 2.2 and `every_sound_shaping_control_changes_its_note` pass, and that the ⓘ text matches the measured behaviour
+- [x] 2.4 Bank tests, reseed, record what moved (*nothing moves*); update the ⓘ text if needed (`src/gui/controls.rs`), `cargo run --bin export_guide_data` + `parameters.es.json`, the Wiki's Wire Brush page (EN + ES), `docs/internals/Hit-Exciters.md`, `docs/ARCHITECTURE.md`; regenerate guide clips; verify the guide checks pass
 
 ## 3. Position Wander range
 

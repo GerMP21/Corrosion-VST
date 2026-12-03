@@ -30,7 +30,7 @@ Each claim was re-checked against `dev` on 2026-11-26 by reading the code (none 
 - Alternative B: drop the ripple from the force (Roughness keeps its friction term). Spec delta becomes "Roughness never adds a component above Nyquist".
 - Bowed presets: render before/after, bank tests, reseed. Land this before `bow-stick-slip`.
 
-### 2. Wire Stiffness: a real high-pass, level-compensated (recommended)
+### 2. Wire Stiffness: a real high-pass, level-compensated (recommended; *not built*: inert behind the rectifier, so the maintainer chose the alternative, see Measurements)
 
 - `alpha = RC/(RC + dt)`; the output scaled by a gain that keeps a single impulse's peak or energy roughly constant across 0–1 (fit in task 2.1), so the control moves brightness, as the help text says.
 - Alternative: keep the sound and rename/re-describe it as a level control ("Wire Force"?): a parameter-name change is a host-visible rename; the spec delta becomes "its help says it sets the brush's level". Not recommended: Pressure already sets level.
@@ -130,3 +130,19 @@ Task 8.1 rebuilds the list from the Internals pages (every "the comment says", "
 - Tests (`tests/bow_exciter.rs`): `the_bow_ripple_has_one_pitch_at_every_rate` (942 vs 2959 Hz on the old code) and `the_bow_ripple_never_folds` (19 294 vs 47 999 Hz at speed 5 on the old code) fail before and pass now. `every_sound_shaping_control_changes_its_note` passes.
 - **Bank:** the seeder was run on gnu on the base commit and on this change; only the 28 files (and 29 level entries) that differ between those two runs are taken, so the seeder's platform dependence moves nothing else. Re-levelled Output: Bowed Cable Lead 0.5085 → 1.529, Pipe Bow Lead 1.011 → 3.157, Bowed Spring Lead 1.179 → 5.61, Bowed Beam Lead 1.064 → 3.078 (+9.6, +9.9, +13.5, +9.2 dB), Bowed Cable Sub 7.686 → 6.055, `experimental/bow/pipe` 21.67 → 8.781, `bow/plate` 5.364 → 0.7491, `bow/taut_cable` 70.69 → 47.89, `bow/coil_spring` 11.45 → 9.952; the rest within 0.03 dB-scale rounding. The leads pass their character checks after re-levelling.
 - **Beam Bow Chorale** failed `chord_patches_are_pitched_harmonic_sustaining_and_clean` (the I-Beam's mode near 2564 Hz came through, 37.8 cents off the series). Roughness 0.1 or Speed 0.6 fix it; the maintainer chose **Speed 0.5 → 0.6** by ear (same level; −19.7 dB from today). Its Output 15.37 → 15.38.
+
+### Group 2: Brush Wire Stiffness
+
+Wire Brush note on Plate, C3 at velocity 100 (2 s, released at 1 s), measured whole:
+
+| Filter | Stiffness 0 | 0.3 | 0.6 | 1 | Energy above 2 kHz (0 → 1) |
+|---|---|---|---|---|---|
+| Today (`dt/(RC + dt)`) | −32.2 dBFS | −15.6 | −14.2 | −13.5 | 0.00 → 0.24 % (centroid 259 → 320 Hz) |
+| True high-pass (`RC/(RC + dt)`) | −11.6 | −11.7 | | −12.1 | 0.59 → 0.57 % (inert) |
+| Area-preserving low-pass, 100–4100 Hz | −14.2 | −11.6 | | −11.5 | 0.16 → 0.62 % (almost all between 0 and 0.3) |
+| The same, 200 Hz–8 kHz, log | −13.0 | −11.7 | −11.5 | −11.6 | 0.38 → 0.60 % |
+
+- The design's high-pass is inert because the brush's output is rectified (`max(0)`): the rectifier drops the negative tail with which a high-pass removes each impulse's lows.
+- The low-pass alternative moved the Wire Brush bank (A/B clips of Brush Plate Swish, the nine experimental Wire Brush presets and the Rust Belt, Scrapyard and Wire kits): +2 to +4 dB on most, +12.5 dB on Wire Brush · Plate, +18.3 dB on Wire Brush · Sheet Metal.
+- **Maintainer (2026-12-03): keep the sound and re-describe it as a level control.** The ⓘ text is shared with the Spring's Wire Stiffness (the help table is keyed by label), so it now says both: "on the Wire Brush, higher strikes harder, louder and a little brighter; on the Spring, higher sounds brighter" (EN and ES guide data). The Wiki's Wire Brush page (EN + ES), the code comment and the Internals Hit Exciters page say the same. No preset or clip moves.
+- `wire_stiffness_sets_the_strikes_force` (in `src/dsp/exciters/wire_brush.rs`) guards it: louder and no darker at 0, 0.3, 0.6, 1, over 10 dB of span. It describes today's behaviour, so it passed before too.

@@ -117,14 +117,6 @@ against the docs. These issues are new; the ones the 2026-11-14 review already
 lists aren't repeated. The
 pages describe the code as it is today, so each fix also updates its page.
 
-- [ ] **[BUG] Wire Stiffness (Wire Brush) is a level control, not a tone
-  control.** The filter uses the low-pass coefficient `dt/(RC+dt)`, so
-  stiffness scales a single impulse's level by about 29 dB (0.0129 / 0.145 /
-  0.349 at 0 / 0.3 / 1) with the same shape, while the comment and the help say
-  "brighter, sharper" (`src/dsp/exciters/wire_brush.rs:167`). *Accept:* decide
-  by ear: make it brighten (a high-pass or a tilt, levelled), or rename and
-  re-describe it; help text, user Wiki (EN + ES) and Internals page Hit
-  Exciters match the code; bank tests pass.
 - [ ] **[BUG] Spread Width's help is backwards.** It says "Higher sounds wider",
   but the side gain `(1 − w/2)(1 − 0.6w)` falls as Width rises
   (`src/gui/controls.rs:1088`); related to the HRTF mono remix item below.
