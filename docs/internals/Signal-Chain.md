@@ -165,7 +165,7 @@ The four macros (Mass, Corrosion, Violence, Macro Brightness, each 0..1, neutral
 | Master drive | + `v`, clamped 0–5 | per block, smoothed |
 | Drive Amount (Lorenz) | + `0.4·v`, clamped 0–5 | per block |
 | Chaos Depth | + `0.4·v`, clamped 0–1 | per block |
-| Filter cutoff | × `2^(2·b)` (±2 octaves), clamped 20–20 000 Hz | per block |
+| Filter cutoff | × `2^(2·b)` (±1 octave), clamped 20–20 000 Hz | per block |
 
 At 0.5 every bias is exactly neutral (`neutral_macros_produce_neutral_bias`). The mass factors are not clamped to the exciter parameters' ranges.
 

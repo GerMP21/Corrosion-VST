@@ -63,7 +63,7 @@ Each item notes the relevant file(s) and an acceptance check.
   preset and host migration.
 - [ ] **[VERIFY] The preset browser names a preset the editor hasn't loaded.**
   At startup the header shows "Bass / Bowed Cable Sub"
-  (`selected_factory_preset: 0`, `src/gui/editor.rs`) while the default patch
+  (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch
   plays. *Accept:* the header shows the default patch (e.g. "Init") until a
   preset is loaded, and a restored project shows its own name or none.
 

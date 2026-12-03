@@ -1,13 +1,15 @@
-//! Utility DSP modules for testing and offline rendering.
+//! Utility DSP modules.
 //!
-//! These modules are not used in the real-time plugin path but provide
-//! utilities for deterministic testing, offline rendering, and budget
-//! estimation.
+//! `noise`, `dc_blocker`, `rate` and `contact` run in the real-time path
+//! (per sample, allocation-free); `body`, `budget` and
+//! `deterministic_excitation` serve tests, offline rendering and budget
+//! estimates.
 
 pub mod body;
 
-/// Golden-ratio step used to advance the deterministic pseudo-random phases
-/// in exciters, voices and the chain resonator. The exact literal is kept (not
+/// Golden-ratio step used to scatter the Chain generator's modes
+/// (`ChainResonator`), its only user; the Coil Spring generator keeps its
+/// own literal `1.618`. The exact literal is kept (not
 /// `f32::consts::GOLDEN_RATIO`, which may round differently and is newer than
 /// some toolchains) so every RNG sequence, and the sound, stays bit-identical.
 #[allow(clippy::approx_constant)]

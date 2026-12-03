@@ -37,7 +37,7 @@ flowchart TD
 | `src/gui/file_dialog.rs` | `gui` | Import/Export's system dialog (see [Presets and Migrations](Presets-and-Migrations)). |
 | `src/gui_notes.rs` | none | The lock-free note queue between the editor and the audio thread. |
 
-The doc comment at the top of `src/gui/mod.rs` still describes an older four-section layout ("Exciter, Object, Damage, Space"); the layout below is what the code draws.
+The doc comment at the top of `src/gui/mod.rs` summarizes the layout below.
 
 ## Two hosts, one body
 

@@ -146,3 +146,27 @@ Wire Brush note on Plate, C3 at velocity 100 (2 s, released at 1 s), measured wh
 - The low-pass alternative moved the Wire Brush bank (A/B clips of Brush Plate Swish, the nine experimental Wire Brush presets and the Rust Belt, Scrapyard and Wire kits): +2 to +4 dB on most, +12.5 dB on Wire Brush · Plate, +18.3 dB on Wire Brush · Sheet Metal.
 - **Maintainer (2026-12-03): keep the sound and re-describe it as a level control.** The ⓘ text is shared with the Spring's Wire Stiffness (the help table is keyed by label), so it now says both: "on the Wire Brush, higher strikes harder, louder and a little brighter; on the Spring, higher sounds brighter" (EN and ES guide data). The Wiki's Wire Brush page (EN + ES), the code comment and the Internals Hit Exciters page say the same. No preset or clip moves.
 - `wire_stiffness_sets_the_strikes_force` (in `src/dsp/exciters/wire_brush.rs`) guards it: louder and no darker at 0, 0.3, 0.6, 1, over 10 dB of span. It describes today's behaviour, so it passed before too.
+
+### Group 8: stale comments and docs (list rebuilt, task 8.1)
+
+The backlog's "about 30, listed in the archived `add-internals-wiki` design" list doesn't exist (that file only says "stale comments and docs"). Rebuilt from the Internals pages' notes ("still says", "despite its name", "the comment says", "describe richer physics") and the backlog's examples, each checked against the code; tidy-review-nits' N3/N4/N7 and Spread Width's help (`widen-hrtf-spread`) excluded:
+
+| # | Where (before) | What it said | Fixed to |
+|---|---|---|---|
+| 1 | `src/lib.rs:194`, `:244` | Brightness "±2 octaves" | ±1 octave (`2^(2·b)`, `b` in ±0.5); also Internals Signal-Chain's table |
+| 2 | `src/params.rs:283` | Global Time "scales all envelope times proportionally" | multiplies the MSEG's speed (10 = ten times faster) |
+| 3 | `src/params.rs:1262` | `PlayMode::Kit` as 10-note object slots | per-key pads, keys without a pad silent |
+| 4 | `src/gui/mod.rs:1-10` | a four-section layout (Exciter, Object, Damage, Space) | header, macro strip, three columns, footer, keyboard strip |
+| 5 | `src/dsp/utils/mod.rs:1-5` | "not used in the real-time plugin path" | `noise`, `dc_blocker`, `rate`, `contact` run per sample |
+| 6 | `src/dsp/utils/mod.rs:8` | `GOLDEN_STEP` used by exciters, voices and the chain | the Chain generator only |
+| 7 | `src/dsp/utils/budget.rs:1-5` | the voice uses the estimates | only a test; `MAX_MODES` is the bound |
+| 8 | `src/dsp/resonators/basic.rs:1-12`, `:239` | waveguide, cylindrical shell, "chaotic weakly-coupled oscillators", "Gaussian Orthogonal Ensemble" | the closed formulas that run |
+| 9 | `src/dsp/resonators/coil_spring.rs:1-3` | "helical waveguide", "comb-filter pickup structure" | a compressed mode series with a cosine gain comb |
+| 10 | `src/dsp/exciters/heavy_grinding.rs:107-111` | Grit Color's upper half "HPF" | one low-pass, brighter above 0.5 |
+| 11 | `src/lib.rs` `reset()` doc | "called when playback starts/stops" | after `initialize` and on host resets |
+| 12 | `src/gui/editor.rs` `selected_factory_preset` | an index into factory and user presets | renamed `selected_preset` |
+| 13 | `tests/velocity_expressivity.rs` `high_velocity_has_faster_decay` | checks energy, not decay | renamed `high_velocity_keeps_at_least_half_the_low_velocity_energy` |
+| 14 | `src/dsp/post_processing/wdf_filter.rs`, `WdfLadderFilter` | "WDF" for a TPT ladder | renamed `ladder_filter.rs`, `LadderFilter` (task 8.3, own commit) |
+| 15 | `src/dsp/exciters/wire_brush.rs` comment | "brighter, sharper" | the strike's force (group 2) |
+
+Not changed: Vel To Peak's name ("despite its name it doesn't read velocity", Envelopes and Modulation) is a host parameter name, and renaming it is a host-visible change outside this list. The Internals notes for items 1–13 were reworded (task 8.4).

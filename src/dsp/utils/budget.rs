@@ -1,8 +1,9 @@
 //! Realtime mode-budget estimates.
 //!
-//! The voice layer uses these helpers to choose safe polyphonic mode counts
-//! without allocating or recalculating expensive profile expansions at audio
-//! rate.
+//! Estimates of safe and peak mode counts per modal profile. Only a test
+//! (`realtime_mode_count_estimates_stay_grounded_in_current_profile_tables`)
+//! uses them; the voice's real bound is `MAX_MODES` in
+//! `dsp::resonators::core`.
 
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

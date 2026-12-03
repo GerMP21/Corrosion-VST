@@ -43,7 +43,7 @@ The same as a table:
 | `realtime_mode_count_estimate` and friends | `budget.rs` | `src/dsp/tests.rs` only |
 | `ExcitationInput` | `deterministic_excitation.rs` | `OfflineRenderer` in `src/offline/mod.rs`, tests |
 
-The module comment in `src/dsp/utils/mod.rs` still says these modules are "not used in the real-time plugin path". That is no longer true for `noise`, `dc_blocker`, `rate` and `contact`, which all run per sample.
+The module comment in `src/dsp/utils/mod.rs` says which modules run in the real-time path (`noise`, `dc_blocker`, `rate`, `contact`) and which serve tests and offline tools.
 
 ## The voice-mix DC blocker
 
@@ -102,7 +102,7 @@ Tests: `same_seed_same_sequence_and_different_seeds_differ`, `values_stay_in_ran
 
 ## `GOLDEN_STEP`
 
-`GOLDEN_STEP: f32 = 1.618_034`, the golden ratio as a literal. The Chain generator uses `frac(i · GOLDEN_STEP)` as a deterministic scatter for its mode frequencies ([Objects](Objects#chain)). The literal is kept (rather than `f32::consts::GOLDEN_RATIO`, which may round differently) so the sequence, and the sound, stays bit-identical. Its doc comment says exciters and voices use it too; in the current code only the Chain generator does (the Coil Spring generator uses its own literal `1.618`).
+`GOLDEN_STEP: f32 = 1.618_034`, the golden ratio as a literal. The Chain generator uses `frac(i · GOLDEN_STEP)` as a deterministic scatter for its mode frequencies ([Objects](Objects#chain)). The literal is kept (rather than `f32::consts::GOLDEN_RATIO`, which may round differently) so the sequence, and the sound, stays bit-identical. Only the Chain generator uses it (the Coil Spring generator keeps its own literal `1.618`), as its doc comment says.
 
 ## Body resonator (legacy)
 
@@ -126,7 +126,7 @@ Nothing in the plugin uses it: the BODY control drives `FemBodyResonator` in the
 - `RealtimeModeCountEstimate { profile_id, canonical_mode_count, safe_realtime_mode_count, offline_peak_mode_count }`: the table length, the same number as the "safe" count, and the count after the legacy table path with Damage 1 (twice the table).
 - `realtime_mode_count_estimates()` covers Pipe, Plate, Tank and Chain only; `safe_realtime_shared_mode_limit()` and `offline_peak_shared_mode_limit()` take their maximum.
 
-The functions are `#[cfg_attr(not(test), allow(dead_code))]` and only `realtime_mode_count_estimates_stay_grounded_in_current_profile_tables` in `src/dsp/tests.rs` calls them. The module comment says the voice uses them to choose polyphonic mode counts; it doesn't. The real bound is `MAX_MODES` ([Modal Resonator](Modal-Resonator#buffer-sizes-max_modes-and-max_raw_modes)).
+The functions are `#[cfg_attr(not(test), allow(dead_code))]` and only `realtime_mode_count_estimates_stay_grounded_in_current_profile_tables` in `src/dsp/tests.rs` calls them. The voice doesn't use them, as the module comment says. The real bound is `MAX_MODES` ([Modal Resonator](Modal-Resonator#buffer-sizes-max_modes-and-max_raw_modes)).
 
 ## Deterministic excitation
 

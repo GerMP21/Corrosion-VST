@@ -191,7 +191,8 @@ struct MacroBias {
     drive_amount_offset: f32,
     /// Additive offset applied to the post-chain `chaos_depth`.
     chaos_depth_offset: f32,
-    /// Multiplicative scale on the WDF filter cutoff. Brightness ±2 octaves.
+    /// Multiplicative scale on the filter cutoff: `2^(2·b)` for Brightness
+    /// `b` in ±0.5, so ±1 octave at the rails.
     filter_cutoff_factor: f32,
 }
 
@@ -241,7 +242,7 @@ fn resolve_macro_bias(params: &CorrosionParams) -> MacroBias {
         drive_offset: v * 1.0,
         drive_amount_offset: v * 0.4,
         chaos_depth_offset: v * 0.4,
-        // Brightness opens the filter exponentially (±2 octaves at the rails).
+        // Brightness opens the filter exponentially (±1 octave at the rails).
         filter_cutoff_factor: 2.0_f32.powf(b * 2.0),
     }
 }
@@ -1558,7 +1559,8 @@ impl Plugin for Corrosion {
         true
     }
 
-    /// Resets all plugin state (called when playback starts/stops).
+    /// Resets all plugin state. NIH-plug calls it after `initialize` and
+    /// whenever the host asks for a reset (hosts do so around playback).
     ///
     /// Clears voice and post-processing state in place. Hosts may call this
     /// on the audio thread, so it must not allocate (review C3).

@@ -83,7 +83,7 @@ Coulomb friction against a rough surface, plus a tearing noise from asperities b
 
 **Per sample:**
 
-- **Tearing noise.** A leaky random walk (Brownian noise): step `±0.1·√ratio`, leak 0.99 per sample, clamped to ±1, so its level is the same at any rate. It goes through a one-pole **low-pass** whose coefficient is `clamp(cutoff / 10 000, 0.01, 0.99)` at 48 kHz, with `cutoff = 100 + 1900·c` below Grit Color 0.5 and `1000 + 6000·(c − 0.5)` above. The code comments call the upper half "HPF-ish", but it is the same low-pass with a higher coefficient: brighter, not high-passed. The "cutoff" is a coefficient, not a calibrated frequency.
+- **Tearing noise.** A leaky random walk (Brownian noise): step `±0.1·√ratio`, leak 0.99 per sample, clamped to ±1, so its level is the same at any rate. It goes through a one-pole **low-pass** whose coefficient is `clamp(cutoff / 10 000, 0.01, 0.99)` at 48 kHz, with `cutoff = 100 + 1900·c` below Grit Color 0.5 and `1000 + 6000·(c − 0.5)` above. Both halves are the same low-pass (the code comment says so); the upper half only raises its coefficient: brighter, not high-passed. The "cutoff" is a coefficient, not a calibrated frequency.
 - `tearing = noise · s · grit · 2 · 3s · √P`.
 - **Friction**, solved implicitly: `F = P · 0.4 · 3s · tanh((s − V(F)) / max(0.05·s, 1e-4)) + tearing`. A smooth `tanh` instead of a sign flip, solved with the resonator's response, can't flip sign a sample late against a fast mode and pump it.
 

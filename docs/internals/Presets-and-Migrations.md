@@ -156,7 +156,7 @@ All of this is file I/O and runs on the GUI thread only, never on the audio thre
 
 ## The browser
 
-The editor's PRESET BANK row (in `src/gui/editor.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_factory_preset` is an index into that combined list despite its name.
+The editor's PRESET BANK row (in `src/gui/editor.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_preset` is an index into that combined list.
 
 **Factory presets are embedded.** `static FACTORY_PRESETS_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/presets/factory")` compiles the whole [`presets/factory`](https://github.com/GerMP21/Corrosion-VST/tree/main/presets/factory) tree into the binary, so the plugin needs no files beside it. `load_factory_presets` walks it when the editor state is created, parses every `.corrosion-preset` (a file that doesn't parse is silently left out; `factory_preset_loader_finds_factory_bank` checks none are), and keeps the JSON as `PresetSource::Factory(&'static str)`. Loading a factory preset parses that JSON again. Folder slugs become display folders: the curated folders in `CURATED_FOLDERS` order (Bass, Lead, Chords, Drones, Percussion), then Drums, then Experimental, whose subfolders are named and ordered by exciter number (`exciter_folder`); presets sort by name within a folder. User presets appear under a **User** folder that is always present, even when empty.
 

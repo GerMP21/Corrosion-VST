@@ -56,7 +56,7 @@ Each file in `tests/` is its own test binary that links the `corrosion` library 
 | `stereo_width.rs` | A Pipe `ModalResonator` at width 0 is mono (L = R within 10⁻⁶); at width 1 both channels carry comparable energy |
 | `tidy_render_hash.rs` | Ignored. Prints FNV render hashes of damaged stereo Bow, Hand Strike and Hard Mallet notes through `render_preset`, for comparing two builds by hand. See [Proving "unchanged"](#proving-unchanged) |
 | `velocity_brightness.rs` | Level-normalised, a velocity-127 Pipe note is brighter than a velocity-25 one; across five velocities at least 70 % of pairs get brighter with velocity; the loud note's first 20 samples peak higher |
-| `velocity_expressivity.rs` | Velocities 32, 64 and 100 on a damaged Pipe differ in zero-crossing count by more than 2 %. Despite its name, `high_velocity_has_faster_decay` only checks that the velocity-127 note's energy is at least half the velocity-32 note's |
+| `velocity_expressivity.rs` | Velocities 32, 64 and 100 on a damaged Pipe differ in zero-crossing count by more than 2 %. `high_velocity_keeps_at_least_half_the_low_velocity_energy` checks that the velocity-127 note's energy is at least half the velocity-32 note's |
 
 Two items under `tests/` are not Rust:
 

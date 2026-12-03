@@ -55,7 +55,7 @@ Per sample, `process` does:
 | Nyquist guard | `fc ≤ 0.49·fs` (`MAX_CUTOFF_RATIO`), applied in `update_coefficients`, so a later drop in sample rate is covered too |
 | Prewarp | `g = tan(π·fc/fs)` |
 
-The Brightness macro's factor ranges from ×0.5 to ×2, one octave each way. (The comments next to `filter_cutoff_factor` in `src/lib.rs` say ±2 octaves; the formula gives ±1.)
+The Brightness macro's factor ranges from ×0.5 to ×2, one octave each way.
 
 Because `g = tan(π·fc/fs)` is the bilinear prewarp and each stage has unity DC gain, the set cutoff is each stage's −3 dB frequency at every sample rate (`cutoff_tracks_displayed_frequency`: four stages at 1 kHz give (1/√2)⁴ ≈ 0.25, within 0.20–0.30), and the default 20 kHz is stable at 44.1 and 48 kHz (`default_cutoff_does_not_rail_at_48k`, `cutoff_sweep_through_quarter_sample_rate_is_stable`, `cutoff_above_nyquist_is_clamped`).
 

@@ -280,8 +280,9 @@ pub struct CorrosionParams {
     #[id = "sync_rate"]
     pub sync_rate: FloatParam,
 
-    /// Global time scale multiplier (0.1 to 10.0)
-    /// Scales all envelope times proportionally
+    /// Global time scale (0.1 to 10.0): multiplies the friction MSEG's speed,
+    /// so 10 plays every stage ten times faster (its times ÷ 10) and 0.1 ten
+    /// times slower.
     #[id = "global_time_scale"]
     pub global_time_scale: FloatParam,
 
@@ -1259,9 +1260,9 @@ impl QualityMode {
 ///
 /// - **Tonal** — Default. The note picks the pitch; the global `object` param
 ///   picks the resonator family.
-/// - **Kit** — Percussion-kit mapping (PRD §9.2). The MIDI note range picks
-///   the object family (10 notes per object across the full keyboard); the
-///   note still drives pitch within each kit slot for tonal variation.
+/// - **Kit** — Per-key kit (`per-key-kits`): each key plays its own pad, a
+///   whole stored voice setup with its own tune and level; keys without a
+///   pad are silent (see `crate::kit`).
 /// - **Drone** — Sustained mode (PRD §9.3). Forces the MSEG loop on
 ///   (decay→sustain) at note-on so friction voices ring indefinitely until
 ///   note-off. Hit-style exciter families keep their one-shot envelope so
