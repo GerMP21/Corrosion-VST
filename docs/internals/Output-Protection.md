@@ -140,7 +140,14 @@ An asymmetric curve produces a DC offset, which `remove_dc` removes after down-s
 
 ### Changing the quality mode
 
-`set_oversample_factor(factor)` clamps to 1–16 and rounds down to a power of two. When the number of stages changes, it clears all half-band and DC memory (`clear_filters`), which gives a short discontinuity if audio is playing. Below the curve's knee, the stage is transparent in every mode: sines at 0.3 come out within 0.1 dB from 100 Hz to 18 kHz (`clipper_is_transparent_below_its_threshold`), and Eco keeps Render's tone at a 200 Hz clip (`eco_sounds_like_render`: fundamental within 0.1 dB, 2nd and 3rd harmonics within 0.5 dB).
+`set_oversample_factor(factor)` clamps to 1–16 and rounds down to a power of two. Before the first sample a change simply clears the filters. Once audio runs, a change crossfades instead, because clearing the half-bands mid-signal clicked (the largest step after a switch was up to 6.8× the signal's own, on a 200 Hz sine at 0.9 of the ceiling):
+
+- Stage `i` runs between `2^i` and `2^(i+1)` times the host rate whatever the factor, so the stages the old and new factors share keep valid memory. The new configuration continues in `up`/`down` from those states; only added stages start cold.
+- The old configuration keeps playing from a preallocated copy (`fade_up`, `fade_down`, `fade_stages`) for `FACTOR_FADE_SECONDS` (3 ms, 144 samples at 48 kHz), and the two outputs are mixed linearly before the DC blocker, whose memory therefore never needs clearing (`process_channel_fading`, cold and out of line).
+- A change during the fade restarts it from the newest configuration. Steady in one mode, the path is the same as before, bit for bit.
+- After: every switch between Eco, Normal, High and Render stays within 1.04× the signal's own step (`changing_quality_does_not_click`); `quality_changes_are_alloc_free` in `tests/no_alloc.rs`; the mono path finishes its fade too (`a_factor_change_fades_and_ends_on_the_mono_path`).
+
+ Below the curve's knee, the stage is transparent in every mode: sines at 0.3 come out within 0.1 dB from 100 Hz to 18 kHz (`clipper_is_transparent_below_its_threshold`), and Eco keeps Render's tone at a 200 Hz clip (`eco_sounds_like_render`: fundamental within 0.1 dB, 2nd and 3rd harmonics within 0.5 dB).
 
 ### Aliasing
 

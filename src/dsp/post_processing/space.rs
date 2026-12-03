@@ -58,134 +58,80 @@ fn delay_buffer(capacity: usize) -> Box<[f32]> {
 const COMB_DELAYS_48K: [usize; 4] = [1553, 1657, 1789, 1913];
 /// The largest size scale (`0.5 + 1.5·size` at size 1).
 const MAX_SIZE_SCALE: usize = 2;
-const COMB_CAPACITY: usize = capacity_for(1913 * MAX_SIZE_SCALE);
 /// The Factory allpass delays at 48 kHz.
 const ALLPASS_DELAYS_48K: [usize; 2] = [200, 300];
-const ALLPASS_CAPACITY: usize = capacity_for(300);
+/// The right channel's delays sit this many 48 kHz samples (1 ms) above
+/// the left's, combs and all-passes alike, so the two tails decorrelate
+/// while keeping the same density and decay (a Freeverb-style stereo
+/// spread, `smooth-quality-switch-and-stereo-factory`).
+const STEREO_SPREAD_48K: usize = 48;
+/// Comb and all-pass buffers, long enough for the right channel's spread.
+const COMB_CAPACITY: usize = capacity_for((1913 + STEREO_SPREAD_48K) * MAX_SIZE_SCALE);
+const ALLPASS_CAPACITY: usize = capacity_for(300 + STEREO_SPREAD_48K);
 
-/// Factory-room reverb approximation with comb and allpass diffusion.
-pub struct FactoryReverb {
-    size: f32,
-    clutter: f32,
-    wall_impedance: f32,
-
-    // Comb filters for FDTD approximation. Sized for the longest delay at
-    // `MAX_SAMPLE_RATE`; `comb_delays` sets how much of each is in use.
-    // Each comb is a ring over its whole buffer, written at `comb_write`
-    // and read `comb_delays` samples back, so its length can change (and
-    // glide) without moving what is stored (`glide-delay-length-controls`).
+/// One channel of the Factory room: four parallel combs into two
+/// all-passes, its delays the 48 kHz ones plus `spread_48k`.
+struct RoomChannel {
+    /// Each comb is a ring over its whole buffer, written at `comb_write`
+    /// and read `comb_delays` samples back, so its length can change (and
+    /// glide) without moving what is stored (`glide-delay-length-controls`).
     comb_buffers: [Box<[f32]>; 4],
     comb_write: [usize; 4],
     comb_delays: [usize; 4],
-
-    // Allpass filters
     allpass_buffers: [Box<[f32]>; 2],
     allpass_indices: [usize; 2],
     allpass_delays: [usize; 2],
-
-    /// The size the combs (and the wet gain) are at: it glides toward Size,
-    /// the longest comb moving at most one sample per sample, and equals it
-    /// exactly once settled (`glide-delay-length-controls`).
-    size_current: f64,
-    size_primed: bool,
-    glide_coeff: f64,
-
-    sample_rate: f32,
+    spread_48k: usize,
 }
 
-impl FactoryReverb {
-    /// Creates the factory reverb with default size and damping.
-    pub fn new() -> Self {
+impl RoomChannel {
+    fn new(spread_48k: usize) -> Self {
         Self {
-            size: 0.5,
-            clutter: 0.3,
-            wall_impedance: 0.5,
             comb_buffers: std::array::from_fn(|_| delay_buffer(COMB_CAPACITY)),
             comb_write: [0; 4],
-            comb_delays: COMB_DELAYS_48K,
+            comb_delays: COMB_DELAYS_48K.map(|d| d + spread_48k),
             allpass_buffers: std::array::from_fn(|_| delay_buffer(ALLPASS_CAPACITY)),
             allpass_indices: [0; 2],
-            allpass_delays: ALLPASS_DELAYS_48K,
-            size_current: 0.5,
-            size_primed: false,
-            glide_coeff: delay_glide_coeff(48_000.0),
-            sample_rate: 48000.0,
+            allpass_delays: ALLPASS_DELAYS_48K.map(|d| d + spread_48k),
+            spread_48k,
         }
     }
 
-    /// Sets room size, clutter, and wall impedance.
-    pub fn set_parameters(&mut self, size: f32, clutter: f32, impedance: f32) {
-        self.size = size.clamp(0.0, 1.0);
-        self.clutter = clutter.clamp(0.0, 1.0);
-        self.wall_impedance = impedance.clamp(0.0, 1.0);
-        self.update_delays();
-    }
-
-    /// Recomputes delay relationships for the current sample rate.
-    pub fn set_sample_rate(&mut self, sample_rate: f32) {
-        self.sample_rate = sample_rate;
-        self.glide_coeff = delay_glide_coeff(sample_rate);
-        self.size_primed = false;
-        self.update_delays();
-    }
-
-    /// Samples the longest comb moves per unit of Size at this rate.
-    fn longest_comb_per_size(&self) -> f64 {
-        f64::from(COMB_DELAYS_48K[3] as f32 * 1.5 * (self.sample_rate / REFERENCE_RATE))
-    }
-
-    /// Recompute the delays from their 48 kHz values, the size and the
-    /// sample rate (never from the previous delays, so repeated updates
-    /// can't compound).
-    fn update_delays(&mut self) {
-        let size_scale = 0.5 + self.size * 1.5;
+    /// Recompute the delays from their 48 kHz values, the size scale and
+    /// the sample rate (never from the previous delays, so repeated
+    /// updates can't compound).
+    fn update_delays(&mut self, size_scale: f32, sample_rate: f32) {
         for (delay, base) in self.comb_delays.iter_mut().zip(COMB_DELAYS_48K) {
-            *delay = delay_samples(base as f32, self.sample_rate, size_scale, COMB_CAPACITY);
+            let samples = (base + self.spread_48k) as f32;
+            *delay = delay_samples(samples, sample_rate, size_scale, COMB_CAPACITY);
         }
         let allpasses = self
             .allpass_delays
             .iter_mut()
             .zip(&mut self.allpass_indices);
         for ((delay, index), base) in allpasses.zip(ALLPASS_DELAYS_48K) {
-            *delay = delay_samples(base as f32, self.sample_rate, 1.0, ALLPASS_CAPACITY);
+            let samples = (base + self.spread_48k) as f32;
+            *delay = delay_samples(samples, sample_rate, 1.0, ALLPASS_CAPACITY);
             *index %= *delay;
         }
     }
 
-    /// Processes one mono sample through the room model.
-    pub fn process(&mut self, input: f32) -> f32 {
-        if self.size < 0.001 {
-            return 0.0;
-        }
-
-        // Size glides; settled, the combs read their exact whole-sample
-        // delays, and while moving between samples (linear).
-        let target = f64::from(self.size);
-        if !self.size_primed {
-            self.size_primed = true;
-            self.size_current = target;
-        }
-        let per_size = self.longest_comb_per_size();
-        self.size_current = glide_step(
-            self.size_current,
-            target,
-            self.glide_coeff,
-            1.0 / per_size,
-            DELAY_GLIDE_SNAP_SAMPLES / per_size,
-        );
-        let gliding = self.size_current != target;
-        let glided_scale =
-            (0.5 + self.size_current * 1.5) as f32 * (self.sample_rate / REFERENCE_RATE);
-
-        // Comb filter section (FDTD room modes)
+    /// One sample through the combs and all-passes, before the wet gain.
+    /// `glided_scale` is the size's delay scale while Size glides (the
+    /// combs read between samples), `None` once settled.
+    #[inline(always)]
+    fn process(
+        &mut self,
+        input: f32,
+        glided_scale: Option<f32>,
+        feedback: f32,
+        clutter_mod: f32,
+    ) -> f32 {
         let mut comb_sum = 0.0;
-        let feedback = 0.7 + self.wall_impedance * 0.28;
-        let clutter_mod = 1.0 - self.clutter * 0.3;
-
         for i in 0..4 {
             let write = self.comb_write[i];
-            let buffer_val = if gliding {
-                let delay = (COMB_DELAYS_48K[i] as f32 * glided_scale)
+            let buffer_val = if let Some(scale) = glided_scale {
+                let delay = ((COMB_DELAYS_48K[i] + self.spread_48k) as f32 * scale)
                     .clamp(1.0, (COMB_CAPACITY - 2) as f32);
                 read_linear(&self.comb_buffers[i], write, delay)
             } else {
@@ -212,24 +158,131 @@ impl FactoryReverb {
             self.allpass_indices[i] = (self.allpass_indices[i] + 1) % delay;
             ap_out = buffer_val - ap_out * 0.5;
         }
-
-        // The wet gain follows the glided size too, so a Size step isn't a
-        // gain step.
-        if gliding {
-            ap_out * self.size_current as f32
-        } else {
-            ap_out * self.size
-        }
+        ap_out
     }
 
-    /// Clears the delay and diffusion state.
-    pub fn reset(&mut self) {
+    fn reset(&mut self) {
         self.comb_buffers
             .iter_mut()
             .for_each(|buffer| buffer.fill(0.0));
         self.allpass_buffers
             .iter_mut()
             .for_each(|buffer| buffer.fill(0.0));
+    }
+}
+
+/// Factory-room reverb approximation with comb and allpass diffusion: a
+/// stereo room from a mono input, the right channel's delays 1 ms longer
+/// than the left's (the left is the old mono room exactly).
+pub struct FactoryReverb {
+    size: f32,
+    clutter: f32,
+    wall_impedance: f32,
+
+    /// Left and right rooms, buffers sized for `MAX_SAMPLE_RATE`.
+    channels: [RoomChannel; 2],
+
+    /// The size the combs (and the wet gain) are at: it glides toward Size,
+    /// the longest comb moving at most one sample per sample, and equals it
+    /// exactly once settled (`glide-delay-length-controls`).
+    size_current: f64,
+    size_primed: bool,
+    glide_coeff: f64,
+
+    sample_rate: f32,
+}
+
+impl FactoryReverb {
+    /// Creates the factory reverb with default size and damping.
+    pub fn new() -> Self {
+        Self {
+            size: 0.5,
+            clutter: 0.3,
+            wall_impedance: 0.5,
+            channels: [RoomChannel::new(0), RoomChannel::new(STEREO_SPREAD_48K)],
+            size_current: 0.5,
+            size_primed: false,
+            glide_coeff: delay_glide_coeff(48_000.0),
+            sample_rate: 48000.0,
+        }
+    }
+
+    /// Sets room size, clutter, and wall impedance.
+    pub fn set_parameters(&mut self, size: f32, clutter: f32, impedance: f32) {
+        self.size = size.clamp(0.0, 1.0);
+        self.clutter = clutter.clamp(0.0, 1.0);
+        self.wall_impedance = impedance.clamp(0.0, 1.0);
+        self.update_delays();
+    }
+
+    /// Recomputes delay relationships for the current sample rate.
+    pub fn set_sample_rate(&mut self, sample_rate: f32) {
+        self.sample_rate = sample_rate;
+        self.glide_coeff = delay_glide_coeff(sample_rate);
+        self.size_primed = false;
+        self.update_delays();
+    }
+
+    /// Samples the longest comb moves per unit of Size at this rate (the
+    /// left channel's, the glide's speed reference).
+    fn longest_comb_per_size(&self) -> f64 {
+        f64::from(COMB_DELAYS_48K[3] as f32 * 1.5 * (self.sample_rate / REFERENCE_RATE))
+    }
+
+    fn update_delays(&mut self) {
+        let size_scale = 0.5 + self.size * 1.5;
+        for channel in &mut self.channels {
+            channel.update_delays(size_scale, self.sample_rate);
+        }
+    }
+
+    /// Processes one mono sample through the room and returns its left and
+    /// right wets.
+    pub fn process(&mut self, input: f32) -> (f32, f32) {
+        if self.size < 0.001 {
+            return (0.0, 0.0);
+        }
+
+        // Size glides; settled, the combs read their exact whole-sample
+        // delays, and while moving between samples (linear).
+        let target = f64::from(self.size);
+        if !self.size_primed {
+            self.size_primed = true;
+            self.size_current = target;
+        }
+        let per_size = self.longest_comb_per_size();
+        self.size_current = glide_step(
+            self.size_current,
+            target,
+            self.glide_coeff,
+            1.0 / per_size,
+            DELAY_GLIDE_SNAP_SAMPLES / per_size,
+        );
+        let gliding = self.size_current != target;
+        let glided_scale = gliding
+            .then(|| (0.5 + self.size_current * 1.5) as f32 * (self.sample_rate / REFERENCE_RATE));
+
+        let feedback = 0.7 + self.wall_impedance * 0.28;
+        let clutter_mod = 1.0 - self.clutter * 0.3;
+        let [left, right] = &mut self.channels;
+        let left = left.process(input, glided_scale, feedback, clutter_mod);
+        let right = right.process(input, glided_scale, feedback, clutter_mod);
+
+        // The wet gain follows the glided size too, so a Size step isn't a
+        // gain step.
+        let gain = if gliding {
+            self.size_current as f32
+        } else {
+            self.size
+        };
+        (left * gain, right * gain)
+    }
+
+    /// Clears the delay and diffusion state.
+    pub fn reset(&mut self) {
+        for channel in &mut self.channels {
+            channel.reset();
+        }
         self.size_primed = false;
     }
 }
@@ -698,7 +751,7 @@ mod tests {
 
         for i in 0..100 {
             let input = if i == 0 { 1.0 } else { 0.0 };
-            let output = reverb.process(input);
+            let output = reverb.process(input).0;
             assert!(output.is_finite(), "Factory output should be finite");
         }
     }
@@ -758,11 +811,11 @@ mod tests {
 
         for i in 0..4 {
             assert!(
-                large.comb_delays[i] > small.comb_delays[i],
+                large.channels[0].comb_delays[i] > small.channels[0].comb_delays[i],
                 "larger factory_size should yield longer comb delays (idx {i}): \
                  large={} small={}",
-                large.comb_delays[i],
-                small.comb_delays[i]
+                large.channels[0].comb_delays[i],
+                small.channels[0].comb_delays[i]
             );
         }
     }
@@ -774,14 +827,14 @@ mod tests {
         let mut reverb = FactoryReverb::new();
         reverb.set_sample_rate(48000.0);
         reverb.set_parameters(0.5, 0.3, 0.5);
-        let first = reverb.comb_delays;
+        let first = reverb.channels[0].comb_delays;
 
         for _ in 0..1000 {
             reverb.set_parameters(0.5, 0.3, 0.5);
         }
 
         assert_eq!(
-            first, reverb.comb_delays,
+            first, reverb.channels[0].comb_delays,
             "repeated identical updates must not drift the comb delays"
         );
     }
@@ -792,7 +845,7 @@ mod tests {
         reverb.set_sample_rate(48000.0);
         reverb.set_parameters(0.0, 0.5, 0.5);
 
-        let output = reverb.process(1.0);
+        let output = reverb.process(1.0).0;
         assert_eq!(output, 0.0, "Zero size should produce zero output");
     }
 
@@ -826,7 +879,7 @@ mod tests {
         reverb.set_sample_rate(sample_rate);
         reverb.set_parameters(size, 0.3, 0.5);
         (0..(seconds * sample_rate) as usize)
-            .map(|i| reverb.process(if i == 0 { 1.0 } else { 0.0 }))
+            .map(|i| reverb.process(if i == 0 { 1.0 } else { 0.0 }).0)
             .collect()
     }
 
@@ -1018,17 +1071,88 @@ mod tests {
         }
     }
 
+    /// The Factory room's left and right wets for an impulse at `rate`
+    /// (default room controls), three seconds.
+    fn factory_stereo_impulse(rate: f32) -> (Vec<f64>, Vec<f64>) {
+        let mut reverb = FactoryReverb::new();
+        reverb.set_sample_rate(rate);
+        reverb.set_parameters(0.5, 0.3, 0.5);
+        (0..(rate * 3.0) as usize)
+            .map(|i| {
+                let (l, r) = reverb.process(if i == 0 { 1.0 } else { 0.0 });
+                (f64::from(l), f64::from(r))
+            })
+            .unzip()
+    }
+
+    /// The time, in seconds, for `x`'s energy (Schroeder backward
+    /// integration) to fall 30 dB.
+    fn t30_seconds(x: &[f64], rate: f32) -> f64 {
+        let mut energy: Vec<f64> = x.iter().map(|v| v * v).collect();
+        for i in (0..energy.len() - 1).rev() {
+            energy[i] += energy[i + 1];
+        }
+        let fallen = energy.iter().position(|&e| e < energy[0] * 1e-3);
+        fallen.unwrap_or(energy.len()) as f64 / f64::from(rate)
+    }
+
+    fn rms64(x: &[f64]) -> f64 {
+        (x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64).sqrt()
+    }
+
+    /// Spec "Level and decay are kept": the left channel is the old mono
+    /// room bit for bit (`static_settings_are_bit_identical`), so the
+    /// stereo room is held to it: wet RMS (mean of both channels) within
+    /// 1 dB, each channel's 30 dB decay within 5 %.
+    #[test]
+    fn the_stereo_factory_room_keeps_level_and_decay() {
+        let (left, right) = factory_stereo_impulse(48_000.0);
+        let mono_rms = rms64(&left);
+        let stereo_rms = (rms64(&left) + rms64(&right)) / 2.0;
+        let db = 20.0 * (stereo_rms / mono_rms).log10();
+        assert!(db.abs() <= 1.0, "wet level moved {db:.2} dB");
+        let mono_t30 = t30_seconds(&left, 48_000.0);
+        let right_t30 = t30_seconds(&right, 48_000.0);
+        assert!(
+            (right_t30 / mono_t30 - 1.0).abs() <= 0.05,
+            "T30 {right_t30:.3} s right, {mono_t30:.3} s mono"
+        );
+    }
+
+    /// Spec "Decay still doesn't depend on the sample rate".
+    #[test]
+    fn the_stereo_factory_decay_holds_at_every_rate() {
+        let (l48, r48) = factory_stereo_impulse(48_000.0);
+        let (l48, r48) = (t30_seconds(&l48, 48_000.0), t30_seconds(&r48, 48_000.0));
+        for rate in [44_100.0, 96_000.0, 192_000.0] {
+            let (l, r) = factory_stereo_impulse(rate);
+            let (l, r) = (t30_seconds(&l, rate), t30_seconds(&r, rate));
+            assert!(
+                (l / l48 - 1.0).abs() <= 0.05,
+                "{rate} Hz left T30 {l:.3} vs {l48:.3}"
+            );
+            assert!(
+                (r / r48 - 1.0).abs() <= 0.05,
+                "{rate} Hz right T30 {r:.3} vs {r48:.3}"
+            );
+        }
+    }
+
     #[test]
     fn factory_combs_stay_distinct_at_every_size() {
         for size in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let mut reverb = FactoryReverb::new();
             reverb.set_sample_rate(48_000.0);
             reverb.set_parameters(size, 0.3, 0.5);
-            let delays = reverb.comb_delays;
-            println!("COMBS size {size}: {delays:?}");
-            for i in 0..4 {
-                for j in i + 1..4 {
-                    assert_ne!(delays[i], delays[j], "size {size}: combs {delays:?}");
+            // Within each channel, and across the two (a right comb on a
+            // left comb's length would ring the same mode in both).
+            let left = reverb.channels[0].comb_delays;
+            let right = reverb.channels[1].comb_delays;
+            println!("COMBS size {size}: {left:?} / {right:?}");
+            let all: Vec<usize> = left.iter().chain(&right).copied().collect();
+            for i in 0..all.len() {
+                for j in i + 1..all.len() {
+                    assert_ne!(all[i], all[j], "size {size}: combs {left:?} / {right:?}");
                 }
             }
         }
@@ -1405,7 +1529,7 @@ mod tests {
             "Factory Size 0.2 → 0.8",
             steps_around_a_change(
                 &mut reverb,
-                |r, x| r.process(x),
+                |r, x| r.process(x).0,
                 |r| r.set_parameters(0.8, 0.3, 0.5),
             ),
         );
@@ -1534,7 +1658,7 @@ mod tests {
             let mut reverb = FactoryReverb::new();
             reverb.set_sample_rate(48_000.0);
             reverb.set_parameters(size, 0.3, 0.5);
-            let samples: Vec<f32> = (0..72_000).map(|i| reverb.process(probe(i))).collect();
+            let samples: Vec<f32> = (0..72_000).map(|i| reverb.process(probe(i)).0).collect();
             out.push((format!("factory {size}"), hash(&samples)));
             let mut spring = SpringReverb::new();
             spring.set_sample_rate(48_000.0);

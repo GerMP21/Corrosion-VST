@@ -386,10 +386,7 @@ impl PostProcessingChain {
     fn process_space(&mut self, mode: SpaceMode, left: f32, right: f32) -> (f32, f32) {
         match mode {
             SpaceMode::Off => (0.0, 0.0),
-            SpaceMode::Factory => {
-                let wet = self.factory_reverb.process((left + right) * 0.5);
-                (wet, wet)
-            }
+            SpaceMode::Factory => self.factory_reverb.process((left + right) * 0.5),
             SpaceMode::Spring => (
                 self.spring_left.process(left),
                 self.spring_right.process(right),
@@ -807,6 +804,86 @@ mod tests {
             let (l, r) = input();
             assert_eq!(chain.process(l, r), bypassed.process(l, r), "sample {i}");
         }
+    }
+
+    /// For a switch from `from` to `to` under a 200 Hz sine at 0.9 of the
+    /// ceiling: the largest sample-to-sample step in the 10 ms after the
+    /// switch and in the 10 ms before it.
+    fn quality_switch_steps(from: PostQualityMode, to: PostQualityMode) -> (f32, f32) {
+        let mut chain = routing_chain(0.0, 0.5);
+        chain.set_quality_mode(from);
+        let amp = 0.9 * 0.9661;
+        let mut out = Vec::new();
+        let switch_at = 24_000;
+        for i in 0..switch_at + 4_800 {
+            if i == switch_at {
+                chain.set_quality_mode(to);
+            }
+            let x = tone(i, 200.0, amp);
+            out.push(chain.process(x, x).0);
+        }
+        let step = |xs: &[f32]| {
+            xs.windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0f32, f32::max)
+        };
+        (
+            step(&out[switch_at - 480..switch_at]),
+            step(&out[switch_at - 1..switch_at + 480]),
+        )
+    }
+
+    const QUALITY_MODES: [PostQualityMode; 4] = [
+        PostQualityMode::Eco,
+        PostQualityMode::Normal,
+        PostQualityMode::High,
+        PostQualityMode::Render,
+    ];
+
+    /// Spec "Switching every pair of modes under a sine": no step in the
+    /// 10 ms after a switch is more than 1.1× the largest one before it.
+    #[test]
+    fn changing_quality_does_not_click() {
+        let mut failures = Vec::new();
+        for from in QUALITY_MODES {
+            for to in QUALITY_MODES {
+                if from == to {
+                    continue;
+                }
+                let (before, after) = quality_switch_steps(from, to);
+                eprintln!(
+                    "QUALITY {from:?} -> {to:?}: before {before:.4}, after {after:.4} ({:.2}x)",
+                    after / before
+                );
+                if after > 1.1 * before {
+                    failures.push(format!("{from:?} -> {to:?}: {:.2}x", after / before));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join(", "));
+    }
+
+    /// Spec "Mono input gives a wide tail": an impulse into both inputs,
+    /// Space = Factory at Amount 1: the left and right wet tails over the
+    /// first 500 ms correlate under 0.5. The window starts at 10 ms, after
+    /// the dry impulse (the shortest comb answers after about 40 ms), which
+    /// is mono and would otherwise dominate the sum. The old mono room
+    /// gave exactly 1.
+    #[test]
+    fn the_factory_room_tail_is_stereo() {
+        let mut chain = space_chain(SpaceMode::Factory);
+        let (left, right): (Vec<f64>, Vec<f64>) = (0..24_000)
+            .map(|i| {
+                let x = if i == 0 { 1.0 } else { 0.0 };
+                let (l, r) = chain.process(x, x);
+                (f64::from(l), f64::from(r))
+            })
+            .unzip();
+        let (left, right) = (&left[480..], &right[480..]);
+        let dot: f64 = left.iter().zip(right).map(|(a, b)| a * b).sum();
+        let energy = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
+        let correlation = dot / (energy(left) * energy(right)).sqrt();
+        assert!(correlation < 0.5, "L/R correlation {correlation:.3}");
     }
 
     #[test]

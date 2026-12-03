@@ -10,7 +10,7 @@ flowchart LR
     add --> spread["HrtfSpread<br/>delayed, filtered mid + scaled side, crossfeed"]
     spread --> mode{"Space Mode"}
     mode -->|"Off"| out["to the diode stage"]
-    mode -->|"Factory"| fac["FactoryReverb on (L+R)/2"]
+    mode -->|"Factory"| fac["FactoryReverb on (L+R)/2, stereo tail"]
     mode -->|"Spring"| spr["SpringReverb, one per channel"]
     mode -->|"Echo"| echo["FactoryEcho, stereo"]
     fac --> wet(("dry + wet × Space Amount"))
@@ -94,7 +94,7 @@ Tests: `factory_re_entered_after_silence_starts_silent` (it came back at 0.15 RM
 
 ### Factory room
 
-`FactoryReverb` is a Schroeder reverb, mono in, and the chain returns `(wet, wet)` to both channels.
+`FactoryReverb` is a Schroeder reverb with a mono input (the chain feeds it `(L + R)/2`) and a stereo tail: two `RoomChannel`s, each four combs into two all-passes, the right one's delays all `STEREO_SPREAD_48K` = 48 samples (1 ms at 48 kHz, scaled with the rate and Size) longer than the left's. The left channel is exactly the room as it was when it was mono (`static_settings_are_bit_identical` still holds on it); the right decorrelates from it, Freeverb style. On an impulse the two tails correlate at 0.009 (the old room: 1), the wet level is the same within 0.02 dB and the right channel's 30 dB decay is 3 % longer (0.636 s against 0.617 s at the defaults), at every rate (`the_factory_room_tail_is_stereo`, `the_stereo_factory_room_keeps_level_and_decay`, `the_stereo_factory_decay_holds_at_every_rate`). The eight comb lengths are all distinct at every size (`factory_combs_stay_distinct_at_every_size`).
 
 - **Four parallel combs**, delays `COMB_DELAYS_48K = [1553, 1657, 1789, 1913]` samples at 48 kHz (32–40 ms), mutually prime, times `size_scale = 0.5 + 1.5·size` (Factory Size 0–1, default 0.5 → 1.25) and `fs/48 000`. Feedback `(0.7 + 0.28·impedance)·(1 − 0.3·clutter)`: 0.49 to 0.98, about 0.76 at the defaults (Wall Impedance 0.5, Machinery Clutter 0.3). The comb outputs are averaged (×0.25).
 - **Two series all-passes**, 200 and 300 samples at 48 kHz, coefficient 0.5, not scaled by size.
@@ -149,7 +149,7 @@ About 1.8 MB of `f32` in all, the echo 1.35 MB of it. The clamps on the computed
 
 ## Traps
 
-- **Mono room.** The Factory room is mono; only Spring and Echo keep left and right apart.
+- **The Factory room takes a mono input.** Its tail is stereo, but a hard-panned source still fills both sides of the room equally: it reverberates the sum, as Freeverb does. Spring and Echo keep left and right apart from the input on.
 
 *History:* the rate scaling of the Space section is explained in [its change](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-11-08-h10-scale-space-effects-with-sample-rate); the echo interpolation and spread tidy-up in [this one](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-11-09-m07-m08-interpolate-echo-and-tidy-spread).
 

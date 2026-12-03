@@ -281,6 +281,46 @@ fn note_expression_is_alloc_free() {
 /// Space Mode changes crossfade and then clear the outgoing processor
 /// (`smooth-space-and-width`): every mode to every other, mid-fade changes
 /// included, while Space Amount and Spread Width move.
+/// A Quality change while audio plays crossfades the diode stage's old and
+/// new oversampling (`smooth-quality-switch-and-stereo-factory`), from
+/// preallocated filter memory: switching between every pair, and again
+/// mid-fade, doesn't allocate.
+#[test]
+fn quality_changes_are_alloc_free() {
+    use corrosion::dsp::post_processing::{PostProcessingChain, PostQualityMode};
+    let mut chain = PostProcessingChain::new();
+    chain.set_sample_rate(SAMPLE_RATE as f32);
+    let modes = [
+        PostQualityMode::Eco,
+        PostQualityMode::Normal,
+        PostQualityMode::High,
+        PostQualityMode::Render,
+    ];
+    let feed = |chain: &mut PostProcessingChain, frames: usize, start: usize| {
+        for i in start..start + frames {
+            let x = 0.9 * (i as f32 * 0.05).sin();
+            let _ = chain.process(x, x);
+        }
+    };
+    feed(&mut chain, 4_800, 0);
+    assert_no_alloc(|| {
+        let mut t = 0;
+        for &from in &modes {
+            for &to in &modes {
+                chain.set_quality_mode(from);
+                feed(&mut chain, 400, t); // past the 3 ms fade
+                t += 400;
+                chain.set_quality_mode(to);
+                feed(&mut chain, 50, t); // mid-fade
+                t += 50;
+                chain.set_quality_mode(from); // a change during the fade
+                feed(&mut chain, 400, t);
+                t += 400;
+            }
+        }
+    });
+}
+
 #[test]
 fn space_mode_changes_are_alloc_free() {
     use corrosion::dsp::post_processing::{PostProcessingChain, SpaceMode};

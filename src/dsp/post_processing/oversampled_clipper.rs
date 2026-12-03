@@ -68,6 +68,9 @@ const CEILING_HEADROOM: f32 = 1.3;
 /// Knee width as a fraction of the limit at Diode Softness 1: the knee
 /// starts 14 dB under the limit.
 const KNEE_WIDTH: f32 = 0.8;
+/// How long a Quality change crossfades the old oversampling into the new
+/// one (`smooth-quality-switch-and-stereo-factory`): 144 samples at 48 kHz.
+const FACTOR_FADE_SECONDS: f32 = 0.003;
 /// Smoothing time of Diode Softness and Diode Asymmetry, as the drive's.
 const CONTROL_TAU_SECONDS: f32 = 0.02;
 /// A smoothed control within this of its target snaps to it, so the
@@ -178,6 +181,15 @@ pub struct OversampledClipper {
     /// Up- and down-sampling memory per channel and stage.
     up: [[HalfBandState; MAX_STAGES]; 2],
     down: [[HalfBandState; MAX_STAGES]; 2],
+    /// While a factor change fades: the old configuration's stage count and
+    /// filter memory, the samples left and the fade's length. The new
+    /// configuration runs in `up`/`down` from the stages both share; the
+    /// two are crossfaded before the DC blocker, so nothing is cleared.
+    fade_stages: usize,
+    fade_up: [[HalfBandState; MAX_STAGES]; 2],
+    fade_down: [[HalfBandState; MAX_STAGES]; 2],
+    fade_remaining: u32,
+    fade_length: u32,
 }
 
 impl OversampledClipper {
@@ -216,6 +228,11 @@ impl OversampledClipper {
             coefs,
             up: [[HalfBandState::default(); MAX_STAGES]; 2],
             down: [[HalfBandState::default(); MAX_STAGES]; 2],
+            fade_stages: MAX_STAGES,
+            fade_up: [[HalfBandState::default(); MAX_STAGES]; 2],
+            fade_down: [[HalfBandState::default(); MAX_STAGES]; 2],
+            fade_remaining: 0,
+            fade_length: 144,
         };
         clipper.set_sample_rate(48_000.0);
         clipper.update_curve();
@@ -241,6 +258,8 @@ impl OversampledClipper {
         self.sample_rate = sample_rate.max(1.0);
         self.control_coeff = 1.0 - (-1.0 / (CONTROL_TAU_SECONDS * self.sample_rate)).exp();
         self.dc_pole = (-std::f32::consts::TAU * DC_CUTOFF_HZ / self.sample_rate).exp();
+        self.fade_length = ((FACTOR_FADE_SECONDS * self.sample_rate).round() as u32).max(1);
+        self.fade_remaining = self.fade_remaining.min(self.fade_length);
     }
 
     /// The curve's positive limit, the same in every quality mode.
@@ -257,29 +276,62 @@ impl OversampledClipper {
     }
 
     /// Sets the oversampling factor: 1, 2, 4, 8 or 16 (others round down to
-    /// a power of two). A change clears the filters' memory.
+    /// a power of two). Before the first sample a change just clears the
+    /// filters. Once audio runs, the old configuration keeps playing for
+    /// `FACTOR_FADE_SECONDS` and fades into the new one, which starts from
+    /// the stages both share (stage `i` runs at the same rates in both),
+    /// with only added stages starting cold, so the switch doesn't click.
     pub fn set_oversample_factor(&mut self, factor: usize) {
         let factor = factor.clamp(1, MAX_FACTOR);
         let stages = (usize::BITS - 1 - factor.leading_zeros()) as usize;
-        if stages != self.stages {
+        if stages == self.stages {
+            return;
+        }
+        if !self.primed {
             self.stages = stages;
             self.clear_filters();
+            return;
         }
+        // The configuration playing now becomes the one faded out (a change
+        // mid-fade restarts the fade from the newest configuration).
+        self.fade_stages = self.stages;
+        self.fade_up = self.up;
+        self.fade_down = self.down;
+        self.fade_remaining = self.fade_length;
+        for stage in self.stages..stages {
+            for channel in 0..2 {
+                self.up[channel][stage].reset();
+                self.down[channel][stage].reset();
+            }
+        }
+        self.stages = stages;
     }
 
     /// Processes one mono sample.
     pub fn process(&mut self, input: f32) -> f32 {
         self.advance_controls();
-        self.process_channel(input, 0)
+        let y = self.process_channel(input, 0);
+        self.advance_fade();
+        y
     }
 
     /// Processes a stereo frame, each channel through its own filters.
     pub fn process_stereo(&mut self, left: f32, right: f32) -> (f32, f32) {
         self.advance_controls();
-        (
+        let frame = (
             self.process_channel(left, 0),
             self.process_channel(right, 1),
-        )
+        );
+        self.advance_fade();
+        frame
+    }
+
+    /// One frame of a factor change's crossfade.
+    #[inline(always)]
+    fn advance_fade(&mut self) {
+        if self.fade_remaining > 0 {
+            self.fade_remaining -= 1;
+        }
     }
 
     /// The level reduction since the last call, in dB: the curve input's
@@ -317,6 +369,7 @@ impl OversampledClipper {
         }
         self.dc_x1 = [0.0; 2];
         self.dc_y1 = [0.0; 2];
+        self.fade_remaining = 0;
     }
 
     fn snap_controls(&mut self) {
@@ -369,18 +422,46 @@ impl OversampledClipper {
     /// high-rate sample, down-samples back through the stages in reverse,
     /// and removes the DC.
     fn process_channel(&mut self, input: f32, channel: usize) -> f32 {
+        if self.fade_remaining > 0 {
+            return self.process_channel_fading(input, channel);
+        }
+        let y = self.run_path(input, channel, false);
+        self.remove_dc(y, channel)
+    }
+
+    /// A sample while a factor change fades: both configurations run, mixed
+    /// linearly (they carry the same signal) before the DC blocker.
+    #[cold]
+    #[inline(never)]
+    fn process_channel_fading(&mut self, input: f32, channel: usize) -> f32 {
+        let old = self.run_path(input, channel, true);
+        let new = self.run_path(input, channel, false);
+        let old_weight = self.fade_remaining as f32 / self.fade_length as f32;
+        self.remove_dc(new * (1.0 - old_weight) + old * old_weight, channel)
+    }
+
+    /// The curve between up- and down-sampling, before the DC blocker,
+    /// through the configuration playing (`fade` false) or the one fading
+    /// out (`fade` true).
+    #[inline(always)]
+    fn run_path(&mut self, input: f32, channel: usize, fade: bool) -> f32 {
         let table = tanh_table();
-        if self.stages == 0 {
-            let clipped = self.clip_and_meter(input, table);
-            return self.remove_dc(clipped, channel);
+        let stages = if fade { self.fade_stages } else { self.stages };
+        if stages == 0 {
+            return self.clip_and_meter(input, table);
         }
 
         let mut a = [0.0f32; MAX_FACTOR];
         let mut b = [0.0f32; MAX_FACTOR];
         a[0] = input;
         let mut len = 1;
-        for stage in 0..self.stages {
-            let (coefs, state) = (&self.coefs[stage], &mut self.up[channel][stage]);
+        for stage in 0..stages {
+            let coefs = &self.coefs[stage];
+            let state = if fade {
+                &mut self.fade_up[channel][stage]
+            } else {
+                &mut self.up[channel][stage]
+            };
             for i in 0..len {
                 let pair = state.upsample(coefs, a[i]);
                 b[2 * i] = pair[0];
@@ -394,15 +475,20 @@ impl OversampledClipper {
             *sample = self.clip_and_meter(*sample, table);
         }
 
-        for stage in (0..self.stages).rev() {
-            let (coefs, state) = (&self.coefs[stage], &mut self.down[channel][stage]);
+        for stage in (0..stages).rev() {
+            let coefs = &self.coefs[stage];
+            let state = if fade {
+                &mut self.fade_down[channel][stage]
+            } else {
+                &mut self.down[channel][stage]
+            };
             len /= 2;
             for i in 0..len {
                 b[i] = state.downsample(coefs, [a[2 * i], a[2 * i + 1]]);
             }
             std::mem::swap(&mut a, &mut b);
         }
-        self.remove_dc(a[0], channel)
+        a[0]
     }
 
     /// The curve on one sample, tracking the meter's peaks.
@@ -457,6 +543,23 @@ impl Default for OversampledClipper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A factor change while audio runs fades for 144 samples at 48 kHz,
+    /// on the mono path too, and then runs the new configuration alone.
+    #[test]
+    fn a_factor_change_fades_and_ends_on_the_mono_path() {
+        let mut clipper = OversampledClipper::new();
+        clipper.set_oversample_factor(4);
+        for i in 0..4_800 {
+            clipper.process((i as f32 * 0.03).sin() * 0.9);
+        }
+        clipper.set_oversample_factor(16);
+        assert_eq!(clipper.fade_remaining, 144);
+        for i in 0..144 {
+            clipper.process((i as f32 * 0.03).sin() * 0.9);
+        }
+        assert_eq!(clipper.fade_remaining, 0);
+    }
 
     // --- `diode-stage` (`add-asymmetric-diode-stage`) ---
 

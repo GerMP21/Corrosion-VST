@@ -89,10 +89,6 @@ mark it FIXED there and remove it here.
 - [ ] **[CHORE] O7. Merge the duplicated mono and stereo render paths**
   (`voice/mod.rs:1832`/`:1908`, the loops in `core.rs`). *Accept:* one inner
   function, bit-identical output, CPU within noise.
-- [ ] **[VERIFY] O9. Changing Quality clears the clipper's filters**, a short
-  discontinuity. *Accept:* a short crossfade, or a line in the Quality tooltip.
-- [ ] **[VERIFY] O10. The Factory reverb is mono** (`post_chain.rs:247`).
-  *Accept:* kept by choice, or offset right-channel combs (a sound change).
 
 ## Left open by the 2026-07-07 review
 
