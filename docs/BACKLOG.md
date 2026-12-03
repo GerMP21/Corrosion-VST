@@ -122,16 +122,9 @@ pages describe the code as it is today, so each fix also updates its page.
   (`src/gui/controls.rs:1088`); related to the HRTF mono remix item below.
   *Accept:* the help and the user Wiki describe what Width does, or Width is
   changed to widen (with the mono remix item).
-- [ ] **[CHORE] Stale comments and docs.** About 30 places where a comment,
-  `docs/ARCHITECTURE.md`, the README or `CLAUDE.md` says something the code
-  doesn't do, listed with file and line in
-  `openspec/changes/archive/2026-11-19-add-internals-wiki/design.md`; among them the Brightness
-  macro's "±2 octaves" (it is ±1, `src/lib.rs:194, 244`), Global Time's
-  inverted description (`src/params.rs:277`), the `PlayMode` doc still
-  describing the old Kit slots (`src/params.rs:1255`), the module docs of
-  `src/gui/mod.rs`, `src/dsp/utils/` and `basic.rs`, and the filter's file name
-  `ladder_filter.rs` for a TPT ladder. *Accept:* each corrected or removed;
-  Internals pages unchanged or updated to match.
+
+The other items found here were fixed by `fix-internals-wiki-findings`
+(2026-12-03).
 
 ## Features (deferred)
 

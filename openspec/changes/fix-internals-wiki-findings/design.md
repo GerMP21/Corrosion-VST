@@ -170,3 +170,7 @@ The backlog's "about 30, listed in the archived `add-internals-wiki` design" lis
 | 15 | `src/dsp/exciters/wire_brush.rs` comment | "brighter, sharper" | the strike's force (group 2) |
 
 Not changed: Vel To Peak's name ("despite its name it doesn't read velocity", Envelopes and Modulation) is a host parameter name, and renaming it is a host-visible change outside this list. The Internals notes for items 1–13 were reworded (task 8.4).
+
+### Group 4 in the browser (task 4.3)
+
+The web app built with `web/scripts/build.sh` and served by `serve.cjs`, driven by Playwright in headless Chromium: after "Audio on", the engine's report (the first `f32` of `window.corrosionMeter.report`) stayed at 0 dB while idle and reached 1.15 dB on an eight-note velocity-127 chord on the default patch; the screenshot shows the Brickwall Limiter panel's dot lit. Before this change the report could only be 0.

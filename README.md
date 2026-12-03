@@ -111,7 +111,7 @@ Each object is an algorithmic modal resonator generator with curated **character
 - **Echo**: Machinery Movement sweeps the delay smoothly (interpolated reads, no zipper). High Frequency Damping darkens the repeats, more with each one, without changing their level: 0 leaves them full-range, 1 rolls them off above about 1.5 kHz.
 - **Tempo sync**: off by default. `sync_rate < 0.05` (shown as "Off") keeps the Echo free-running on Delay Time. Above it, six musical divisions (1/16 → 2/1, shown by name) drive the delay from the host tempo when the host reports one. A division longer than the echo's 0.8 s is halved until it fits, so it stays on the beat (1/1 at 120 BPM plays as 1/4).
 - **Per-voice modulation**: damping, brightness, strike position, coupling, position wander and its rate, position envelope, and fundamental anchor automate through to held notes; released tails keep their note-on values so decays stay consistent.
-- **Strike position movement**: **Position Envelope** moves the strike point with the note's force envelope (up to half the bar at full envelope), so a strike or a bow swell sweeps the timbre. **Wander** adds a slow drift at its own **Wander Rate** (0.1–5 Hz). Older presets and saved DAW projects that used Position Envelope as the wander's rate load as the equivalent Wander Rate.
+- **Strike position movement**: **Position Envelope** moves the strike point with the note's force envelope (up to half the bar at full envelope), so a strike or a bow swell sweeps the timbre. **Wander** adds a slow drift at its own **Wander Rate** (0.1–5 Hz); its whole range acts (the drift's depth is half its value, up to ±0.5 of the bar). Older presets and saved DAW projects that used Position Envelope as the wander's rate load as the equivalent Wander Rate, and those saved before Wander's whole range acted load with their value doubled, the drift they had. **Host automation of Wander recorded before that plays back with half the drift** (BREAKING).
 - **Release snap**: releasing a bowed, scraped or dragged note snaps the object free of the friction and can ring out louder than the held note (up to about +30 dB on the default patch). It is kept as a feature; a control to tame it is on the roadmap.
 
 **Loudness.**
@@ -338,20 +338,11 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 - **To decide by ear:** Drone mode's forced loop steps the friction envelope from sustain to peak every MSEG Decay (R6); the Lorenz drive folds loud peaks back down (R8).
 - **Clicks and zipper** (O9): changing Quality clears the clipper's filters.
-- **Performance** (O1–O4): the post chain is reconfigured every block, and the FEM body, the filter's drift and the strike-position wander compute per sample what could be cached.
-- **Code health** (O6–O8, N1–N5, N7, N8, N10): split the largest files, merge the duplicated mono and stereo render paths, and the smaller tidy-ups the review lists.
+- **Code health** (O6, O7): split the largest files and merge the duplicated mono and stereo render paths.
 
 **Found while writing the Internals wiki (2026-11-19):**
 
-- **Bow's Roughness** ripple aliases, at a different pitch at each sample rate.
-- **Wire Stiffness** (Wire Brush) changes the level, not the tone its help describes.
-- **Pos Wander** does nothing more in the top half of its range.
-- **The web app's diode dot** never lights.
-- **The Lookahead limiter** replays old samples right after a switch from Hard.
 - **Spread Width's help** says higher is wider; the code narrows.
-- **Metal Chain's Spread** is dead below 50 ms.
-- **A Kit preset saved with no pads** loads as Tonal (to decide).
-- About 30 stale comments and doc passages, listed in the backlog.
 
 **Deferred features:**
 

@@ -25,7 +25,7 @@
 
 - [x] 4.1 Add the `diode-stage` scenarios as a test on `WebEngine` (a loud block reports ≥ 6 dB, a quiet one < 0.1 dB) and verify the loud case fails on current code
 - [x] 4.2 Publish the meter at the end of `process_block` and drop the duplicate in `Plugin::process`; verify 4.1 passes, the plugin's diode-dot tests pass and a render hash of the default patch is unchanged
-- [ ] 4.3 Check in Chromium (`web/scripts/smoke.cjs` or by hand) that the dot lights on a loud preset; update `docs/internals/Web-App.md` and `docs/internals/Output-Protection.md`; verify `internals_wiki` passes
+- [x] 4.3 Check in Chromium (`web/scripts/smoke.cjs` or by hand) that the dot lights on a loud preset; update `docs/internals/Web-App.md` and `docs/internals/Output-Protection.md`; verify `internals_wiki` passes
 
 ## 5. Lookahead limiter switch
 
@@ -55,8 +55,8 @@
 
 ## 9. Close-out
 
-- [ ] 9.1 `cargo fmt --check`, clippy `-D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib`, `no_alloc`, `internals_wiki`, `npm run check -- --complete` all pass
-- [ ] 9.2 Remove the "Found while writing the Internals wiki" items from `docs/BACKLOG.md` (except Spread Width's help), update CLAUDE.md "Current state" (clips regenerated, presets moved), commit and push to `dev`
+- [x] 9.1 `cargo fmt --check`, clippy `-D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib`, `no_alloc`, `internals_wiki`, `npm run check -- --complete` all pass
+- [x] 9.2 Remove the "Found while writing the Internals wiki" items from `docs/BACKLOG.md` (except Spread Width's help), update CLAUDE.md "Current state" (clips regenerated, presets moved), commit and push to `dev`
 
 ## Workflow follow-up
 
