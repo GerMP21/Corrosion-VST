@@ -42,3 +42,29 @@ At any supported sample rate, a note SHALL render the same samples whether its v
 #### Scenario: Bend before the first sample
 - **WHEN** at 44.1 kHz a held +2-semitone bend arrives in the same block as a note-on, before the note's first sample
 - **THEN** every mode of the note's bank is tuned for 44.1 kHz from its first sample (its pole angle matches its bent frequency at 44.1 kHz)
+
+### Requirement: Spread proximity and spring dispersion sound the same at every sample rate
+The spread stage's proximity filters and the Spring's dispersion filter SHALL have the same corner frequencies in hertz at every supported sample rate, and SHALL be bit-identical to their previous behaviour at 48 kHz.
+
+#### Scenario: Proximity tone at 44.1 and 96 kHz
+- **WHEN** white noise passes the spread stage at Width 0.5 and Listener Proximity 0, 0.5 and 1, at 44.1, 48 and 96 kHz
+- **THEN** the output's level in each third-octave band from 100 Hz to 10 kHz at 44.1 and 96 kHz is within 0.5 dB of the 48 kHz level, and within 1 dB in the 12.5 and 16 kHz bands (where the 48 kHz one-poles are themselves warped by their nearness to Nyquist)
+
+#### Scenario: Spring tone at 96 kHz
+- **WHEN** an impulse passes Space = Spring at Wire Stiffness 0, 0.5 and 1, at 48 and 96 kHz
+- **THEN** the spectrum of the first echo that has been through the dispersion filter (the second arrival: the first leaves the delay line before the filter) at 96 kHz is within 1 dB of the 48 kHz echo in each third-octave band up to 12.5 kHz, and within 1.5 dB in the 16 kHz band
+
+#### Scenario: 48 kHz unchanged
+- **WHEN** the spread and Spring stages process the same signal at 48 kHz before and after this change
+- **THEN** the outputs are bit-identical
+
+### Requirement: The Bow's roughness ripple has one pitch at every rate
+The Bow exciter's roughness ripple SHALL have a frequency in hertz set by the bow speed alone, below the Nyquist frequency at every supported sample rate, so a bowed note's roughness has the same pitch at 44.1, 48 and 96 kHz.
+
+#### Scenario: Same ripple at three rates
+- **WHEN** a default Bow note with Roughness 1 is rendered at 44.1, 48 and 96 kHz
+- **THEN** the ripple's frequency, measured on the exciter force, is the same at the three rates within 1 %
+
+#### Scenario: No folded ripple
+- **WHEN** the bow speed is at its maximum at 44.1 kHz
+- **THEN** the ripple's frequency is below 22.05 kHz and equals the frequency at 96 kHz within 1 %

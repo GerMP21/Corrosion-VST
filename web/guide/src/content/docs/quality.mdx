@@ -20,7 +20,7 @@ Two things change with the mode: how many modes each voice gets, and how much th
 
 More modes mean richer, more detailed upper partials, most audible on bright objects like **Plate** and **Sheet Metal**. More oversampling means less [aliasing](/wiki/glossary/#aliasing) (the harsh, inharmonic fizz a clipper can fold back into the audio) when the diode stage is working hard.
 
-The two parts switch at different times. The oversampling changes immediately. The mode count is set when a note starts, so notes already sounding keep theirs and the next notes get the new one.
+The two parts switch at different times. The oversampling changes immediately, with a 3 ms crossfade under the hood, so you can flip modes while a note rings without a click. The mode count is set when a note starts, so notes already sounding keep theirs and the next notes get the new one.
 
 Presets store a mode, and the factory presets all use **Normal**: loading one sets **MODE** back to Normal.
 

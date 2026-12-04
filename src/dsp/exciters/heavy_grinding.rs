@@ -103,12 +103,13 @@ impl HeavyGrinding {
         // Asperity tearing noise (Brownian/chaotic)
         let raw_noise = self.generate_noise();
 
-        // Filter based on grit_color: low-pass for heavy concrete, high-pass for fine sandpaper
-        // grit_color 0 = heavy concrete (LPF), 1 = sandpaper (HPF)
+        // Grit Color sets one low-pass's brightness: dark for heavy concrete
+        // (0), brighter for fine sandpaper (1). Both halves are the same
+        // low-pass; the upper half only raises its coefficient.
         let cutoff = if self.grit_color < 0.5 {
-            100.0 + self.grit_color * 1900.0 // 100-1000Hz LPF-ish
+            100.0 + self.grit_color * 1900.0 // 100-1000 Hz
         } else {
-            1000.0 + (self.grit_color - 0.5) * 6000.0 // 1k-4kHz HPF-ish
+            1000.0 + (self.grit_color - 0.5) * 6000.0 // 1-4 kHz
         };
         let filtered_noise = self.filter_noise(raw_noise, cutoff);
 

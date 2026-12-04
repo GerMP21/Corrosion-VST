@@ -33,6 +33,40 @@ thread_local! {
     /// Whether the last frame had the pointer over a popup or menu, for
     /// [`wants_wheel`].
     static WANTS_WHEEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The last frame's sizing factors, for [`content_height_css`] and
+    /// [`editor_metrics`].
+    static METRICS: std::cell::Cell<Metrics> = const { std::cell::Cell::new(Metrics::ZERO) };
+}
+
+/// One frame's sizing factors (`fix-web-canvas-dpr`).
+#[derive(Clone, Copy)]
+struct Metrics {
+    /// The editor's whole height, in egui points.
+    content_points: f32,
+    pixels_per_point: f32,
+    zoom_factor: f32,
+    device_pixel_ratio: f32,
+    screen_width_points: f32,
+}
+
+impl Metrics {
+    const ZERO: Self = Self {
+        content_points: 0.0,
+        pixels_per_point: 0.0,
+        zoom_factor: 0.0,
+        device_pixel_ratio: 0.0,
+        screen_width_points: 0.0,
+    };
+
+    /// The editor's whole height in CSS pixels: points to physical pixels,
+    /// then physical pixels to CSS pixels.
+    fn content_css(&self) -> f32 {
+        if self.device_pixel_ratio > 0.0 {
+            self.content_points * self.pixels_per_point / self.device_pixel_ratio
+        } else {
+            0.0
+        }
+    }
 }
 
 fn with_inbox<T>(f: impl FnOnce(&mut Inbox) -> T) -> T {
@@ -78,6 +112,34 @@ impl CorrosionApp {
     }
 }
 
+/// Set `canvas`'s drawing buffer to its CSS size times the device pixel
+/// ratio; returns whether it changed (`fix-web-canvas-dpr`).
+///
+/// eframe takes the buffer from the browser's `devicePixelContentBoxSize`
+/// and egui's scale from `devicePixelRatio`, and reads the buffer at the
+/// start of each frame. Where the two numbers disagree (headless Chromium's
+/// ratio emulation reports a CSS-sized box at a ratio of 1.5; a forced
+/// device scale reports the opposite), egui saw a canvas of the wrong width
+/// and the editor came out cut off or too tall. Called every frame: the new
+/// buffer counts from the next frame. Each height the editor sets wakes
+/// eframe's resize observer, which puts the browser's size back, so after a
+/// ratio change the two take a few frames (about a second in headless
+/// Chromium) to settle. Setting the buffer doesn't change the CSS box, so it
+/// doesn't wake that observer itself; a browser whose two numbers agree is
+/// left as it is.
+fn match_buffer_to_ratio(canvas: &web_sys::HtmlCanvasElement) -> bool {
+    let ratio = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+    let rect = canvas.get_bounding_client_rect();
+    let width = (rect.width() * ratio).round() as u32;
+    let height = (rect.height() * ratio).round() as u32;
+    if width == 0 || height == 0 || (canvas.width() == width && canvas.height() == height) {
+        return false;
+    }
+    canvas.set_width(width);
+    canvas.set_height(height);
+    true
+}
+
 impl eframe::App for CorrosionApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let inbox = with_inbox(std::mem::take);
@@ -98,8 +160,21 @@ impl eframe::App for CorrosionApp {
         }
         self.editor.frame(ctx, &self.bridge.setter());
         WANTS_WHEEL.with(|wants| wants.set(WebEditor::wants_wheel(ctx)));
-        // Points are CSS pixels times the zoom factor.
-        let height = (self.editor.content_height() * ctx.zoom_factor()).ceil();
+        let device_pixel_ratio = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio()) as f32;
+        let metrics = Metrics {
+            content_points: self.editor.content_height(),
+            pixels_per_point: ctx.pixels_per_point(),
+            zoom_factor: ctx.zoom_factor(),
+            device_pixel_ratio,
+            screen_width_points: ctx.screen_rect().width(),
+        };
+        METRICS.with(|m| m.set(metrics));
+        if match_buffer_to_ratio(&self.canvas) {
+            ctx.request_repaint();
+        }
+        // Points to physical pixels, then physical pixels to CSS pixels: right
+        // whether or not eframe's zoom factor includes the ratio.
+        let height = metrics.content_css().ceil();
         if height > 0.0 && height != self.canvas_height {
             self.canvas_height = height;
             let _ = self
@@ -150,6 +225,30 @@ pub async fn start(
 #[wasm_bindgen]
 pub fn wants_wheel() -> bool {
     WANTS_WHEEL.with(|wants| wants.get())
+}
+
+/// The editor's whole height in CSS pixels at the last frame's width: the
+/// canvas must be at least this tall to show every panel and the keyboard.
+#[wasm_bindgen]
+pub fn content_height_css() -> f32 {
+    METRICS.with(|m| m.get().content_css())
+}
+
+/// The last frame's sizing factors as JSON, for the device-pixel-ratio
+/// check's report: `{content_points, pixels_per_point, zoom_factor,
+/// device_pixel_ratio, screen_width_points, content_css}`.
+#[wasm_bindgen]
+pub fn editor_metrics() -> String {
+    let m = METRICS.with(|m| m.get());
+    format!(
+        "{{\"content_points\":{},\"pixels_per_point\":{},\"zoom_factor\":{},\"device_pixel_ratio\":{},\"screen_width_points\":{},\"content_css\":{}}}",
+        m.content_points,
+        m.pixels_per_point,
+        m.zoom_factor,
+        m.device_pixel_ratio,
+        m.screen_width_points,
+        m.content_css()
+    )
 }
 
 /// An engine report (the bytes the worklet posted).

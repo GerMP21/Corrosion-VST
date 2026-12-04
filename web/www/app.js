@@ -257,4 +257,8 @@ await loadUserPresets();
 setInterval(() => { autosave(); persistSavedPresets(); }, 1500);
 // For the page's own checks (web/scripts/features.cjs).
 window.corrosionPost = post;
+// The editor's whole height in CSS px and its sizing factors, for the
+// device-pixel-ratio check (scripts/dpr.cjs, `fix-web-canvas-dpr`).
+window.corrosionContentHeight = () => editor.content_height_css();
+window.corrosionEditorMetrics = () => JSON.parse(editor.editor_metrics());
 window.corrosionEditorReady = true;

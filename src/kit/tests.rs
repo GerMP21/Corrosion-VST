@@ -169,7 +169,7 @@ fn live_controls_do_not_change_pad_voices() {
 // --- The pad table ---------------------------------------------------------
 
 fn marked_pad(mark: f32) -> Pad {
-    let mut pad = pad_from(&mallet_on_tank(), 36, 0).build();
+    let mut pad = pad_from(&mallet_on_tank(), 36, 0).build().unwrap();
     pad.gain = mark;
     pad.setup.size = mark;
     pad.setup.controls.env_attack = mark;
@@ -263,6 +263,54 @@ fn a_preset_without_a_kit_has_no_pads() {
     assert_eq!(params.kit_table.keys().count(), 0);
 }
 
+/// Spec "Empty kit round trip": a preset saved in Kit mode with no pads
+/// loads back in Kit mode, with no pads.
+#[test]
+fn an_empty_kit_preset_round_trips_as_kit() {
+    let mut preset = crate::presets::factory::base("Empty Kit");
+    preset.play_mode = PlayMode::Kit.to_int();
+    let params = preset.into_params();
+    assert!(params.kit.read().unwrap().is_empty());
+    let saved = Preset::from_params("Empty Kit", &params);
+    let json = serde_json::to_string(&saved).unwrap();
+    let loaded = Preset::from_json_str(&json).unwrap();
+    assert_eq!(loaded.play_mode, PlayMode::Kit.to_int(), "saved as {json}");
+    let reloaded = loaded.into_params();
+    assert!(reloaded.kit.read().unwrap().is_empty());
+    assert_eq!(reloaded.kit_table.keys().count(), 0);
+}
+
+/// The host path already keeps an empty Kit project in Kit mode: the `kit`
+/// field is always persisted, so the old-Kit migration leaves it alone.
+#[test]
+fn an_empty_kit_project_round_trips_as_kit() {
+    use nih_plug::prelude::{Params, Plugin};
+    use nih_plug::wrapper::state::{ParamValue, PluginState};
+    let mut preset = crate::presets::factory::base("Empty Kit");
+    preset.play_mode = PlayMode::Kit.to_int();
+    let params = preset.into_params();
+    let mut state = PluginState {
+        version: String::new(),
+        params: [
+            (
+                "play_mode".to_string(),
+                ParamValue::I32(PlayMode::Kit.to_int()),
+            ),
+            ("diode_asymmetry".to_string(), ParamValue::F32(0.25)),
+        ]
+        .into_iter()
+        .collect(),
+        fields: params.serialize_fields(),
+    };
+    assert!(
+        state.fields.contains_key("kit"),
+        "{:?}",
+        state.fields.keys()
+    );
+    crate::Corrosion::filter_state(&mut state);
+    assert!(matches!(state.params["play_mode"], ParamValue::I32(m) if m == PlayMode::Kit.to_int()));
+}
+
 #[test]
 fn project_round_trip_keeps_the_kit() {
     use nih_plug::prelude::Params;
@@ -326,7 +374,7 @@ fn an_old_kit_project_loads_as_tonal() {
 #[test]
 fn a_pad_round_trips_through_its_parameters() {
     let pad = pad_from(&stick_on_sheet(), 38, -5);
-    let again = KitPad::from_params(38, &pad.params(), pad.tune, pad.level_db);
+    let again = KitPad::from_params(38, &pad.params().unwrap(), pad.tune, pad.level_db);
     assert_eq!(again, pad);
 }
 
@@ -398,4 +446,111 @@ fn print_pad_note_on_cost() {
         p[3],
         p[3] / l[3]
     );
+}
+
+/// `harden-preset-file-input` (R7): a pad level from a file is bounded.
+#[test]
+fn an_absurd_pad_level_loads_at_the_bound() {
+    let params = kit_params(&bow_on_pipe_kit(), &three_pad_kit());
+    let preset = Preset::from_params("Kit", &params);
+    let mut json = serde_json::to_value(&preset).unwrap();
+    json["kit"]["pads"][0]["level_db"] = serde_json::json!(800);
+    let loaded = Preset::from_json_str(&json.to_string()).unwrap();
+    let saved = serde_json::to_value(&loaded).unwrap();
+    assert_eq!(saved["kit"]["pads"][0]["level_db"], serde_json::json!(72.0));
+    let gain = loaded
+        .into_params()
+        .kit_table
+        .get(36)
+        .expect("pad on 36")
+        .gain;
+    assert!(gain.is_finite(), "gain {gain}");
+    assert_eq!(gain, 10f32.powf(72.0 / 20.0));
+}
+
+/// Every factory drum kit's pads keep the gains their files store.
+#[test]
+fn factory_kit_pad_gains_are_unchanged() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("presets/factory/drums");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let raw: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let params = Preset::from_json_str(&text).unwrap().into_params();
+        for pad in raw["kit"]["pads"].as_array().unwrap() {
+            let key = pad["key"].as_u64().unwrap() as u8;
+            let level_db = pad["level_db"].as_f64().unwrap_or(0.0) as f32;
+            let gain = params.kit_table.get(key).expect("factory pad").gain;
+            assert_eq!(
+                gain,
+                10f32.powf(level_db / 20.0),
+                "{}: key {key} at {level_db} dB",
+                path.display()
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 120, "pads checked");
+}
+
+/// The three-pad kit as preset JSON, with `value` (JSON) stored for `id` in
+/// key 38's pad, or `id` removed from it when `value` is `None`.
+fn kit_json_with_pad_38(id: &str, value: Option<&str>) -> String {
+    let params = kit_params(&bow_on_pipe_kit(), &three_pad_kit());
+    let mut json = serde_json::to_value(Preset::from_params("Kit", &params)).unwrap();
+    let pad = &mut json["kit"]["pads"][1];
+    assert_eq!(pad["key"], serde_json::json!(38));
+    let values = pad["values"].as_object_mut().unwrap();
+    match value {
+        Some(value) => {
+            values.insert(id.into(), serde_json::from_str(value).unwrap());
+        }
+        None => {
+            values.remove(id);
+        }
+    }
+    json.to_string()
+}
+
+/// `harden-preset-file-input` (N9): a value that overflows to infinity is
+/// skipped, so the pad plays with that parameter at its default.
+#[test]
+fn a_non_finite_pad_value_loads_at_its_default() {
+    let loaded = Preset::from_json_str(&kit_json_with_pad_38("size", Some("1e40")))
+        .unwrap()
+        .into_params();
+    assert_eq!(
+        loaded.kit_table.keys().collect::<Vec<_>>(),
+        vec![36, 38, 42]
+    );
+    let without = Preset::from_json_str(&kit_json_with_pad_38("size", None))
+        .unwrap()
+        .into_params();
+    let (pad, reference) = (
+        loaded.kit_table.get(38).unwrap(),
+        without.kit_table.get(38).unwrap(),
+    );
+    assert_eq!(pad.setup.size, reference.setup.size);
+}
+
+/// A value the preset parser still rejects (an integer parameter far out of
+/// range) leaves that pad's key empty and every other pad playing.
+#[test]
+fn a_pad_the_parser_rejects_leaves_only_its_key_empty() {
+    let loaded = Preset::from_json_str(&kit_json_with_pad_38("exciter", Some("1e10")))
+        .unwrap()
+        .into_params();
+    assert_eq!(loaded.kit_table.keys().collect::<Vec<_>>(), vec![36, 42]);
+    // The kit still holds the pad as the file had it.
+    assert!(loaded.kit.read().unwrap().pad(38).is_some());
+    let peak = |frames: Vec<(f32, f32)>| frames.iter().fold(0.0f32, |m, &(l, _)| m.max(l.abs()));
+    let params = Preset::from_json_str(&kit_json_with_pad_38("exciter", Some("1e10")))
+        .unwrap()
+        .into_params();
+    assert!(peak(render(params, 36, 4_800)) > 0.0, "key 36 is silent");
+    let params = Preset::from_json_str(&kit_json_with_pad_38("exciter", Some("1e10")))
+        .unwrap()
+        .into_params();
+    assert_eq!(peak(render(params, 38, 4_800)), 0.0, "key 38 plays");
 }

@@ -107,11 +107,11 @@ Each object is an algorithmic modal resonator generator with curated **character
   - Presets and projects saved before this stage load with Softness 0 and Asymmetry 0, close to their old hard clip. **Host automation of Diode Softness recorded before it plays back with a different knee** (BREAKING).
 - **Inline help**: every control has a small ⓘ badge after its label. Hover the badge (not the control) for a one- or two-sentence explanation; exciter and object controls explain themselves for the selected model. Selectors explain the selected option (a trial feature).
 - **No DC at the output**: bowed and slow-contact notes push the resonators to one side while they play. A 10 Hz high-pass on the voices' mix, before the master drive, removes that offset (30 Hz loses 0.05 dB), so the drives and the clipper bite both halves of the wave evenly and the host gets no DC.
-- **Post chain**: per-channel 4-pole ladder filter → Lorenz drive (dual-mono, so the stereo image survives), plus the FEM body resonance added in parallel on the mono sum → HRTF spread → Space (Factory / Spring / Echo) → oversampled diode clipper → limiter. **BODY** (0–5) sets the body's mix level; **Chassis Volume** only sets its size (larger = lower resonances, which also ring a little louder at the same BODY). Cutoff, resonance and master drive are smoothed at audio rate (~20 ms) with a first-call snap, so static settings are unchanged.
+- **Post chain**: per-channel 4-pole ladder filter → Lorenz drive (dual-mono, so the stereo image survives), plus the FEM body resonance added in parallel on the mono sum → HRTF spread → Space (Factory / Spring / Echo) → oversampled diode clipper → limiter. **BODY** (0–5) sets the body's mix level; **Chassis Volume** only sets its size (larger = lower resonances, which also ring a little louder at the same BODY). Cutoff, resonance, master drive, BODY and Space Amount are smoothed at audio rate (~20 ms) with a first-call snap, so static settings are unchanged. Changing Space mode crossfades the old and new effects over 20 ms and empties the one you left, so it never cuts a tail or replays an old one; Spread Width fades in from 0 over its first 5 %. Echo Delay Time (and the synced division), Factory Size and Spring Tank Size glide to a new value like varispeed tape (the read head never runs faster than twice real time) instead of jumping, and settle on the exact delay.
 - **Echo**: Machinery Movement sweeps the delay smoothly (interpolated reads, no zipper). High Frequency Damping darkens the repeats, more with each one, without changing their level: 0 leaves them full-range, 1 rolls them off above about 1.5 kHz.
 - **Tempo sync**: off by default. `sync_rate < 0.05` (shown as "Off") keeps the Echo free-running on Delay Time. Above it, six musical divisions (1/16 → 2/1, shown by name) drive the delay from the host tempo when the host reports one. A division longer than the echo's 0.8 s is halved until it fits, so it stays on the beat (1/1 at 120 BPM plays as 1/4).
 - **Per-voice modulation**: damping, brightness, strike position, coupling, position wander and its rate, position envelope, and fundamental anchor automate through to held notes; released tails keep their note-on values so decays stay consistent.
-- **Strike position movement**: **Position Envelope** moves the strike point with the note's force envelope (up to half the bar at full envelope), so a strike or a bow swell sweeps the timbre. **Wander** adds a slow drift at its own **Wander Rate** (0.1–5 Hz). Older presets and saved DAW projects that used Position Envelope as the wander's rate load as the equivalent Wander Rate.
+- **Strike position movement**: **Position Envelope** moves the strike point with the note's force envelope (up to half the bar at full envelope), so a strike or a bow swell sweeps the timbre. **Wander** adds a slow drift at its own **Wander Rate** (0.1–5 Hz); its whole range acts (the drift's depth is half its value, up to ±0.5 of the bar). Older presets and saved DAW projects that used Position Envelope as the wander's rate load as the equivalent Wander Rate, and those saved before Wander's whole range acted load with their value doubled, the drift they had. **Host automation of Wander recorded before that plays back with half the drift** (BREAKING).
 - **Release snap**: releasing a bowed, scraped or dragged note snaps the object free of the friction and can ring out louder than the held note (up to about +30 dB on the default patch). It is kept as a feature; a control to tame it is on the roadmap.
 
 **Loudness.**
@@ -237,7 +237,8 @@ CORROSION_WINDOWS_TARGET=x86_64-pc-windows-gnu scripts/bundle.sh windows
 # Offline debug renderer (suites: family, rust, damage, aliasing, all)
 cargo run --target x86_64-unknown-linux-gnu --bin render -- --suite all
 
-# Render all presets to stereo WAVs + manifest in output/, through the plugin's
+# Render the 214 factory presets (subfolders included) to stereo WAVs named
+# <folder>__<name>.wav + manifest in output/, through the plugin's
 # own output path (voices, drive, post chain, output gain, limiter). Defaults:
 # note 60, velocity 127, released at 1 s, 2 s long, 48 kHz. Options: --note,
 # --velocity, --note-off, --duration, --sample-rate, --contains, --limit, --out-dir
@@ -259,7 +260,8 @@ The repository's `.cargo/config.toml` defaults unqualified `cargo` commands to `
 If you have the tools installed, the local validation flow is:
 
 ```bash
-# Full local verification lane that mirrors the Linux CI
+# CI's Linux checks job, the notices check and a Linux bundle (not the validators,
+# the web and Wiki jobs, or Windows/macOS: see the script's header)
 ./scripts/verify-local.sh
 
 # Or run the major steps manually
@@ -282,7 +284,7 @@ scripts/bundle.sh linux release
 - **bundle**: VST3 and CLAP built on each platform's own runner (macOS universal and ad-hoc signed), their layout checked, then validated with clap-validator and pluginval;
 - **nightly**: after a fully green run on `main`, the `nightly` pre-release is replaced with that commit's six zips. Runs on `dev` and pull requests never publish, and a failing run leaves the previous nightly in place.
 
-DAW smoke tests (`tests/daw/`) remain manual. The aliasing tests assert the whole chain at Render stays under −18 dB (`offline::tests::render_mode_alias_ratio_stays_within_budget`; the Lorenz drive isn't oversampled), that Render beats Eco (`higher_quality_reduces_alias_ratio`), and that the clipper alone, with and without the hard clamp after it, folds a 5 kHz tone at twice the ceiling back at least 40 dB down in Normal and 60 dB in Render (`clipper_alias_bounds_hold`, `clipper_alias_bounds_hold_through_the_hard_clamp`). The factory bank tests check counts, determinism, a quality floor for every preset and drum pad, and each folder's character.
+DAW checks remain manual: `docs/REAPER_TESTING.md` has the recipe for loading the plugin in REAPER from a Linux machine. The aliasing tests assert the whole chain at Render stays under −18 dB (`offline::tests::render_mode_alias_ratio_stays_within_budget`; the Lorenz drive isn't oversampled), that Render beats Eco (`higher_quality_reduces_alias_ratio`), and that the clipper alone, with and without the hard clamp after it, folds a 5 kHz tone at twice the ceiling back at least 40 dB down in Normal and 60 dB in Render (`clipper_alias_bounds_hold`, `clipper_alias_bounds_hold_through_the_hard_clamp`). The factory bank tests check counts, determinism, a quality floor for every preset and drum pad, and each folder's character.
 
 Benchmarks are local and manual: `cargo bench --no-default-features --target x86_64-unknown-linux-gnu --bench performance` measures voice rendering, stochastic excitation, post-processing and offline rendering. Run-to-run noise is ±10–15 %; compare within one run (`scripts/bench_ratios.py`).
 
@@ -292,7 +294,7 @@ Benchmarks are local and manual: `cargo bench --no-default-features --target x86
 - **No locks / blocking / I/O / logging** in the audio callback. The kit's pad table is a seqlock read without locking; editor notes arrive through a lock-free ring.
 - **Fixed voice array**: 16 `Voice` instances (`MAX_VOICES`), each owning all 16 exciter structs (allocation-free dispatch).
 - **Denormal + NaN/Inf guards** at every voice boundary; non-finite peak holds sort as quietest within their stealing tier, so a corrupted voice is reclaimed.
-- **Per-buffer parameter setters**: post-chain parameters update once per buffer (not per sample), with audio-rate one-pole smoothers (~20 ms, first-call snap) inside the ladder filter, the Lorenz drive, and the master drive and output gain paths.
+- **Per-buffer parameter setters**: post-chain parameters update once per buffer (not per sample), with audio-rate one-pole smoothers (~20 ms, first-call snap) inside the ladder filter, the Lorenz drive, the BODY and Space Amount mixes, and the master drive and output gain paths; a Space mode change is a 20 ms crossfade.
 
 ## Docs
 
@@ -325,7 +327,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 - **MSEG PingPong** loops between the chosen loop stages instead of always Decay → Sustain.
 - **Real stick-slip for the Bow**: today the bow never sticks; a real stick-slip needs the bowed chord presets re-voiced by ear.
 - **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
-- **The web editor at a device pixel ratio above 1** (HiDPI laptops, phones): the canvas is cut off and blurry.
 
 **Left open by the 2026-07-07 review:**
 
@@ -335,29 +336,12 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **From the 2026-11-14 code review:**
 
-- **Critical (C1):** Pneumatic Jet, Electromagnetic Hum and Particle Rain never stop if Env Sustain is 0 and the note is released before the decay ends; with a low sustain, Release also lasts longer than set.
-- **Space** (R1, R2): switching the Space mode away and back replays a stale Factory tail and cuts the wet signal at once; Space Amount steps once per block instead of gliding.
-- **Width** (R3) drops 3.7 dB as it leaves 0.
-- **Sample rate** (R4): Listener Proximity and the spring's dispersion sound different at 44.1, 48 and 96 kHz.
-- **Corrugated Drag** (R5) loses ridge-rate precision on notes held for a minute or more.
 - **To decide by ear:** Drone mode's forced loop steps the friction envelope from sustain to peak every MSEG Decay (R6); the Lorenz drive folds loud peaks back down (R8).
-- **Input hardening** (R7, N9, N11): clamp a kit pad's level from files, skip a bad pad instead of panicking, and limit the size of imported files.
-- **Clicks and zipper** (O5, O9): Echo Delay Time, Factory Size and Spring Tank Size jump their delays; changing Quality clears the clipper's filters.
-- **Performance** (O1–O4): the post chain is reconfigured every block, and the FEM body, the filter's drift and the strike-position wander compute per sample what could be cached.
-- **Code health** (O6–O8, N1–N8, N10): split the largest files, merge the duplicated mono and stereo render paths, and the smaller tidy-ups the review lists.
+- **Code health** (O6, O7): split the largest files and merge the duplicated mono and stereo render paths.
 
 **Found while writing the Internals wiki (2026-11-19):**
 
-- **Bow's Roughness** ripple aliases, at a different pitch at each sample rate.
-- **Wire Stiffness** (Wire Brush) changes the level, not the tone its help describes.
-- **Pos Wander** does nothing more in the top half of its range.
-- **The web app's diode dot** never lights.
-- **The Lookahead limiter** replays old samples right after a switch from Hard.
 - **Spread Width's help** says higher is wider; the code narrows.
-- **Metal Chain's Spread** is dead below 50 ms.
-- **A Kit preset saved with no pads** loads as Tonal (to decide).
-- **Tools:** `render_presets` finds no presets by default, and the `nightly` release doesn't wait for the web and Wiki jobs.
-- About 30 stale comments and doc passages, listed in the backlog.
 
 **Deferred features:**
 

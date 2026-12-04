@@ -37,6 +37,7 @@ Corrosion keeps loading presets made by older versions, and makes them sound as 
 - **Diode stage:** presets from before **Asymmetry** existed load with **Softness** and **Asymmetry** at 0, the hard, symmetric clip they had.
 - **Onset Level:** presets from before it existed get the level their **Onset** used to set.
 - **Wander Rate:** presets from before it existed get the rate their **Pos Env** used to set, and Pos Env 0.
+- **Pos Wander:** its whole range now acts (the top half used to do nothing), so the same drift sits at twice the value. Older presets load with their value doubled, the drift they always had.
 - **Kit mode:** presets that used the old Kit mode, which mapped keys to objects, load in **Tonal**.
 
 Nothing is rewritten on disk: the conversion happens each time the preset loads. Save it again to store it in the current form.

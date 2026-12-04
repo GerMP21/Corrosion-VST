@@ -206,6 +206,7 @@ jobs:
           sleep 1
           node scripts/site.cjs http://127.0.0.1:8787/
           node scripts/smoke.cjs http://127.0.0.1:8787/
+          node scripts/dpr.cjs http://127.0.0.1:8787/
           node scripts/features.cjs http://127.0.0.1:8787/ ../presets/factory/bass/tank_boom_bass.corrosion-preset
 
   # The user guide (`add-user-guide`): its checks (twins, coverage, Spanish
@@ -369,9 +370,11 @@ jobs:
           if-no-files-found: error
 
   # Replace the rolling `nightly` pre-release with this commit's six zips,
-  # after every job passed, on pushes to main and manual runs on main.
+  # after every job passed (bundle, which needs checks and runs the
+  # validators, plus the web app and the user Wiki), on pushes to main and
+  # manual runs on main.
   nightly:
-    needs: bundle
+    needs: [bundle, web, guide]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     # Publishing runs never overlap; the newest publishes last.

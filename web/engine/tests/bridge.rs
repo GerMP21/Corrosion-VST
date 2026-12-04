@@ -132,7 +132,7 @@ fn a_kit_edited_in_the_editor_reaches_the_engine() {
     let mut page = Page::new();
     let params = page.bridge.params().clone();
     let pad = corrosion::kit::KitPad::from_params(48, &params, 0, 0.0);
-    params.kit_table.set(48, Some(pad.build()));
+    params.kit_table.set(48, pad.build());
     params.kit.write().unwrap().set(pad);
     page.sync();
     // Kit mode: the pad's key plays, a key without a pad doesn't.

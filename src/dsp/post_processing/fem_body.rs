@@ -25,6 +25,21 @@ pub struct FemBodyResonator {
     /// they are the original values at 48 kHz.
     decay: [f32; 8],
     force_gain: f32,
+
+    /// Per-mode constants of `process`, rebuilt when the controls or the
+    /// rate change instead of every sample: the feedback weights
+    /// `a = 2 − ω² − decay` and `b = 1 − decay` (with `ω = 2π·f0 / fs`),
+    /// the output weight `1/(i + 1)`, and the material's output gain.
+    /// Computed in the order `process` used to, so the output is
+    /// bit-identical (`trim-post-chain-per-sample-work`).
+    feedback: [f32; 8],
+    feedback_delayed: [f32; 8],
+    inv_index: [f32; 8],
+    material_gain: f32,
+    /// Test-only switch: `true` runs the old per-sample arithmetic, to prove
+    /// the precomputed path bit-identical (`trim-post-chain-per-sample-work`).
+    #[cfg(test)]
+    pub(crate) legacy_arithmetic: bool,
 }
 
 impl FemBodyResonator {
@@ -39,6 +54,12 @@ impl FemBodyResonator {
             sample_rate: 48000.0,
             decay: [0.0; 8],
             force_gain: 0.05,
+            feedback: [0.0; 8],
+            feedback_delayed: [0.0; 8],
+            inv_index: [0.0; 8],
+            material_gain: 0.0,
+            #[cfg(test)]
+            legacy_arithmetic: false,
         };
         body.update_decay();
         body
@@ -74,6 +95,20 @@ impl FemBodyResonator {
         } else {
             0.05 * ratio * ratio
         };
+        self.update_coefficients();
+    }
+
+    /// Rebuilds the per-mode constants from the frequencies, decays,
+    /// material and rate.
+    fn update_coefficients(&mut self) {
+        for i in 0..8 {
+            let omega_norm = 2.0 * std::f32::consts::PI * self.base_freqs[i] / self.sample_rate;
+            let decay = self.decay[i];
+            self.feedback[i] = 2.0 - omega_norm * omega_norm - decay;
+            self.feedback_delayed[i] = 1.0 - decay;
+            self.inv_index[i] = 1.0 / (i + 1) as f32;
+        }
+        self.material_gain = 0.8 + self.material * 0.4;
     }
 
     fn update_mode_frequencies(&mut self) {
@@ -85,10 +120,34 @@ impl FemBodyResonator {
                 * material_shift
                 / volume_shift;
         }
+        self.update_coefficients();
     }
 
     /// Processes one sample through the body resonance bank.
     pub fn process(&mut self, input: f32) -> f32 {
+        #[cfg(test)]
+        if self.legacy_arithmetic {
+            return self.process_per_sample_arithmetic(input);
+        }
+        let force = input * self.force_gain;
+        let mut sum = 0.0;
+        for i in 0..8 {
+            let new_y =
+                force + self.feedback[i] * self.y[i] - self.feedback_delayed[i] * self.y1[i];
+            self.y1[i] = self.y[i];
+            self.y[i] = new_y.clamp(-10.0, 10.0);
+            sum += self.y[i] * self.material_gain * self.inv_index[i];
+        }
+
+        // Volume only retunes the modes (see `update_mode_frequencies`); the
+        // mix level is set by the post chain's BODY amount.
+        sum.clamp(-1.0, 1.0)
+    }
+
+    /// The arithmetic `process` ran before its constants were precomputed,
+    /// kept to prove the two bit-identical.
+    #[cfg(test)]
+    fn process_per_sample_arithmetic(&mut self, input: f32) -> f32 {
         let mut sum = 0.0;
 
         for i in 0..8 {
@@ -128,6 +187,34 @@ impl Default for FemBodyResonator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The precomputed per-mode constants give the same samples as the old
+    /// per-sample arithmetic, at every material, volume and rate tried.
+    #[test]
+    fn precomputed_coefficients_match_the_per_sample_arithmetic() {
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for (material, volume) in [(0.5, 0.5), (0.0, 1.0), (1.0, 0.0), (0.3, 0.7)] {
+                let make = |legacy: bool| {
+                    let mut body = FemBodyResonator::new();
+                    body.legacy_arithmetic = legacy;
+                    body.set_sample_rate(rate);
+                    body.set_parameters(material, volume);
+                    body
+                };
+                let (mut new, mut old) = (make(false), make(true));
+                let mut noise = crate::dsp::utils::noise::Noise::default();
+                noise.reseed(3);
+                for i in 0..9_600 {
+                    let x = noise.bipolar() * 0.5;
+                    assert_eq!(
+                        new.process(x).to_bits(),
+                        old.process(x).to_bits(),
+                        "{rate} Hz, material {material}, volume {volume}, sample {i}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn larger_chassis_resonates_lower() {

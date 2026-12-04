@@ -442,14 +442,25 @@ fn damage_amount_clamps_to_supported_range() {
     assert_eq!(DamageAmount::new(f32::NAN), DamageAmount::default());
 }
 
+/// The resonator's bank is the one built at the default size with no
+/// Rust, Damage, Thickness, Heat or Sludge (the controls live in the bank,
+/// not in fields of their own).
+fn assert_default_controls(resonator: &ModalResonator, profile: ModalProfileId) {
+    let reference = ModalResonator::with_profile_and_size(profile, SizeScale::default());
+    assert_eq!(resonator.modes.len(), reference.modes.len());
+    for (mode, expected) in resonator.modes.iter().zip(&reference.modes) {
+        assert_eq!(mode.spec.frequency_hz, expected.spec.frequency_hz);
+        assert_eq!(mode.spec.decay_seconds, expected.spec.decay_seconds);
+        assert_eq!(mode.spec.gain, expected.spec.gain);
+    }
+}
+
 #[test]
 fn default_resonator_uses_explicit_pipe_profile() {
     let resonator = ModalResonator::default();
 
     assert_eq!(resonator.profile, ModalProfileId::Pipe);
-    assert_eq!(resonator.size_scale, SizeScale::default());
-    assert_eq!(resonator.rust_amount, RustAmount::default());
-    assert_eq!(resonator.damage_amount, DamageAmount::default());
+    assert_default_controls(&resonator, ModalProfileId::Pipe);
     assert_eq!(resonator.modes.len(), PIPE_MODAL_PROFILE_MODES.len());
 
     let first_mode = resonator.modes.first().expect("pipe profile has modes");
@@ -494,7 +505,7 @@ fn plate_profile_is_available_through_shared_profile_system() {
     assert_eq!(profile.id, ModalProfileId::Plate);
     assert_eq!(profile.modes.len(), PLATE_MODAL_PROFILE_MODES.len());
     assert_eq!(resonator.profile, ModalProfileId::Plate);
-    assert_eq!(resonator.size_scale, SizeScale::default());
+    assert_default_controls(&resonator, ModalProfileId::Plate);
     assert_eq!(resonator.modes.len(), PLATE_MODAL_PROFILE_MODES.len());
 }
 
@@ -573,7 +584,7 @@ fn tank_profile_is_available_through_shared_profile_system() {
     assert_eq!(profile.id, ModalProfileId::Tank);
     assert_eq!(profile.modes.len(), TANK_MODAL_PROFILE_MODES.len());
     assert_eq!(resonator.profile, ModalProfileId::Tank);
-    assert_eq!(resonator.size_scale, SizeScale::default());
+    assert_default_controls(&resonator, ModalProfileId::Tank);
     assert_eq!(resonator.modes.len(), TANK_MODAL_PROFILE_MODES.len());
 }
 

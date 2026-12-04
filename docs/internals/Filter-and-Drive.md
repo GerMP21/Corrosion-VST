@@ -9,17 +9,17 @@ For the routing around them, see [Post Chain](Post-Chain).
 ```mermaid
 flowchart LR
     mix["voice mix<br/>after the 10 Hz DC blocker"] --> master["apply_drive<br/>Drive (editor: Legacy Drive)"]
-    master --> filt["WdfLadderFilter<br/>Filter Cutoff, Resonance, Component Tolerance"]
+    master --> filt["LadderFilter<br/>Filter Cutoff, Resonance, Component Tolerance"]
     filt --> lor["LorenzDrive<br/>Drive Amount, Bias Starvation, Chaos Depth"]
     lor --> rest["FEM body, spread, Space, diode stage"]
 ```
 
 - `apply_drive` (`src/lib.rs`) runs on both channels of the voice mix, in `Corrosion::render_frame_unlimited`, before the post chain.
-- `WdfLadderFilter` and `LorenzDrive` run per channel as the first two stages of `PostProcessingChain::process`: `drive_left.process(filter_left.process(left))`, and the same on the right.
+- `LadderFilter` and `LorenzDrive` run per channel as the first two stages of `PostProcessingChain::process`: `drive_left.process(filter_left.process(left))`, and the same on the right.
 
 ## The ladder filter
 
-`WdfLadderFilter` (`src/dsp/post_processing/wdf_filter.rs`) is a Moog-style four-pole low-pass. **Despite its name it is not a wave-digital filter** and solves no circuit: it is four cascaded TPT (topology-preserving transform, trapezoidal) one-pole stages with a transistor-style soft clip after each, and a resonance feedback solved without a sample of delay. The name stays for preset and ABI stability.
+`LadderFilter` (`src/dsp/post_processing/ladder_filter.rs`) is a Moog-style four-pole low-pass. It is not a wave-digital filter (it was named `WdfLadderFilter` once) and solves no circuit: it is four cascaded TPT (topology-preserving transform, trapezoidal) one-pole stages with a transistor-style soft clip after each, and a resonance feedback solved without a sample of delay. The name stays for preset and ABI stability.
 
 ### Structure
 
@@ -38,7 +38,7 @@ Per sample, `process` does:
 
 1. **Smoothers.** Cutoff and resonance move toward their targets by a one-pole step (τ 20 ms, `SMOOTHING_TAU_SECONDS`) while they are more than 0.005 Hz or 5e-4 away; then they stop.
 2. **Drift.** If Component Tolerance is above 0, the drift noise advances (see [Component Tolerance](#component-tolerance)).
-3. **Coefficients.** If the cutoff or resonance moved, or the drift is on, `update_coefficients` recomputes `g = tan(π·fc/fs)` and the output compensation.
+3. **Coefficients.** If the cutoff or resonance moved, `update_coefficients` recomputes `g = tan(π·fc/fs)` and the output compensation on this sample. If only the drift is on, it recomputes them every 4th sample (`DRIFT_REFRESH_INTERVAL`, `drift_countdown`): the drift moves over 0.3 s, and holding the coefficient for 4 samples keeps every 50 ms window within 0.046 dB of a per-sample refresh (`control_rate_drift_tracks_the_per_sample_drift`; 16 samples moved one window in 200 by 0.119 dB, which is why it isn't 16). That saves three `tan` calls in four per channel while Component Tolerance is on.
 4. **Input jitter.** With tolerance on and a non-zero input, `noise × tolerance × 0.001` is added to the input.
 5. **Feedback solve.** With `G = g/(1 + g)` and `k = 4·resonance/0.9`, the linear cascade's last output is `y₄ = G⁴·u + Σ`, where `Σ` folds the four integrator states (`acc·G + (1 − G)·s`). Solving `u = x − k·y₄` gives `u = (x − k·Σ)/(1 + k·G⁴)`. No unit delay sits in the loop.
 6. **Four stages.** Each stage is `v = (in − s)·G; y = v + s; s ← y + v`, a unity-DC-gain one-pole whose −3 dB point is at the cutoff. The integrator state keeps the linear `y`; only the value passed to the next stage goes through `transistor_saturate`, so the saturator can't latch the state.
@@ -55,7 +55,7 @@ Per sample, `process` does:
 | Nyquist guard | `fc ≤ 0.49·fs` (`MAX_CUTOFF_RATIO`), applied in `update_coefficients`, so a later drop in sample rate is covered too |
 | Prewarp | `g = tan(π·fc/fs)` |
 
-The Brightness macro's factor ranges from ×0.5 to ×2, one octave each way. (The comments next to `filter_cutoff_factor` in `src/lib.rs` say ±2 octaves; the formula gives ±1.)
+The Brightness macro's factor ranges from ×0.5 to ×2, one octave each way.
 
 Because `g = tan(π·fc/fs)` is the bilinear prewarp and each stage has unity DC gain, the set cutoff is each stage's −3 dB frequency at every sample rate (`cutoff_tracks_displayed_frequency`: four stages at 1 kHz give (1/√2)⁴ ≈ 0.25, within 0.20–0.30), and the default 20 kHz is stable at 44.1 and 48 kHz (`default_cutoff_does_not_rail_at_48k`, `cutoff_sweep_through_quarter_sample_rate_is_stable`, `cutoff_above_nyquist_is_clamped`).
 
@@ -74,7 +74,7 @@ Component Tolerance (0–1, default 0) makes the components drift:
 
 - **Drift.** `Noise::bipolar()` (uniform in −1..1) is smoothed by a one-pole with τ 0.3 s (`DRIFT_TAU_SECONDS`) and scaled by `drift_norm = √(3·(2 − k)/k)`, which brings the smoothed noise back to unit variance. The cutoff becomes `fc·max(0.1, 1 + tolerance·0.3·drift)` (`DRIFT_DEPTH` 0.3: one standard deviation moves the cutoff 30 % at full tolerance).
 - **Jitter.** `noise × tolerance × 0.001` is added to the input, only while the input is non-zero, so silence stays silence (`tolerance_adds_nothing_to_silence`).
-- At 0 the cutoff is exactly the set value. `component_tolerance_drifts_the_cutoff` checks that full tolerance widens the 50 ms level spread of noise through a resonant 1.5 kHz low-pass by at least 2 dB.
+- At 0 the cutoff is exactly the set value. `process` only refreshes the coefficients while the cutoff or resonance move or the tolerance is above 0, so `set_parameters` refreshes them itself when the tolerance changes: back at 0, the exact cutoff applies from that block on (`tolerance_back_to_zero_restores_the_exact_cutoff`). Nothing else would: the plugin doesn't call `set_sample_rate` every block. `component_tolerance_drifts_the_cutoff` checks that full tolerance widens the 50 ms level spread of noise through a resonant 1.5 kHz low-pass by at least 2 dB.
 - The noise generator is seeded with 0 in `new()` and reseeded by `reset()`, so renders are deterministic, and both channels' filters draw the same drift sequence.
 
 ### Smoothing and reset
@@ -148,7 +148,7 @@ Bias Starvation (0–1, default 0) starves the drive's input gain while the attr
 
 ### Clamps that act on the dry signal
 
-The final clamp to ±1 applies to the crossfaded result, dry share included. So as soon as Drive Amount is above 0.001, any voice-mix sample above ±1 is hard-clipped here, at the host rate, before the diode stage sees it.
+The final clamp to ±1 applies to the crossfaded result, dry share included. So as soon as Drive Amount is above 0.001, any voice-mix sample above ±1 is hard-clipped here, at the host rate, before the diode stage sees it. These clamps, like the filter's saturators, are guards against runaway values, not the protection stage: the diode stage is the designed clipper ([Post-Chain](Post-Chain#traps)).
 
 ## Aliasing
 
@@ -166,7 +166,7 @@ None of these three stages is oversampled; only the diode stage is (see [Output 
 
 ## Source files
 
-- [`src/dsp/post_processing/wdf_filter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/wdf_filter.rs): `WdfLadderFilter`, the zero-delay ladder with saturators, drift and smoothing, and its tests.
+- [`src/dsp/post_processing/ladder_filter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/ladder_filter.rs): `LadderFilter`, the zero-delay ladder with saturators, drift and smoothing, and its tests.
 - [`src/dsp/post_processing/lorenz_drive.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/lorenz_drive.rs): `LorenzDrive`, the attractor, Chaos Depth, Bias Starvation, the tube curve and the crossfade, and their tests.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `apply_drive` and `drive_shape` (the master drive), the drive smoother, and the macro bias (`resolve_macro_bias`).
 - [`src/dsp/utils/noise.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/noise.rs): the deterministic `Noise` generator behind Component Tolerance.

@@ -850,7 +850,7 @@
       "slots": [
         {
           "group": "Wire brush cluster",
-          "help": "Stiffness of the wires (brush wires or spring coils, by model). Higher sounds brighter and tighter.",
+          "help": "Stiffness of the wires: on the Wire Brush, higher strikes harder, louder and a little brighter; on the Spring, higher sounds brighter.",
           "label": "Wire Stiffness",
           "max": "1",
           "min": "0",
@@ -3275,7 +3275,7 @@
       "controls": [
         {
           "group": "Space",
-          "help": "Stiffness of the wires (brush wires or spring coils, by model). Higher sounds brighter and tighter.",
+          "help": "Stiffness of the wires: on the Wire Brush, higher strikes harder, louder and a little brighter; on the Spring, higher sounds brighter.",
           "label": "Wire Stiffness",
           "shown": "space:spring"
         }

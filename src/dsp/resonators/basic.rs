@@ -1,10 +1,10 @@
-//! Algorithmic resonator implementations following the detailed specifications.
-//!
-//! Each resonator type has its own unique physical model:
-//! - Pipe: 1D cylindrical waveguide with stiffness dispersion
-//! - Plate: 2D Kirchhoff-Love plate modes
-//! - Tank: 3D cylindrical shell + Helmholtz cavity
-//! - Chain: Chaotic weakly-coupled oscillators
+//! Mode generators (`ResonatorAlgorithm`): each writes an object's modal bank
+//! (frequency, decay, gain per mode) at note-on from a closed formula, not a
+//! simulation:
+//! - Pipe: a stiff tube's stretched harmonic series, `n·f·√(1 + B·n²)`
+//! - Plate: a Kirchhoff plate's `(m, n)` grid, `K·(m² + (n·aspect)²)`
+//! - Tank: one cavity (Helmholtz) mode plus evenly spaced shell modes
+//! - Chain: a cluster of link resonances with a golden-ratio scatter
 //!
 //! Extended resonators also have dynamic behaviors:
 //! - TautCable: Real-time tension modulation
@@ -235,8 +235,9 @@ impl ResonatorAlgorithm for TankResonator {
     }
 }
 
-/// Chain resonator with chaotic weakly-coupled oscillators.
-/// Uses Gaussian Orthogonal Ensemble for chaotic frequencies.
+/// Chain resonator: a cluster of loosely related link resonances.
+/// Its modes are spaced 0.15 × base apart and scattered by a golden-ratio
+/// sequence (`GOLDEN_STEP`) that Instability scales.
 #[derive(Clone, Debug)]
 pub struct ChainResonator {
     /// Base frequency range

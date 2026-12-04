@@ -612,18 +612,6 @@ const RING_EXACT_INTERVAL: u32 = 8;
 /// Modal resonator assembled from a profile and control transforms.
 pub struct ModalResonator {
     pub(crate) profile: crate::dsp::ModalProfileId,
-    #[allow(dead_code)]
-    pub(crate) size_scale: crate::dsp::SizeScale,
-    #[allow(dead_code)]
-    pub(crate) rust_amount: crate::dsp::RustAmount,
-    #[allow(dead_code)]
-    pub(crate) damage_amount: crate::dsp::DamageAmount,
-    #[allow(dead_code)]
-    pub(crate) thickness_amount: crate::dsp::ThicknessAmount,
-    #[allow(dead_code)]
-    pub(crate) heat_amount: crate::dsp::HeatAmount,
-    #[allow(dead_code)]
-    pub(crate) sludge_amount: crate::dsp::SludgeAmount,
     pub(crate) modes: Vec<SecondOrderMode>,
     interaction_bus: crate::dsp::BidirectionalInteractionBus,
     /// Per-sample dynamic behavior (cable/sheet); `None` for static objects.
@@ -788,12 +776,6 @@ impl ModalResonator {
     fn with_note_capacity(profile_id: crate::dsp::ModalProfileId) -> Self {
         Self {
             profile: profile_id,
-            size_scale: crate::dsp::SizeScale::default(),
-            rust_amount: crate::dsp::RustAmount::default(),
-            damage_amount: crate::dsp::DamageAmount::default(),
-            thickness_amount: crate::dsp::ThicknessAmount::default(),
-            heat_amount: crate::dsp::HeatAmount::default(),
-            sludge_amount: crate::dsp::SludgeAmount::default(),
             modes: Vec::with_capacity(MAX_MODES),
             interaction_bus: crate::dsp::BidirectionalInteractionBus::with_capacity(MAX_MODES),
             dynamics: Dynamics::None,
@@ -994,12 +976,6 @@ impl ModalResonator {
 
         Self {
             profile: profile.id,
-            size_scale,
-            rust_amount,
-            damage_amount,
-            thickness_amount,
-            heat_amount,
-            sludge_amount,
             modes,
             interaction_bus,
             dynamics: Dynamics::None,
@@ -1235,12 +1211,6 @@ impl ModalResonator {
         );
 
         self.profile = profile_id;
-        self.size_scale = crate::dsp::SizeScale::default();
-        self.rust_amount = crate::dsp::RustAmount::default();
-        self.damage_amount = crate::dsp::DamageAmount::default();
-        self.thickness_amount = crate::dsp::ThicknessAmount::default();
-        self.heat_amount = crate::dsp::HeatAmount::default();
-        self.sludge_amount = crate::dsp::SludgeAmount::default();
         self.interaction_bus.reset(self.modes.len());
         // The modes start at rest.
         self.ring = RingTracking::default();
@@ -1372,6 +1342,18 @@ impl ModalResonator {
         self.interaction_bus
             .state
             .set_envelope_offset(amount, envelope);
+    }
+
+    /// The per-mode strike-position weights in use (test-only).
+    #[cfg(test)]
+    pub(crate) fn strike_weights(&self) -> &[f32] {
+        &self.interaction_bus.mode_coefficients
+    }
+
+    /// The strike-position weights' test-only switch to the old path.
+    #[cfg(test)]
+    pub(crate) fn set_weight_recurrence(&mut self, enabled: bool) {
+        self.interaction_bus.recurrence_enabled = enabled;
     }
 
     /// The effective strike position after the last update (base position,
@@ -1750,17 +1732,7 @@ impl ResonatorCore for ModalResonator {
             * (sample_rate as f32 / REFERENCE_SAMPLE_RATE);
         self.interaction_bus.state.resonator_displacement = interaction_displacement;
 
-        match self.profile {
-            crate::dsp::ModalProfileId::Pipe => mode_sum,
-            crate::dsp::ModalProfileId::Plate => mode_sum,
-            crate::dsp::ModalProfileId::Tank => mode_sum,
-            crate::dsp::ModalProfileId::Chain => mode_sum,
-            crate::dsp::ModalProfileId::IBeam => mode_sum,
-            crate::dsp::ModalProfileId::TautCable => mode_sum,
-            crate::dsp::ModalProfileId::CoilSpring => mode_sum,
-            crate::dsp::ModalProfileId::SheetMetal => mode_sum,
-            crate::dsp::ModalProfileId::IndustrialCog => mode_sum,
-        }
+        mode_sum
     }
 
     fn process_sample_stereo(

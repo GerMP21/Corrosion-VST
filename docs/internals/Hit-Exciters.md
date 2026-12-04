@@ -154,7 +154,7 @@ A cloud of short impulses, like the wires of a brush hitting one after another. 
 |---|---|---|
 | Wire Density | 10–130, 46 (rounded) | number of impulses `N` (code clamp 1–5 000) |
 | Spread Duration | 10–250 ms, 130 | time over which they fall |
-| Brush Wire Stiffness | 0–1, 0.3 | nominally a high-pass cutoff, `100 + 4000·stiffness` Hz; in effect a level (see the trap below) |
+| Brush Wire Stiffness | 0–1, 0.3 | the strike's force: a filter cutoff `100 + 4000·stiffness` Hz that acts as a level (see below) |
 | Amplitude Randomization | 0–1, 0.3 | per-impulse amplitude spread |
 
 Global Speed divides Spread Duration and Roughness multiplies Amplitude Randomization ([Exciters](Exciters#global-exciter-controls-pressure-speed-roughness)).
@@ -163,7 +163,7 @@ Global Speed divides Spread Duration and Roughness multiplies Amplitude Randomiz
 
 **Per sample:** every impulse whose time has passed fires (a cursor, `next_impulse_index`, avoids rescanning); their amplitudes are summed and their amplitude-weighted fractional time becomes the `early` of a `rate::EventSplitter`. The sum goes through a one-pole filter meant as a high-pass, whose coefficient is derived at the 48 kHz step, is **half-wave rectified** (`max(0)`), and is scaled by `fs / 48 000` so each impulse keeps its area. The brush is done once the spread has passed and every impulse has fired.
 
-**Trap: Brush Wire Stiffness is a level control, not a tone control.** The filter is `y = α·(y₋₁ + x − x₋₁)` with `α = dt / (RC + dt)`, the low-pass form of the coefficient (a high-pass at the cutoff would use `RC / (RC + dt)`). With so small an `α`, an impulse of size `A` comes out as one sample of `α·A` followed by negative samples, which the rectifier removes. `α` is 0.013 at stiffness 0, 0.145 at the default 0.3 and 0.349 at 1, so the control spans about 29 dB of level and leaves the impulse shape alone (measured on the struct: a single impulse gives 0.0129, 0.1454 and 0.3489). The code comment promises "brighter, sharper"; changing it to a real high-pass would change every brush preset's level and timbre. The output is also one-signed, so a dense brush pushes the object off its rest position a little.
+**Brush Wire Stiffness is a level control, by choice.** The filter is `y = α·(y₋₁ + x − x₋₁)` with `α = dt / (RC + dt)`, the low-pass form of the coefficient (a high-pass at the cutoff would use `RC / (RC + dt)`). With so small an `α`, an impulse of size `A` comes out as one sample of `α·A` followed by negative samples, which the rectifier removes. `α` is 0.013 at stiffness 0, 0.145 at the default 0.3 and 0.349 at 1, so the control spans about 29 dB of level and leaves the impulse shape alone (measured on the struct: a single impulse gives 0.0129, 0.1454 and 0.3489). On a whole note (Plate C3, velocity 100) that is −32.2, −15.6 and −13.5 dBFS at 0, 0.3 and 1, with a slight brightening (energy above 2 kHz 0.00 → 0.24 %). A true high-pass (`RC / (RC + dt)`) was tried and is inert: the rectifier drops exactly the negative tail with which a high-pass removes the impulse's lows (the level stays within 0.5 dB and the tone doesn't move). An area-preserving low-pass that rounds each impulse with soft wires brightened only between 0 and 0.3 and moved the brush presets by up to +18 dB. So the control keeps its sound and its help and the Wiki describe it as the brush's force (`wire_stiffness_sets_the_strikes_force`). The output is also one-signed, so a dense brush pushes the object off its rest position a little.
 
 ## Metal Pipe
 
@@ -197,7 +197,7 @@ A dropped chain: several links fall, each strikes the object once with a Hertzia
 |---|---|---|
 | Link Count | 3–15, 9 (rounded) | number of links (code clamp 2–20) |
 | Chain Mass | 0.2–1.4, 0.8 | each link's mass, and how deep it dents the surface |
-| Drop Envelope Spread | 40–400 ms, 220 | when the last link drops (code clamp 50–1 000, so 40 acts as 50) |
+| Drop Envelope Spread | 40–400 ms, 220 | when the last link drops (the code clamps to 40–1 000 ms, so the whole host range acts; `the_bottom_of_the_drop_spread_range_acts`) |
 | Internal Rattle | 0–1, 0.3 | level of the rattle noise |
 | Rattle Color | 0–1, 0.3 | rattle high-pass cutoff, `200 + 3000·color` Hz |
 

@@ -14,11 +14,25 @@ pub fn mode_coefficient_1d(mode_index: usize, position: f32) -> f32 {
     (n * PI * p).sin()
 }
 
-// `mode_coefficient_2d` (rectangular plate) and `mode_coefficient_circular`
-// (cog/blade) were specced for higher-fidelity object models but the
-// algorithmic resonator path generates its own per-mode coefficients today.
-// Removed 2026-05-28 as part of the P3.1 dead-code sweep — re-introduce them
-// alongside the upgraded model if a future feature needs them.
+/// `out[i] = sin((i + 1)·π·p)` for every `i`, by the Chebyshev recurrence
+/// `s(n+1) = 2·cos θ·s(n) − s(n−1)` with `θ = π·p`, in `f64`: one `sin` and
+/// one `cos` for the whole bank instead of one `sin` per mode. Its error
+/// grows about linearly with `n` from `f64` rounding, so even at the
+/// largest bank each stored `f32` is within about an `f32` ulp of the
+/// exact value: closer than `mode_coefficient_1d`, whose `f32` argument
+/// `n·π·p` loses about `n` ulps (`trim-post-chain-per-sample-work`).
+fn sine_harmonics(position: f32, out: &mut [f32]) {
+    let theta = std::f64::consts::PI * f64::from(position.clamp(0.0, 1.0));
+    let (sin, cos) = theta.sin_cos();
+    let twice_cos = 2.0 * cos;
+    let (mut previous, mut current) = (0.0f64, sin);
+    for weight in out.iter_mut() {
+        *weight = current as f32;
+        let next = twice_cos * current - previous;
+        previous = current;
+        current = next;
+    }
+}
 
 /// Contact state shared by exciter and resonator. The resonator writes its
 /// displacement and velocity at the strike point every sample, and the voice
@@ -77,9 +91,12 @@ impl InteractionState {
         self.strike_position = position.clamp(0.0, 1.0);
     }
 
-    /// Enable bounded position wandering.
+    /// Enable bounded position wandering. `amount` is Position Wander's
+    /// value (0–1); the depth is half of it, so the whole host range acts
+    /// and the position swings at most ±0.5 (`fix-internals-wiki-findings`;
+    /// the depth used to be the value clamped at 0.5).
     pub fn set_position_wander(&mut self, amount: f32, rate_hz: f32, sample_rate: f32) {
-        self.position_wander_amount = amount.clamp(0.0, 0.5);
+        self.position_wander_amount = 0.5 * amount.clamp(0.0, 1.0);
         self.position_wander_rate = rate_hz / sample_rate * 2.0 * PI;
     }
 
@@ -106,6 +123,9 @@ impl InteractionState {
     }
 
     /// Calculate per-mode excitation coefficients for the current position.
+    /// Allocates; test-only (the audio path refreshes its coefficients in
+    /// place with `update`).
+    #[cfg(test)]
     pub fn calculate_mode_coefficients(&mut self, mode_count: usize) -> Vec<f32> {
         let current_position = self.update_position();
 
@@ -119,10 +139,6 @@ impl InteractionState {
 
         coefficients
     }
-
-    // `update_resonator_state` and `distribute_force_to_modes` allocated a
-    // `Vec<f32>` per call and were never invoked from the audio path. Removed
-    // 2026-05-28 (P3.1).
 }
 
 impl Default for InteractionState {
@@ -143,6 +159,14 @@ pub struct BidirectionalInteractionBus {
     /// lock minimum, mode count). They are a pure function of these, so an
     /// unchanged key skips the per-mode `sin` (`resolve-exciter-tradeoffs`).
     cached_for: Option<(f32, bool, f32, usize)>,
+    /// Whether the last update recomputed the weights for a new position.
+    /// Two in a row mean the position is moving (wander, Position
+    /// Envelope), and the weights come from a recurrence.
+    position_moving: bool,
+    /// Test-only switch: `false` computes every weight with
+    /// `mode_coefficient_1d` even while the position moves (the old path).
+    #[cfg(test)]
+    pub(crate) recurrence_enabled: bool,
 }
 
 impl BidirectionalInteractionBus {
@@ -152,6 +176,9 @@ impl BidirectionalInteractionBus {
             state: InteractionState::new(),
             mode_coefficients: Vec::new(),
             cached_for: None,
+            position_moving: false,
+            #[cfg(test)]
+            recurrence_enabled: true,
         }
     }
 
@@ -162,6 +189,9 @@ impl BidirectionalInteractionBus {
             state: InteractionState::new(),
             mode_coefficients: Vec::with_capacity(mode_capacity),
             cached_for: None,
+            position_moving: false,
+            #[cfg(test)]
+            recurrence_enabled: true,
         }
     }
 
@@ -175,6 +205,7 @@ impl BidirectionalInteractionBus {
     /// Initialize buffers for the requested mode count.
     pub fn initialize(&mut self, mode_count: usize) {
         self.mode_coefficients.resize(mode_count, 0.0);
+        self.position_moving = false;
         self.update_coefficients();
     }
 
@@ -190,16 +221,38 @@ impl BidirectionalInteractionBus {
                 count,
             );
             if self.cached_for == Some(key) {
+                self.position_moving = false;
                 return;
             }
+            let position_changed = matches!(self.cached_for, Some(k) if k.0 != current_position);
+            let use_recurrence = position_changed && self.position_moving && self.recurrence_on();
+            self.position_moving = position_changed;
             self.cached_for = Some(key);
-            for (i, coeff) in self.mode_coefficients.iter_mut().enumerate() {
-                *coeff = mode_coefficient_1d(i, current_position);
+            if use_recurrence {
+                sine_harmonics(current_position, &mut self.mode_coefficients);
+            } else {
+                // A still position, or the first sample of a move: exactly
+                // the weights it always had.
+                for (i, coeff) in self.mode_coefficients.iter_mut().enumerate() {
+                    *coeff = mode_coefficient_1d(i, current_position);
+                }
             }
             if self.state.fundamental_lock && !self.mode_coefficients.is_empty() {
                 self.mode_coefficients[0] =
                     self.mode_coefficients[0].max(self.state.fundamental_minimum);
             }
+        }
+    }
+
+    #[inline(always)]
+    fn recurrence_on(&self) -> bool {
+        #[cfg(test)]
+        {
+            self.recurrence_enabled
+        }
+        #[cfg(not(test))]
+        {
+            true
         }
     }
 
@@ -210,10 +263,6 @@ impl BidirectionalInteractionBus {
             self.state.resonator_velocity,
         )
     }
-
-    // `distribute_force` and the backing `per_mode_forces` buffer were never
-    // read on the audio path; per-mode coupling is multiplied inline inside
-    // `ModalResonator::process_sample`. Removed 2026-05-28 (P3.1).
 
     /// Refresh the dynamic interaction state.
     pub fn update(&mut self) {
@@ -231,6 +280,32 @@ impl Default for BidirectionalInteractionBus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The largest bank (`MAX_MODES`), the position swept over 0..1 one
+    /// small step per sample, both ends included: every weight within 1e-5
+    /// of `sin(n·π·p)` in double precision.
+    #[test]
+    fn moving_weights_are_accurate_at_the_largest_bank() {
+        let modes = crate::dsp::resonators::core::MAX_MODES;
+        let mut bus = BidirectionalInteractionBus::with_capacity(modes);
+        bus.state.fundamental_lock = false;
+        bus.initialize(modes);
+        let steps = 20_000;
+        let mut worst = 0.0f64;
+        for step in 0..=steps {
+            bus.state.strike_position = step as f32 / steps as f32;
+            bus.update();
+            let p = f64::from(bus.state.effective_position);
+            for (i, &w) in bus.mode_coefficients.iter().enumerate() {
+                let expected = ((i + 1) as f64 * std::f64::consts::PI * p).sin();
+                worst = worst.max((f64::from(w) - expected).abs());
+            }
+        }
+        assert!(
+            worst <= 1e-5,
+            "worst weight error {worst:.2e} over {modes} modes"
+        );
+    }
 
     #[test]
     fn mode_coefficient_center() {

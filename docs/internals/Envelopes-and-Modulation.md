@@ -29,7 +29,7 @@ The same, as a table:
 | Specialty | linear ADSR | fields on `Voice` (`adsr_*`) | Attack, Decay (`env_decay`, 0.01–5 s, 0.3), Sustain (`env_sustain`, 0–1, 0.7), Release |
 | Friction | `MSEG` | `src/dsp/envelopes/mod.rs` | Onset Time and Level, MSEG Attack, Hold, MSEG Decay, MSEG Sustain, MSEG Release, Loop, Start, End, and the Gesture Modifiers |
 
-Attack and Release are shared by the Hit and Specialty families. The envelopes are plain fields and a struct inside each `Voice`, rebuilt at note-on without allocating. All three advance once per sample in `Voice::process_force_envelope`.
+Attack and Release are shared by the Hit and Specialty families. The envelopes are plain fields and a struct inside each `Voice`, rebuilt at note-on without allocating. All three advance once per sample in `Voice::process_force_envelope`. Their times are seconds at any host rate: the MSEG caches its step `1 / rate` in `set_sample_rate`, which the voice calls when it builds a friction note's MSEG and again in `Voice::set_rate` if the host rate changes while it plays (`mseg_times_its_stages_in_seconds_at_96_khz`).
 
 ## Hit: the one-shot AR
 
@@ -44,12 +44,20 @@ A struck model only needs its force to start and stop. The AR rises linearly fro
 Attack rises linearly from 0 to 1, Decay falls linearly to Sustain, Sustain holds while the key is down, Release falls to 0.
 
 - Decay's slope is `(1 − sustain) / decay` per second, so Decay is the time from 1 to Sustain.
-- Release's slope is `sustain / release` per second: Release is the time **from the Sustain level** to 0.
-- A note-off during Attack or Decay goes straight to Release, from wherever the level is, at that same slope.
+- Release is the time **from the level at note-off** to 0, whatever the stage and the Sustain level. `release_force_envelope` stores that level in `adsr_release_from` as it moves Attack, Decay or Sustain to Release, and Release falls at `adsr_release_from / release` per second, as the MSEG ramps from its `release_level`.
+- A note released in Sustain releases from the Sustain level, so its slope is `sustain / release`, the same value the ADSR used before Release started from the note-off level.
+- A note released at level 0 (on its first sample, or with Sustain 0 after Decay ended) goes Idle on the next sample.
+- `note_off` moves the ADSR to Release itself; the Sustain stage just holds the level.
 
-**Trap: Sustain 0 plus an early note-off leaves the voice on forever.** With Sustain at 0 the release slope is 0, so a note released during Attack or Decay never falls: the exciter keeps blowing, humming or raining at the level it had, and the voice never stops rendering (it can only be stolen). More generally, released above Sustain, the release takes `Release · level / Sustain`: Sustain 0.1 and Release 0.5 s, released at the end of Attack, takes 5 s. Measured with `Voice` directly (Pneumatic Jet, Electromagnetic Hum and Particle Rain on the Pipe, default controls but Sustain 0, note-off at 100 ms): all three were still rendering after 20 s, at −14 to −16 dBFS; with Sustain 0.7 all three had stopped. The MSEG doesn't have this problem: its release ramps from the current level over its Release time.
+Why it matters: the slope used to come from the Sustain level alone. With Sustain 0 a note released during Attack or Decay never fell, so its exciter kept blowing, humming or raining and the voice never stopped rendering (it could only be stolen). Released above a low Sustain, the release took `Release · level / Sustain`, ten times Release at Sustain 0.1.
 
-`a_longer_release_keeps_the_jet_blowing` checks that Release reaches the sound.
+Tests:
+- `sustain_zero_released_in_decay_reaches_silence_in_release`: every specialty exciter, Sustain 0, released in Decay, is silent within Release + 10 ms.
+- `sustain_zero_notes_end_after_release`: through `VoiceManager`, Pipe C4, Sustain 0, released at 0.1 s and at 1 s, nothing is left sounding 20 s later.
+- `release_from_above_a_low_sustain_lasts_the_release_time`: Sustain 0.1, released in Decay, silent 0.45–0.55 s after note-off (Release 0.5 s).
+- `a_note_released_in_sustain_is_bit_identical`: the envelope of a note released in Sustain matches the old slope bit for bit.
+- `a_note_released_in_sustain_is_in_release_on_the_next_sample`: the Sustain stage needs no note-off check of its own.
+- `a_longer_release_keeps_the_jet_blowing`: Release reaches the sound.
 
 ## Friction: the six-stage MSEG
 
@@ -135,7 +143,7 @@ Position Wander adds a slow sine to the strike point: `sin(phase) · amount`, wi
 
 | Control | Range, default | Note |
 |---|---|---|
-| Pos Wander (`position_wander`) | 0–1, 0 | `InteractionState::set_position_wander` clamps the amount to **0–0.5** |
+| Pos Wander (`position_wander`) | 0–1, 0 | `InteractionState::set_position_wander` uses **half the value** as the depth (0–0.5), so the whole range acts (`the_top_of_the_wander_range_acts`); it used to clamp the value at 0.5, and the top half did nothing |
 | Wander Rate (`position_wander_rate`) | 0.1–5 Hz, 0.1 | clamped again to 0.1–5 in `set_interaction_params` |
 
 - It is a deterministic sine, not noise: the phase starts at 0 at every note-on (the bus is reset with the bank), so every note wanders the same way.
@@ -143,6 +151,7 @@ Position Wander adds a slow sine to the strike point: `sin(phase) · amount`, wi
 - **Trap:** because of the 0.5 clamp, the upper half of the Pos Wander knob does nothing more than its middle. (The `VoiceControls` doc comment calls it "randomized movement"; it is a sine.)
 - `wander_period_follows_wander_rate` checks the rate.
 - **Migration.** Presets and DAW projects saved before Wander Rate existed load the rate their Position Envelope used to set, `legacy_wander_rate(pe) = 0.1 + 4.9·pe`, with Position Envelope 0 ([Presets and Migrations](Presets-and-Migrations)).
+- **Migration of the depth.** Presets, kit pads and DAW projects saved before the depth became half the value have their Pos Wander doubled on load (`legacy_position_wander(v) = min(2v, 1)`), the depth they had: exact in floating point, so they sound bit-identical. A marker (`extra.position_wander_full_range` in presets, the persisted `position-wander-full-range` field in host state) says a value is already on the new scale ([Presets and Migrations](Presets-and-Migrations)). Host automation can't be migrated: old Pos Wander automation now drifts half as far.
 
 ## Live versus note-on
 

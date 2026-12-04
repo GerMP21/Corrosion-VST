@@ -228,3 +228,45 @@ fn print_preset_block_cost() {
     }
     println!("median {:.0} us", rows[rows.len() / 2].0);
 }
+
+/// The largest diode reduction the engine's report carries over `blocks`
+/// full-size blocks (`fix-internals-wiki-findings`: the report used to stay
+/// at 0, so the web app's dot never lit).
+fn reduction_after(engine: &mut WebEngine, blocks: usize) -> f32 {
+    let mut worst = 0.0f32;
+    for _ in 0..blocks {
+        engine.process(corrosion_web_engine::MAX_BLOCK);
+        worst = worst.max(engine.report().diode_reduction_db);
+    }
+    worst
+}
+
+/// Spec "A loud note lights the web app's dot": a driven Hard Mallet chord
+/// at full velocity, under a low Analog Ceiling (the diode's limit is the
+/// ceiling ÷ 1.3), pushes the diode stage well past its knee.
+#[test]
+fn a_loud_block_reports_the_diode_reduction() {
+    let mut engine = WebEngine::new(48_000.0);
+    let mut preset = Preset::from_params("Loud", &CorrosionParams::default());
+    preset.exciter = 4;
+    preset.drive = 5.0;
+    preset.extra.analog_ceiling = 0.2;
+    engine.load_preset(&preset);
+    for note in [36u8, 43, 48, 55] {
+        engine.midi(0x90, note, 127);
+    }
+    let reduction = reduction_after(&mut engine, 40);
+    assert!(reduction >= 6.0, "the report carried {reduction:.2} dB");
+}
+
+/// Spec "A quiet note leaves it at rest".
+#[test]
+fn a_quiet_block_reports_no_reduction() {
+    let mut engine = WebEngine::new(48_000.0);
+    let mut preset = Preset::from_params("Quiet", &CorrosionParams::default());
+    preset.drive = 0.0;
+    engine.load_preset(&preset);
+    engine.midi(0x90, 60, 20);
+    let reduction = reduction_after(&mut engine, 40);
+    assert!(reduction < 0.1, "the report carried {reduction:.3} dB");
+}

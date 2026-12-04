@@ -26,7 +26,7 @@ A preset is pretty-printed JSON (`serde_json::to_string_pretty`) with the extens
 - **Every host parameter is a key.** There are 149 parameters. Eleven sit at the top level (`object`, `exciter`, `size`, `rust`, `damage`, `drive`, `output`, `width`, `body`, `quality_mode`, `play_mode`); the other 138 sit under `extra` (`PresetParameters`). The key is the parameter's nih-plug ID, so code can write a value "by ID" by looking for the key at the top level, then under `extra`. The experimental generator and `KitPad::params` both rely on that.
 - **Values are plain values**, not normalized ones. `output` is the linear gain (0 to 100, which is +40 dB), not dB. `object` is the `Object` variant name in PascalCase (`"TautCable"`, `"IBeam"`): renaming a variant breaks every file that names it.
 - **Required keys.** `name`, `object`, `exciter`, `size`, `rust`, `damage`, `drive`, `output`, `width` and `body` have no serde default; a file without one of them fails to parse. `version` is required by the struct, but the migration inserts it when missing.
-- **Optional keys.** `quality_mode` defaults to 1 (Normal), `play_mode` to 0 (Tonal), `extra` to the plugin's defaults, and `kit` to none (`skip_serializing_if = "Option::is_none"`, so a preset with an empty kit has no `kit` key). `PresetParameters` has a container-level `#[serde(default)]` whose `Default` is `PresetParameters::from_params(&CorrosionParams::default())`, so any missing `extra` field takes the plugin's default. Two exceptions with their own field defaults: the four macros (`macro_mass`, `macro_corrosion`, `macro_violence`, `macro_brightness`) default to 0.5, and `limiter_mode` to 0 (Hard).
+- **Optional keys.** `quality_mode` defaults to 1 (Normal), `play_mode` to 0 (Tonal), `extra` to the plugin's defaults, and `kit` to none (`skip_serializing_if = "Option::is_none"`: a preset in Tonal or Drone with an empty kit has no `kit` key; one in Kit mode always has it, empty or not, so it isn't mistaken for an old Kit preset). `PresetParameters` has a container-level `#[serde(default)]` whose `Default` is `PresetParameters::from_params(&CorrosionParams::default())`, so any missing `extra` field takes the plugin's default. Two exceptions with their own field defaults: the four macros (`macro_mass`, `macro_corrosion`, `macro_violence`, `macro_brightness`) default to 0.5, and `limiter_mode` to 0 (Hard).
 - **Unknown keys are ignored** (no `deny_unknown_fields`), so a retired field such as `complex_algo` loads silently.
 - **`ui_scale` is saved but never loaded.** It is in `extra` because it is a parameter, but `PRESET_SKIPPED_PARAMS` = `["ui_scale"]` keeps a preset from resizing the editor.
 
@@ -58,7 +58,7 @@ flowchart TD
 
 The same flow as a list:
 
-1. `Preset::load(path)` reads the file and calls `Preset::from_json_str`.
+1. `Preset::load(path)` reads the file and calls `Preset::from_json_str`. A file over `MAX_PRESET_FILE_BYTES` (4 MB) is refused before it is read: `read_preset_file` checks its size from the file's metadata, and reads through a `take(4 MB + 1)` so a file that grows in between can't slip through. The error is `InvalidData`, "preset file too large". The largest factory file is about 50 KB and a full 128-pad kit about 0.5 MB, so only a file picked by mistake hits the limit; without it a multi-gigabyte file would be read whole and stall the editor.
 2. `from_json_str` parses to an untyped `serde_json::Value` and runs `migrate_preset_json` on it. Working on the raw value is what lets a migration rename keys or rewrite values the typed struct no longer has.
 3. The migrated value is deserialized into `Preset`.
 4. `Preset::sanitized` round-trips it through the parameters: `into_params()` builds a `CorrosionParams` (each constructor clamps its value to the parameter's range), and `from_params` reads it back. The original `version` and `object` are kept; `exciter` takes the parameter's value, so an out-of-range exciter (0, 17, −3) loads as Hand Strike (2). Every preset in memory is therefore already in range.
@@ -87,7 +87,7 @@ A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `Pr
 | `"3"` | set `"4"` (v4's new fields all have serde defaults) |
 | anything else | stop (a newer or unknown version is left for serde to accept or reject) |
 
-**Field migrations.** Then, whatever the version, four functions run on the value. Each is keyed on a field being absent and writes that field, so a file saved by the current plugin is never touched and running the migration twice changes nothing (`migration_idempotent_on_current_version`).
+**Field migrations.** Then, whatever the version, five functions run on the value. Each is keyed on a field being absent and writes that field, so a file saved by the current plugin is never touched and running the migration twice changes nothing (`migration_idempotent_on_current_version`).
 
 | Function | Trigger | What it writes | Why |
 |---|---|---|---|
@@ -95,6 +95,7 @@ A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `Pr
 | `migrate_onset_level` | `extra` has `mseg_onset` but no `mseg_onset_level` | `mseg_onset_level = legacy_onset_level(mseg_onset)` = `clamp(onset, 0, 1)` | Onset used to set both the friction MSEG's onset time and its level |
 | `migrate_diode_stage` | `extra` has no `diode_asymmetry` | `diode_softness = 0`, `diode_asymmetry = 0`, whatever the old Softness | The old clipper had a hard, symmetric knee; 0/0 is the closest setting of the new diode stage ([Output Protection](Output-Protection)) |
 | `migrate_old_kit_mode` | no `kit` key and `play_mode` = Kit (1) | `play_mode = 0` (Tonal) | Old Kit mode mapped keys to objects in 10-note slots; an empty per-key kit would be silent, so the preset plays as Tonal instead |
+| `migrate_position_wander` | `extra` has no `position_wander_full_range: true` | `extra.position_wander` and every kit pad's `position_wander` = `legacy_position_wander(v)` = `min(2v, 1)`, then the marker | Pos Wander's depth is now half its value (the top half of the range used to do nothing); doubling keeps the old depth exactly. `Preset::from_params` always writes the marker. |
 
 The first three need an `extra` object to act on. A v1 or v2 file always has one after the version loop; a v3 or v4 file without `extra` skips them and gets the defaults.
 
@@ -117,7 +118,7 @@ flowchart LR
     R --> I["Plugin::initialize, then prepare: kit_table rebuilt from params.kit"]
 ```
 
-In order: wander rate, onset level, diode stage, old Kit mode; then nih-plug restores the values, and `initialize` calls `prepare`, which rebuilds `kit_table` from the restored kit.
+In order: wander rate, onset level, diode stage, old Kit mode, wander depth; then nih-plug restores the values, and `initialize` calls `prepare`, which rebuilds `kit_table` from the restored kit.
 
 | Host function | Trigger | What it writes |
 |---|---|---|
@@ -125,6 +126,7 @@ In order: wander rate, onset level, diode stage, old Kit mode; then nih-plug res
 | `migrate_host_onset_level` | no `mseg_onset_level`, and `mseg_onset` is an `F32` | `legacy_onset_level(onset)` |
 | `migrate_host_diode_stage` | the parameter map is **not empty** and has no `diode_asymmetry` | Softness 0, Asymmetry 0 |
 | `migrate_host_old_kit_mode` | no `"kit"` persist field, and `play_mode` is `I32(1)` | `play_mode = 0` |
+| `migrate_host_position_wander` | no `"position-wander-full-range"` persist field, and a non-empty state | `position_wander` and every pad in the `kit` field doubled with `legacy_position_wander`, then the field |
 
 The rules are shared, not copied: `legacy_wander_rate` and `legacy_onset_level` are public functions of `presets` called by both paths. The two paths differ in small ways: the host wander migration needs `position_envelope` in the state (the preset one treats it as 0), and the host diode migration leaves an empty state alone, so a host that restores nothing gets the new defaults (Asymmetry 0.25) instead of 0/0. The host-side tests are in `src/lib.rs` (they call `Corrosion::filter_state` on hand-built states); `src/kit/tests.rs` covers the old Kit project.
 
@@ -144,7 +146,7 @@ The rules are shared, not copied: `legacy_wander_rate` and `legacy_onset_level` 
 
 An empty or unset variable gives `None`; the editor then disables Open folder and Import with a tooltip saying why, and Save answers "No user preset folder on this system". The folder may not exist; saving, importing or Open folder creates it.
 
-- **Listing.** `list_user_presets(dir)` walks the folder and its subfolders up to `USER_FOLDER_DEPTH` = 4 levels, skips hidden entries (names starting with `.`) and files without the extension, loads each file through `Preset::load` (so migrations run), and counts files that fail. It returns `UserPreset { path, folder, preset }`, sorted root first, then by folder and name ignoring case. `list_user_folders(dir)` returns the same walk's folders, root (`""`) first. A missing folder is simply empty.
+- **Listing.** `list_user_presets(dir)` walks the folder and its subfolders up to `USER_FOLDER_DEPTH` = 4 levels, skips hidden entries (names starting with `.`) and files without the extension, loads each file through `Preset::load` (so migrations run), and counts files that fail, including any over 4 MB. It returns `UserPreset { path, folder, preset }`, sorted root first, then by folder and name ignoring case. `list_user_folders(dir)` returns the same walk's folders, root (`""`) first. A missing folder is simply empty.
 - **Folder names.** `user_subfolder(dir, folder)` turns a `/`-separated folder into a path and refuses anything that would leave `dir`: more than 4 parts, an empty part, a leading dot, `\` or `:`, or any path component that is not a plain name (`..`). Save and Import go through it, so they can never write into the factory bank or outside the user folder.
 - **File names.** `sanitize_file_name(name)` makes a name safe on every platform: `/ \ : * ? " < > |` become `_`, control characters are dropped, leading and trailing spaces and dots are trimmed, Windows device names (`CON`, `NUL`, `COM1`…`COM9`, `LPT1`…) get a `_` prefix, the result is at most 100 characters, and an empty result is `Untitled`.
 - **Saving.** `save_user_preset(dir, folder, name, params, overwrite)` trims the name (empty is an error), builds `<folder>/<sanitized name>.corrosion-preset`, and returns `SaveOutcome::NeedsConfirmation(path)` without writing if the file exists and `overwrite` is false. The editor then shows "Replace "…"?" with Replace and Cancel. `Preset::save` creates the parent folders.
@@ -154,7 +156,7 @@ All of this is file I/O and runs on the GUI thread only, never on the audio thre
 
 ## The browser
 
-The editor's PRESET BANK row (in `src/gui/editor.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_factory_preset` is an index into that combined list despite its name.
+The editor's PRESET BANK row (in `src/gui/editor.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_preset` is an index into that combined list.
 
 **Factory presets are embedded.** `static FACTORY_PRESETS_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/presets/factory")` compiles the whole [`presets/factory`](https://github.com/GerMP21/Corrosion-VST/tree/main/presets/factory) tree into the binary, so the plugin needs no files beside it. `load_factory_presets` walks it when the editor state is created, parses every `.corrosion-preset` (a file that doesn't parse is silently left out; `factory_preset_loader_finds_factory_bank` checks none are), and keeps the JSON as `PresetSource::Factory(&'static str)`. Loading a factory preset parses that JSON again. Folder slugs become display folders: the curated folders in `CURATED_FOLDERS` order (Bass, Lead, Chords, Drones, Percussion), then Drums, then Experimental, whose subfolders are named and ordered by exciter number (`exciter_folder`); presets sort by name within a folder. User presets appear under a **User** folder that is always present, even when empty.
 
@@ -197,7 +199,7 @@ As steps:
 3. The editor stores the `Pending` and calls `Pending::poll()` (a `try_recv`) every frame, requesting a repaint every 100 ms while it waits. Both buttons are disabled while a dialog is open. A dialog thread that died, or failed to spawn, drops its sender; `poll` reads the disconnection as `Answer::Unavailable`.
 4. `classify` turns the raw result into an `Answer`: any non-empty pick is `Picked`; an empty answer faster than `UNSEEN_DIALOG` (250 ms) is `Unavailable`, because no person cancels a dialog that fast and `rfd` returns nothing (after logging an error) when neither the portal nor zenity answers; a slower empty answer is `Cancelled`.
 
-**Import** (`finish_import` → `presets::import_preset_files(paths, dir, save_folder)`) copies each picked file that parses as a preset into the Save row's folder. The file is copied **unchanged**, so its migrations keep running at every load. It is named after the preset's `name` (sanitized), not the file name; `free_preset_path` adds ` (2)`, ` (3)`, … when the name is taken, comparing without case as Windows and macOS do, so nothing is overwritten. Files that don't parse are counted in `ImportReport::skipped`. The editor reports the result on the message line, re-reads the folder, selects the last imported preset and loads it. Import needs a user folder.
+**Import** (`finish_import` → `presets::import_preset_files(paths, dir, save_folder)`) copies each picked file that parses as a preset into the Save row's folder. The file is copied **unchanged**, so its migrations keep running at every load. It is named after the preset's `name` (sanitized), not the file name; `free_preset_path` adds ` (2)`, ` (3)`, … when the name is taken, comparing without case as Windows and macOS do, so nothing is overwritten. Files that don't parse, and files over 4 MB (refused unread by `read_preset_file`), are counted in `ImportReport::skipped` (`an_oversized_file_is_skipped_on_import`, `the_user_folder_scan_skips_an_oversized_file`, `a_full_128_pad_kit_imports`). The editor reports the result on the message line, re-reads the folder, selects the last imported preset and loads it. Import needs a user folder.
 
 **Export** (`finish_export` → `presets::export_preset(name, params, path)`) writes exactly what Save writes (`Preset::from_params`) to the chosen path, adding `.corrosion-preset` when the path lacks it. The preset's name is the chosen file's stem (`export_name`), and the dialog proposes the typed Save name, else the selected preset's name. Export doesn't need a user folder. Zenity ignores the proposed name.
 

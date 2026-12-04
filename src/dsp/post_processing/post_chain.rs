@@ -7,8 +7,8 @@
 //! oversampled clipper. Every quality mode runs every stage; modes only
 //! change oversampling (and, at the voice layer, modal density).
 use super::{
-    FactoryEcho, FactoryReverb, FemBodyResonator, HrtfSpread, LorenzDrive, OversampledClipper,
-    SpaceMode, SpringReverb, WdfLadderFilter,
+    FactoryEcho, FactoryReverb, FemBodyResonator, HrtfSpread, LadderFilter, LorenzDrive,
+    OversampledClipper, SpaceMode, SpringReverb,
 };
 
 /// CPU/quality tradeoff level for the post-processing chain.
@@ -21,6 +21,17 @@ pub enum PostQualityMode {
 }
 
 impl PostQualityMode {
+    /// The Quality host parameter's value: 0 Eco, 1 Normal, 2 High,
+    /// 3 Render; anything else is Normal.
+    pub fn from_int(value: i32) -> Self {
+        match value {
+            0 => PostQualityMode::Eco,
+            2 => PostQualityMode::High,
+            3 => PostQualityMode::Render,
+            _ => PostQualityMode::Normal,
+        }
+    }
+
     /// The final clipper's oversampling factor in this mode.
     pub fn clipper_oversample_factor(self) -> usize {
         match self {
@@ -34,8 +45,8 @@ impl PostQualityMode {
 
 /// Ordered post-processing pipeline for the plugin output.
 pub struct PostProcessingChain {
-    filter_left: WdfLadderFilter,
-    filter_right: WdfLadderFilter,
+    filter_left: LadderFilter,
+    filter_right: LadderFilter,
     drive_left: LorenzDrive,
     drive_right: LorenzDrive,
     body: FemBodyResonator,
@@ -48,13 +59,34 @@ pub struct PostProcessingChain {
     clipper: OversampledClipper,
 
     space_mode: SpaceMode,
+    /// Whether a Space Mode has been set since `new`/`reset`: the first set
+    /// snaps, later changes crossfade (`smooth-space-and-width`).
+    space_mode_primed: bool,
+    /// The mode fading out after a change, and the samples left in its
+    /// fade (`space_fade_length` in all). When the fade ends its processor
+    /// is cleared, so a mode selected again starts from silence.
+    space_fading_out: SpaceMode,
+    space_fade_remaining: u32,
+    space_fade_length: u32,
+    /// Smoothed Space Amount (0–1) and its target; the first set snaps.
     space_amount: f32,
+    space_amount_target: f32,
+    space_amount_primed: bool,
     /// Smoothed body mix (0–1) and its target; the first set snaps.
     body_amount: f32,
     body_amount_target: f32,
     body_amount_primed: bool,
     /// Per-sample one-pole coefficient for the body-amount smoother.
     body_smoothing_coeff: f32,
+    /// Whether the body is at rest: BODY and its smoothed value are 0, so
+    /// it is neither run nor ringing. Raising BODY starts it from rest.
+    body_resting: bool,
+    /// Test-only: skip the body stage entirely, and the last sample's body
+    /// input (the mono sum) and wet contribution, for the body tests.
+    #[cfg(test)]
+    body_bypassed: bool,
+    #[cfg(test)]
+    probe_body: (f32, f32),
     quality_mode: PostQualityMode,
 
     sample_rate: f32,
@@ -62,7 +94,14 @@ pub struct PostProcessingChain {
 
 impl PostProcessingChain {
     /// Time constant of the BODY-amount smoother, matching the filter's.
+    /// Space Amount uses the same one.
     const BODY_SMOOTHING_TAU_SECONDS: f32 = 0.02;
+    /// Length of the crossfade on a Space Mode change.
+    const SPACE_FADE_SECONDS: f32 = 0.02;
+
+    fn space_fade_length(sample_rate: f32) -> u32 {
+        ((Self::SPACE_FADE_SECONDS * sample_rate).round() as u32).max(1)
+    }
 
     fn smoothing_coeff(sample_rate: f32) -> f32 {
         1.0 - (-1.0 / (Self::BODY_SMOOTHING_TAU_SECONDS * sample_rate.max(1.0))).exp()
@@ -71,8 +110,8 @@ impl PostProcessingChain {
     /// Creates the chain with default stage instances and sample rate.
     pub fn new() -> Self {
         Self {
-            filter_left: WdfLadderFilter::new(),
-            filter_right: WdfLadderFilter::new(),
+            filter_left: LadderFilter::new(),
+            filter_right: LadderFilter::new(),
             drive_left: LorenzDrive::new(),
             drive_right: LorenzDrive::new(),
             body: FemBodyResonator::new(),
@@ -83,11 +122,22 @@ impl PostProcessingChain {
             factory_echo: FactoryEcho::new(),
             clipper: OversampledClipper::new(),
             space_mode: SpaceMode::Off,
+            space_mode_primed: false,
+            space_fading_out: SpaceMode::Off,
+            space_fade_remaining: 0,
+            space_fade_length: Self::space_fade_length(48000.0),
             space_amount: 0.0,
+            space_amount_target: 0.0,
+            space_amount_primed: false,
             body_amount: 0.0,
             body_amount_target: 0.0,
             body_amount_primed: false,
             body_smoothing_coeff: Self::smoothing_coeff(48000.0),
+            body_resting: true,
+            #[cfg(test)]
+            body_bypassed: false,
+            #[cfg(test)]
+            probe_body: (0.0, 0.0),
             quality_mode: PostQualityMode::Normal,
             sample_rate: 48000.0,
         }
@@ -108,6 +158,8 @@ impl PostProcessingChain {
         self.drive_left.set_sample_rate(sample_rate);
         self.drive_right.set_sample_rate(sample_rate);
         self.body_smoothing_coeff = Self::smoothing_coeff(sample_rate);
+        self.space_fade_length = Self::space_fade_length(sample_rate);
+        self.space_fade_remaining = self.space_fade_remaining.min(self.space_fade_length);
         self.body.set_sample_rate(sample_rate);
         self.spread.set_sample_rate(sample_rate);
         self.factory_reverb.set_sample_rate(sample_rate);
@@ -117,7 +169,7 @@ impl PostProcessingChain {
         self.clipper.set_sample_rate(sample_rate);
     }
 
-    /// Sets the WDF filter controls.
+    /// Sets the ladder filter's controls.
     pub fn set_filter_params(&mut self, cutoff: f32, resonance: f32, tolerance: f32) {
         self.filter_left
             .set_parameters(cutoff, resonance, tolerance);
@@ -151,14 +203,51 @@ impl PostProcessingChain {
         self.spread.set_parameters(width, proximity);
     }
 
-    /// Chooses which space algorithm is active.
+    /// Chooses which space algorithm is active. The first call after
+    /// `new`/`reset` snaps; a later change crossfades the old mode's wet out
+    /// and the new one's in over 20 ms, then clears the old processor, so
+    /// no tail is cut and none is replayed later. A change during a fade
+    /// clears the mode already fading out at once (it is under its fade
+    /// gain anyway), so at most two processors ever run.
     pub fn set_space_mode(&mut self, mode: SpaceMode) {
+        if !self.space_mode_primed {
+            self.space_mode_primed = true;
+            self.space_mode = mode;
+            return;
+        }
+        if mode == self.space_mode {
+            return;
+        }
+        if self.space_fade_remaining > 0 {
+            self.clear_space(self.space_fading_out);
+        }
+        self.space_fading_out = self.space_mode;
+        self.space_fade_remaining = self.space_fade_length;
         self.space_mode = mode;
     }
 
-    /// Sets the wet mix for the active space algorithm.
+    /// Sets the wet mix for the active space algorithm. Smoothed at audio
+    /// rate like BODY; the first call after `new`/`reset` snaps.
     pub fn set_space_amount(&mut self, amount: f32) {
-        self.space_amount = amount.clamp(0.0, 1.0);
+        self.space_amount_target = amount.clamp(0.0, 1.0);
+        if !self.space_amount_primed {
+            self.space_amount_primed = true;
+            self.space_amount = self.space_amount_target;
+        }
+    }
+
+    /// Clears `mode`'s processor (fills its preallocated buffers with
+    /// zeros; no allocation).
+    fn clear_space(&mut self, mode: SpaceMode) {
+        match mode {
+            SpaceMode::Off => {}
+            SpaceMode::Factory => self.factory_reverb.reset(),
+            SpaceMode::Spring => {
+                self.spring_left.reset();
+                self.spring_right.reset();
+            }
+            SpaceMode::Echo => self.factory_echo.reset(),
+        }
     }
 
     /// Sets the factory room parameters.
@@ -215,38 +304,89 @@ impl PostProcessingChain {
         } else {
             self.body_amount + diff * self.body_smoothing_coeff
         };
-        let body_wet = self.body.process((driven_left + driven_right) * 0.5) * self.body_amount;
+        let body_in = (driven_left + driven_right) * 0.5;
+        #[cfg(test)]
+        if self.body_bypassed {
+            return self.process_after_body(driven_left, driven_right);
+        }
+        // At BODY 0 (target and smoothed) the body does nothing; on the
+        // sample it gets there its ringing is cleared, so raising BODY
+        // again starts from rest.
+        if self.body_amount == 0.0 && self.body_amount_target == 0.0 {
+            if !self.body_resting {
+                self.body.reset();
+                self.body_resting = true;
+            }
+            #[cfg(test)]
+            {
+                self.probe_body = (body_in, 0.0);
+            }
+            return self.process_after_body(driven_left, driven_right);
+        }
+        self.body_resting = false;
+        let body_wet = self.body.process(body_in) * self.body_amount;
+        #[cfg(test)]
+        {
+            self.probe_body = (body_in, body_wet);
+        }
         let bodied_left = driven_left + body_wet;
         let bodied_right = driven_right + body_wet;
+        self.process_after_body(bodied_left, bodied_right)
+    }
 
+    /// Steps 4 on: spread, Space, the diode stage.
+    #[inline(always)]
+    fn process_after_body(&mut self, bodied_left: f32, bodied_right: f32) -> (f32, f32) {
         // 4. HRTF Stereo Spread
         let (spread_left, spread_right) = self.spread.process(bodied_left, bodied_right);
 
-        // 5. Space, added at the space amount
-        let (space_left, space_right) = match self.space_mode {
-            SpaceMode::Off => (spread_left, spread_right),
-            _ => {
-                let (wet_l, wet_r) = self.process_space(spread_left, spread_right);
-                (
-                    spread_left + wet_l * self.space_amount,
-                    spread_right + wet_r * self.space_amount,
-                )
+        // 5. Space, added at the smoothed space amount. While a mode change
+        // fades, both modes run and their wets crossfade linearly.
+        let diff = self.space_amount_target - self.space_amount;
+        self.space_amount = if diff.abs() < 1e-6 {
+            self.space_amount_target
+        } else {
+            self.space_amount + diff * self.body_smoothing_coeff
+        };
+        let (space_left, space_right) = if self.space_fade_remaining == 0 {
+            match self.space_mode {
+                SpaceMode::Off => (spread_left, spread_right),
+                mode => {
+                    let (wet_l, wet_r) = self.process_space(mode, spread_left, spread_right);
+                    (
+                        spread_left + wet_l * self.space_amount,
+                        spread_right + wet_r * self.space_amount,
+                    )
+                }
             }
+        } else {
+            let out_gain = self.space_fade_remaining as f32 / self.space_fade_length as f32;
+            let (in_l, in_r) = self.process_space(self.space_mode, spread_left, spread_right);
+            let (out_l, out_r) =
+                self.process_space(self.space_fading_out, spread_left, spread_right);
+            let wet_l = in_l * (1.0 - out_gain) + out_l * out_gain;
+            let wet_r = in_r * (1.0 - out_gain) + out_r * out_gain;
+            self.space_fade_remaining -= 1;
+            if self.space_fade_remaining == 0 {
+                self.clear_space(self.space_fading_out);
+                self.space_fading_out = SpaceMode::Off;
+            }
+            (
+                spread_left + wet_l * self.space_amount,
+                spread_right + wet_r * self.space_amount,
+            )
         };
 
         // 6. Oversampled Clipper
         self.clipper.process_stereo(space_left, space_right)
     }
 
-    /// Runs the selected space algorithm and returns its wet (left, right)
+    /// Runs `mode`'s space algorithm and returns its wet (left, right)
     /// output, before the space amount is applied.
-    fn process_space(&mut self, left: f32, right: f32) -> (f32, f32) {
-        match self.space_mode {
+    fn process_space(&mut self, mode: SpaceMode, left: f32, right: f32) -> (f32, f32) {
+        match mode {
             SpaceMode::Off => (0.0, 0.0),
-            SpaceMode::Factory => {
-                let wet = self.factory_reverb.process((left + right) * 0.5);
-                (wet, wet)
-            }
+            SpaceMode::Factory => self.factory_reverb.process((left + right) * 0.5),
             SpaceMode::Spring => (
                 self.spring_left.process(left),
                 self.spring_right.process(right),
@@ -262,7 +402,12 @@ impl PostProcessingChain {
         self.drive_left.reset();
         self.drive_right.reset();
         self.body_amount_primed = false;
+        self.space_amount_primed = false;
+        self.space_mode_primed = false;
+        self.space_fading_out = SpaceMode::Off;
+        self.space_fade_remaining = 0;
         self.body.reset();
+        self.body_resting = true;
         self.spread.reset();
         self.factory_reverb.reset();
         self.spring_left.reset();
@@ -281,6 +426,17 @@ impl Default for PostProcessingChain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `tidy-review-nits` (O8): the host's 0–3, anything else Normal.
+    #[test]
+    fn post_quality_mode_from_int_maps_every_value_and_falls_back_to_normal() {
+        assert_eq!(PostQualityMode::from_int(0), PostQualityMode::Eco);
+        assert_eq!(PostQualityMode::from_int(1), PostQualityMode::Normal);
+        assert_eq!(PostQualityMode::from_int(2), PostQualityMode::High);
+        assert_eq!(PostQualityMode::from_int(3), PostQualityMode::Render);
+        assert_eq!(PostQualityMode::from_int(4), PostQualityMode::Normal);
+        assert_eq!(PostQualityMode::from_int(-1), PostQualityMode::Normal);
+    }
 
     const SR: f32 = 48_000.0;
 
@@ -313,6 +469,184 @@ mod tests {
 
     fn rms(xs: &[f32]) -> f32 {
         (xs.iter().map(|x| x * x).sum::<f32>() / xs.len() as f32).sqrt()
+    }
+
+    /// A routing chain with `mode` at Space Amount 1, the first mode set
+    /// (so it snaps). Diode Asymmetry 0 turns the clipper's DC blocker off,
+    /// so a silent dry path stays exactly 0 once the wet is gone.
+    fn space_chain(mode: SpaceMode) -> PostProcessingChain {
+        let mut chain = routing_chain(0.0, 0.5);
+        chain.set_clipper_params(1.0, 0.0, 0.0);
+        chain.set_space_mode(mode);
+        chain.set_space_amount(1.0);
+        chain
+    }
+
+    /// `n` samples of the chain's left output for a mono input `input(i)`.
+    fn run_left(
+        chain: &mut PostProcessingChain,
+        n: usize,
+        input: impl Fn(usize) -> f32,
+    ) -> Vec<f32> {
+        (0..n)
+            .map(|i| {
+                let x = input(i);
+                chain.process(x, x).0
+            })
+            .collect()
+    }
+
+    fn silence(_: usize) -> f32 {
+        0.0
+    }
+
+    /// Spec "Factory re-entered after silence" (`smooth-space-and-width`).
+    #[test]
+    fn factory_re_entered_after_silence_starts_silent() {
+        let mut chain = space_chain(SpaceMode::Factory);
+        run_left(&mut chain, 2_400, |i| tone(i, 330.0, 0.5));
+        run_left(&mut chain, 2_400, silence);
+        chain.set_space_mode(SpaceMode::Off);
+        run_left(&mut chain, 48_000, silence);
+        chain.set_space_mode(SpaceMode::Factory);
+        let after = run_left(&mut chain, 4_800, silence);
+        let level = rms(&after);
+        assert!(level < 1e-6, "Factory came back at {level:.2e} RMS");
+    }
+
+    /// Largest sample-to-sample change in `xs`.
+    fn largest_step(xs: &[f32]) -> f32 {
+        xs.windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max)
+    }
+
+    /// Spec "Switching away from a ringing tail".
+    #[test]
+    fn switching_away_from_a_ringing_spring_fades_out() {
+        let mut chain = space_chain(SpaceMode::Spring);
+        chain.set_spring_params(0.9, 0.5, 1.0);
+        run_left(&mut chain, 2_400, |i| tone(i, 220.0, 0.5));
+        // The tail rings on silence; keep the 25 ms before the switch.
+        let before = run_left(&mut chain, 9_600, silence);
+        let before = &before[before.len() - 1_200..];
+        assert!(rms(before) > 1e-3, "no tail ringing: {:.2e}", rms(before));
+        chain.set_space_mode(SpaceMode::Off);
+        let after = run_left(&mut chain, 1_200, silence);
+        let mut joined = vec![before[before.len() - 1]];
+        joined.extend_from_slice(&after);
+        let (step_before, step_after) = (largest_step(before), largest_step(&joined));
+        assert!(
+            step_after <= step_before,
+            "largest step {step_after:.4} after the switch, {step_before:.4} before"
+        );
+        let end = after[after.len() - 1].abs();
+        assert!(end < 1e-6, "the wet is still {end:.2e} after 25 ms");
+    }
+
+    /// Spec "Echo does not replay old repeats".
+    #[test]
+    fn echo_does_not_replay_old_repeats() {
+        let mut chain = space_chain(SpaceMode::Echo);
+        chain.set_echo_params(0.3, 0.0, 0.0);
+        run_left(&mut chain, 2_400, |i| tone(i, 440.0, 0.5));
+        chain.set_space_mode(SpaceMode::Factory);
+        run_left(&mut chain, 96_000, silence);
+        chain.set_space_mode(SpaceMode::Echo);
+        let after = run_left(&mut chain, 96_000, silence);
+        // Once Factory's 20 ms fade-out is over.
+        let level = rms(&after[1_200..]);
+        assert!(level < 1e-6, "Echo replayed old repeats at {level:.2e} RMS");
+    }
+
+    /// Spec "Automated Space Amount": the amount glides over about 20 ms,
+    /// never stepping by more than a twentieth of the change.
+    #[test]
+    fn space_amount_glides_after_the_first_set() {
+        let mut chain = routing_chain(0.0, 0.5);
+        chain.set_space_mode(SpaceMode::Factory);
+        chain.set_space_amount(0.0);
+        run_left(&mut chain, 512, |i| tone(i, 330.0, 0.3));
+        assert_eq!(chain.space_amount, 0.0);
+        chain.set_space_amount(1.0);
+        let mut amounts = Vec::new();
+        for i in 0..4_800 {
+            let x = tone(i, 330.0, 0.3);
+            chain.process(x, x);
+            amounts.push(chain.space_amount);
+        }
+        let mut steps = vec![amounts[0]];
+        steps.extend(amounts.windows(2).map(|w| w[1] - w[0]));
+        let largest = steps.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(largest <= 0.05, "largest Space Amount step {largest:.3}");
+        let at_20ms = amounts[960];
+        assert!(
+            (0.55..0.7).contains(&at_20ms),
+            "after 20 ms the amount is {at_20ms:.3} (a 20 ms time constant gives 0.63)"
+        );
+        assert!(amounts[4_799] > 0.99, "after 100 ms: {:.3}", amounts[4_799]);
+    }
+
+    /// Spec "Automated Space Amount": the first set after `new` or `reset`
+    /// applies at once.
+    #[test]
+    fn the_first_space_amount_snaps() {
+        let mut chain = routing_chain(0.0, 0.5);
+        chain.set_space_mode(SpaceMode::Factory);
+        chain.set_space_amount(0.7);
+        chain.process(0.0, 0.0);
+        assert_eq!(chain.space_amount, 0.7);
+        chain.reset();
+        chain.set_space_amount(0.2);
+        chain.process(0.0, 0.0);
+        assert_eq!(chain.space_amount, 0.2);
+    }
+
+    /// The cost of a Space Mode change: per-512-sample-block times (µs) of
+    /// the chain at 48 kHz, for steady blocks and for the block in which
+    /// each processor's fade ends and it is cleared in one go
+    /// (`smooth-space-and-width`). Run in release:
+    /// `cargo test --release --no-default-features --lib print_space_change_block_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "measurement table; run in release with --ignored --nocapture"]
+    fn print_space_change_block_cost() {
+        let block = |chain: &mut PostProcessingChain, start: usize| {
+            let t = std::time::Instant::now();
+            for i in start..start + 512 {
+                let x = 0.3 * (i as f32 * 0.05).sin();
+                std::hint::black_box(chain.process(x, x));
+            }
+            t.elapsed().as_secs_f64() * 1e6
+        };
+        for (from, to) in [
+            (SpaceMode::Echo, SpaceMode::Off),
+            (SpaceMode::Factory, SpaceMode::Off),
+            (SpaceMode::Spring, SpaceMode::Off),
+            (SpaceMode::Echo, SpaceMode::Factory),
+        ] {
+            let (mut steady, mut change) = (Vec::new(), Vec::new());
+            for _ in 0..20 {
+                let mut chain = space_chain(from);
+                let mut t = 0;
+                for _ in 0..40 {
+                    steady.push(block(&mut chain, t));
+                    t += 512;
+                }
+                chain.set_space_mode(to);
+                // The fade lasts 960 samples, so it ends in the second block.
+                let times: Vec<f64> = (0..3).map(|k| block(&mut chain, t + k * 512)).collect();
+                change.push(times.iter().cloned().fold(0.0, f64::max));
+            }
+            steady.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            change.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            println!(
+                "SPACE {from:?} -> {to:?}: steady block median {:.1} µs, worst {:.1}; change block median {:.1} µs, worst {:.1} (budget 5 % of 10 667 µs = 533)",
+                steady[steady.len() / 2],
+                steady[steady.len() - 1],
+                change[change.len() / 2],
+                change[change.len() - 1]
+            );
+        }
     }
 
     #[test]
@@ -375,7 +709,7 @@ mod tests {
         // Hand-built filter → drive per channel → (spread bypassed, space off)
         // → clipper, i.e. the chain minus the body stage.
         let mut chain = routing_chain(0.0, 0.5);
-        let mut filters = [WdfLadderFilter::new(), WdfLadderFilter::new()];
+        let mut filters = [LadderFilter::new(), LadderFilter::new()];
         let mut drives = [LorenzDrive::new(), LorenzDrive::new()];
         for (f, d) in filters.iter_mut().zip(drives.iter_mut()) {
             f.set_sample_rate(SR);
@@ -396,6 +730,160 @@ mod tests {
                 "sample {i}"
             );
         }
+    }
+
+    /// Broadband stereo noise in ±0.3 from a fixed seed.
+    fn noise_pair(seed: u32) -> impl FnMut() -> (f32, f32) {
+        let mut noise = crate::dsp::utils::noise::Noise::default();
+        noise.reseed(seed);
+        move || (noise.bipolar() * 0.3, noise.bipolar() * 0.3)
+    }
+
+    /// Spec "Raising BODY starts from rest": after a second of a 200 Hz tone
+    /// at BODY 0, BODY 1 (0.2) adds what a freshly reset body fed the same
+    /// input from then on adds, mixed through the same smoother.
+    #[test]
+    fn raising_body_starts_from_rest() {
+        let mut chain = routing_chain(0.0, 0.5);
+        for i in 0..48_000 {
+            let x = tone(i, 200.0, 0.3);
+            chain.process(x, x);
+        }
+        chain.set_body_amount(0.2);
+        let mut fresh = FemBodyResonator::new();
+        fresh.set_sample_rate(SR);
+        fresh.set_parameters(0.5, 0.5);
+        let mut worst = 0.0f32;
+        for i in 48_000..50_400 {
+            let x = tone(i, 200.0, 0.3);
+            chain.process(x, x);
+            let (input, wet) = chain.probe_body;
+            let expected = fresh.process(input) * chain.body_amount;
+            worst = worst.max((wet - expected).abs());
+        }
+        assert!(
+            worst <= 1e-6,
+            "body contribution {worst:.2e} away from a body at rest"
+        );
+    }
+
+    /// Spec "BODY above 0 is unchanged": BODY 2 through the precomputed body
+    /// is bit-identical to the old per-sample arithmetic.
+    #[test]
+    fn body_two_is_bit_identical_to_the_per_sample_body() {
+        for (material, volume) in [(0.5, 0.5), (0.1, 0.9), (0.9, 0.2)] {
+            let make = |legacy: bool| {
+                let mut chain = routing_chain(0.4, volume);
+                chain.set_body_params(material, volume);
+                chain.body.legacy_arithmetic = legacy;
+                chain
+            };
+            let (mut new, mut old) = (make(false), make(true));
+            let mut input = noise_pair(5);
+            for i in 0..24_000 {
+                let (l, r) = input();
+                let (a, b) = (new.process(l, r), old.process(l, r));
+                assert_eq!(
+                    (a.0.to_bits(), a.1.to_bits()),
+                    (b.0.to_bits(), b.1.to_bits()),
+                    "material {material}, volume {volume}, sample {i}"
+                );
+            }
+        }
+    }
+
+    /// Spec "BODY 0 matches no body": the same chain with the body stage
+    /// removed, sample for sample (values: `x + 0.0` may turn −0 into +0).
+    #[test]
+    fn body_zero_matches_no_body() {
+        let mut chain = routing_chain(0.0, 0.5);
+        let mut bypassed = routing_chain(0.0, 0.5);
+        bypassed.body_bypassed = true;
+        let mut input = noise_pair(9);
+        for i in 0..24_000 {
+            let (l, r) = input();
+            assert_eq!(chain.process(l, r), bypassed.process(l, r), "sample {i}");
+        }
+    }
+
+    /// For a switch from `from` to `to` under a 200 Hz sine at 0.9 of the
+    /// ceiling: the largest sample-to-sample step in the 10 ms after the
+    /// switch and in the 10 ms before it.
+    fn quality_switch_steps(from: PostQualityMode, to: PostQualityMode) -> (f32, f32) {
+        let mut chain = routing_chain(0.0, 0.5);
+        chain.set_quality_mode(from);
+        let amp = 0.9 * 0.9661;
+        let mut out = Vec::new();
+        let switch_at = 24_000;
+        for i in 0..switch_at + 4_800 {
+            if i == switch_at {
+                chain.set_quality_mode(to);
+            }
+            let x = tone(i, 200.0, amp);
+            out.push(chain.process(x, x).0);
+        }
+        let step = |xs: &[f32]| {
+            xs.windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0f32, f32::max)
+        };
+        (
+            step(&out[switch_at - 480..switch_at]),
+            step(&out[switch_at - 1..switch_at + 480]),
+        )
+    }
+
+    const QUALITY_MODES: [PostQualityMode; 4] = [
+        PostQualityMode::Eco,
+        PostQualityMode::Normal,
+        PostQualityMode::High,
+        PostQualityMode::Render,
+    ];
+
+    /// Spec "Switching every pair of modes under a sine": no step in the
+    /// 10 ms after a switch is more than 1.1× the largest one before it.
+    #[test]
+    fn changing_quality_does_not_click() {
+        let mut failures = Vec::new();
+        for from in QUALITY_MODES {
+            for to in QUALITY_MODES {
+                if from == to {
+                    continue;
+                }
+                let (before, after) = quality_switch_steps(from, to);
+                eprintln!(
+                    "QUALITY {from:?} -> {to:?}: before {before:.4}, after {after:.4} ({:.2}x)",
+                    after / before
+                );
+                if after > 1.1 * before {
+                    failures.push(format!("{from:?} -> {to:?}: {:.2}x", after / before));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join(", "));
+    }
+
+    /// Spec "Mono input gives a wide tail": an impulse into both inputs,
+    /// Space = Factory at Amount 1: the left and right wet tails over the
+    /// first 500 ms correlate under 0.5. The window starts at 10 ms, after
+    /// the dry impulse (the shortest comb answers after about 40 ms), which
+    /// is mono and would otherwise dominate the sum. The old mono room
+    /// gave exactly 1.
+    #[test]
+    fn the_factory_room_tail_is_stereo() {
+        let mut chain = space_chain(SpaceMode::Factory);
+        let (left, right): (Vec<f64>, Vec<f64>) = (0..24_000)
+            .map(|i| {
+                let x = if i == 0 { 1.0 } else { 0.0 };
+                let (l, r) = chain.process(x, x);
+                (f64::from(l), f64::from(r))
+            })
+            .unzip();
+        let (left, right) = (&left[480..], &right[480..]);
+        let dot: f64 = left.iter().zip(right).map(|(a, b)| a * b).sum();
+        let energy = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
+        let correlation = dot / (energy(left) * energy(right)).sqrt();
+        assert!(correlation < 0.5, "L/R correlation {correlation:.3}");
     }
 
     #[test]
@@ -675,7 +1163,7 @@ mod tests {
         (0..frames)
             .map(|i| {
                 let (l, r) = input(i);
-                chain.process_space(l, r)
+                chain.process_space(chain.space_mode, l, r)
             })
             .unzip()
     }

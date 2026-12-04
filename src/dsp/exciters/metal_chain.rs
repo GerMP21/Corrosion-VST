@@ -108,7 +108,8 @@ impl MetalChain {
     ) {
         self.link_count = links.clamp(2, Self::MAX_LINKS);
         self.chain_mass = mass.clamp(0.1, 2.0);
-        self.drop_spread_ms = spread_ms.clamp(50.0, 1000.0);
+        // The host offers 40–400 ms; 40 used to clamp to 50 (inert).
+        self.drop_spread_ms = spread_ms.clamp(40.0, 1000.0);
         self.internal_rattle = rattle.clamp(0.0, 1.0);
         self.rattle_color = color.clamp(0.0, 1.0);
         self.update_rattle_filter();
@@ -298,6 +299,28 @@ impl Default for MetalChain {
 #[cfg(test)]
 mod tests {
     use super::OnePoleHighPass;
+
+    /// The links' impact times for a chain triggered with Drop Envelope
+    /// Spread `spread_ms` (12 links, the noise seeded the same each time).
+    fn impact_times(spread_ms: f32) -> Vec<f32> {
+        let mut chain = super::MetalChain::new();
+        chain.set_sample_rate(48_000.0);
+        chain.set_parameters(12, 1.0, spread_ms, 0.5, 0.5);
+        chain.reseed(1);
+        chain.trigger(0.8);
+        chain.links.iter().map(|l| l.impact_time_ms).collect()
+    }
+
+    /// Spec "The bottom of the range acts": 40 ms and 50 ms drop the links
+    /// differently, and at 40 ms they all land within 40 ms of the first
+    /// (the random offsets are at most ±10 %).
+    #[test]
+    fn the_bottom_of_the_drop_spread_range_acts() {
+        let (at_40, at_50) = (impact_times(40.0), impact_times(50.0));
+        assert_ne!(at_40, at_50, "40 ms drops the links like 50 ms");
+        let last = at_40.iter().cloned().fold(0.0f32, f32::max);
+        assert!(last <= 40.0 * 1.1, "the last link lands at {last:.1} ms");
+    }
 
     /// Steady-state gain of the filter for a sine at `freq`.
     fn gain(cutoff: f32, freq: f32, sample_rate: f32) -> f32 {

@@ -137,8 +137,6 @@ The loop also does three optional jobs, each behind a flag so a plain note pays 
 - **Ring bound** (only while the voice's drive governor needs it, `set_ring_tracking`): see below.
 - **Velocity and displacement** for the bus, always.
 
-The `match self.profile` at the end of `process_sample` returns the same `mode_sum` for every object; it is a leftover hook with no per-object behaviour.
-
 ### Why the loop's data is kept small
 
 `SecondOrderMode` is iterated for every mode of up to 16 voices every sample, and that working set sits near the size of the L1 cache. Anything a mode needs only occasionally lives in a parallel `Vec` on `ModalResonator`, indexed like `modes`:
@@ -195,7 +193,7 @@ The scale is captured at note-on; a held note keeps its bank when the quality ch
 
 There is a second, older constructor path, `ModalResonator::from_profile` (`with_profile`, `with_profile_and_size`, `with_profile_size_and_rust`, …). It builds the bank from the static profile tables with `ModalProfile::scaled_mode_specs_extended`. The plugin only uses it to create a voice's initial (silent) resonator; the offline comparison renders in `src/offline/mod.rs` and some tests in `src/dsp/tests.rs` still render through it. New code should use the algorithmic path.
 
-**Stale fields:** `ModalResonator` still carries `size_scale`, `rust_amount`, `damage_amount`, `thickness_amount`, `heat_amount` and `sludge_amount` (`#[allow(dead_code)]`). `rebuild_in_place` resets them to their defaults rather than recording the note's values, so don't read them.
+The resonator doesn't keep Size, Rust, Damage, Thickness, Heat or Sludge as fields of its own: they live only in the bank they shaped at note-on. To see what a control did, read the modes.
 
 ### Pruning unsoundable modes
 

@@ -191,7 +191,8 @@ struct MacroBias {
     drive_amount_offset: f32,
     /// Additive offset applied to the post-chain `chaos_depth`.
     chaos_depth_offset: f32,
-    /// Multiplicative scale on the WDF filter cutoff. Brightness ±2 octaves.
+    /// Multiplicative scale on the filter cutoff: `2^(2·b)` for Brightness
+    /// `b` in ±0.5, so ±1 octave at the rails.
     filter_cutoff_factor: f32,
 }
 
@@ -241,7 +242,7 @@ fn resolve_macro_bias(params: &CorrosionParams) -> MacroBias {
         drive_offset: v * 1.0,
         drive_amount_offset: v * 0.4,
         chaos_depth_offset: v * 0.4,
-        // Brightness opens the filter exponentially (±2 octaves at the rails).
+        // Brightness opens the filter exponentially (±1 octave at the rails).
         filter_cutoff_factor: 2.0_f32.powf(b * 2.0),
     }
 }
@@ -402,6 +403,35 @@ fn migrate_host_diode_stage(
     }
     params.insert("diode_softness".into(), ParamValue::F32(0.0));
     params.insert("diode_asymmetry".into(), ParamValue::F32(0.0));
+}
+
+/// Host state saved before Position Wander's depth became half its value has
+/// no `position-wander-full-range` field: double its Position Wander and its
+/// kit pads' values, the same rule as the preset migration, so an old project
+/// reopens sounding as it did (`fix-internals-wiki-findings`). An empty
+/// state (nothing saved) is left to the defaults.
+fn migrate_host_position_wander(state: &mut PluginState) {
+    use nih_plug::wrapper::state::ParamValue;
+    const MARKER: &str = "position-wander-full-range";
+    if state.fields.contains_key(MARKER) || (state.params.is_empty() && state.fields.is_empty()) {
+        return;
+    }
+    if let Some(ParamValue::F32(value)) = state.params.get_mut("position_wander") {
+        *value = presets::legacy_position_wander(*value);
+    }
+    if let Some(json) = state.fields.get_mut("kit") {
+        if let Ok(mut kit) = serde_json::from_str::<kit::KitState>(json) {
+            for pad in &mut kit.pads {
+                if let Some(value) = pad.values.get_mut("position_wander") {
+                    *value = presets::legacy_position_wander(*value);
+                }
+            }
+            if let Ok(doubled) = serde_json::to_string(&kit) {
+                *json = doubled;
+            }
+        }
+    }
+    state.fields.insert(MARKER.into(), "true".into());
 }
 
 /// Host state saved before `per-key-kits` has no `kit` field; its Kit mode
@@ -984,6 +1014,24 @@ pub struct Corrosion {
     /// Test-only switch: `false` bypasses the voice mix's DC blocker, to
     /// compare against the path without it (`block-voice-mix-dc`).
     pub(crate) mix_dc_blocker_enabled: bool,
+    /// The host rate the post chain, and the output limiters, were last
+    /// configured for; `None` after `initialize` and `reset`. Their
+    /// rate-dependent state (smoothing coefficients, the body's tables, the
+    /// Space delays, the filter's coefficients, the limiters' release) is
+    /// rebuilt only when the rate changes, not every block
+    /// (`trim-post-chain-per-sample-work`).
+    post_chain_rate: Option<u32>,
+    limiter_rate: Option<u32>,
+    /// The Limiter Mode the output path is using (`None` until the first
+    /// block after `new`/`initialize`/`reset`), and the samples left of the
+    /// crossfade from the other mode after a change.
+    limiter_mode_in_use: Option<i32>,
+    limiter_fade_remaining: u32,
+    /// Test-only switch: `true` reconfigures the post chain's and the
+    /// limiters' sample-rate state on every block, as the plugin did before
+    /// `trim-post-chain-per-sample-work`, to compare against.
+    #[cfg(test)]
+    pub(crate) reconfigure_every_block: bool,
 }
 
 /// The per-block values `Corrosion::begin_block` resolves and each
@@ -1021,6 +1069,12 @@ impl Default for Corrosion {
             editor_note_state: gui_notes::EditorNoteState::default(),
             mix_dc_blocker: dsp::StereoDcBlocker::new(VOICE_MIX_DC_CUTOFF_HZ),
             mix_dc_blocker_enabled: true,
+            post_chain_rate: None,
+            limiter_rate: None,
+            limiter_mode_in_use: None,
+            limiter_fade_remaining: 0,
+            #[cfg(test)]
+            reconfigure_every_block: false,
         }
     }
 }
@@ -1032,11 +1086,27 @@ impl Corrosion {
     fn configure_output_limiters(&mut self, sample_rate: u32) -> (i32, f32) {
         let limiter_mode = self.params.limiter_mode.value();
         let limiter_threshold = self.params.analog_ceiling.value().clamp(0.1, 1.0);
-        self.lookahead_left.set_sample_rate(sample_rate as f32);
-        self.lookahead_right.set_sample_rate(sample_rate as f32);
+        if self.rate_changed(self.limiter_rate, sample_rate) {
+            self.limiter_rate = Some(sample_rate);
+            self.lookahead_left.set_sample_rate(sample_rate as f32);
+            self.lookahead_right.set_sample_rate(sample_rate as f32);
+        }
         self.lookahead_left.set_threshold(limiter_threshold);
         self.lookahead_right.set_threshold(limiter_threshold);
         (limiter_mode, limiter_threshold)
+    }
+
+    /// Whether a stage configured for `configured` needs `sample_rate`'s
+    /// state: the rate changed, or nothing has been configured since
+    /// `initialize`/`reset`. Re-sending the same rate every block would
+    /// also re-prime the Space glides, so automation would jump at each
+    /// block instead of gliding.
+    fn rate_changed(&self, configured: Option<u32>, sample_rate: u32) -> bool {
+        #[cfg(test)]
+        if self.reconfigure_every_block {
+            return true;
+        }
+        configured != Some(sample_rate)
     }
 
     /// Push the current parameter values (plus macro biases) into the post
@@ -1049,7 +1119,10 @@ impl Corrosion {
         bias: &MacroBias,
         body_amount: f32,
     ) {
-        self.post_chain.set_sample_rate(sample_rate as f32);
+        if self.rate_changed(self.post_chain_rate, sample_rate) {
+            self.post_chain_rate = Some(sample_rate);
+            self.post_chain.set_sample_rate(sample_rate as f32);
+        }
         let biased_cutoff =
             (self.params.filter_cutoff.value() * bias.filter_cutoff_factor).clamp(20.0, 20_000.0);
         self.post_chain.set_filter_params(
@@ -1073,24 +1146,12 @@ impl Corrosion {
             self.params.listener_proximity.value(),
         );
 
-        // Map space mode integer to enum
-        let space_mode = match self.params.space_mode.value() {
-            0 => dsp::SpaceMode::Off,
-            1 => dsp::SpaceMode::Factory,
-            2 => dsp::SpaceMode::Spring,
-            3 => dsp::SpaceMode::Echo,
-            _ => dsp::SpaceMode::Off,
-        };
-        self.post_chain.set_space_mode(space_mode);
-
-        let post_quality = match self.params.quality_mode.value() {
-            0 => dsp::PostQualityMode::Eco,
-            1 => dsp::PostQualityMode::Normal,
-            2 => dsp::PostQualityMode::High,
-            3 => dsp::PostQualityMode::Render,
-            _ => dsp::PostQualityMode::Normal,
-        };
-        self.post_chain.set_quality_mode(post_quality);
+        self.post_chain
+            .set_space_mode(dsp::SpaceMode::from_int(self.params.space_mode.value()));
+        self.post_chain
+            .set_quality_mode(dsp::PostQualityMode::from_int(
+                self.params.quality_mode.value(),
+            ));
         self.post_chain
             .set_space_amount(self.params.space_amount.value());
         self.post_chain.set_factory_params(
@@ -1175,6 +1236,7 @@ impl Corrosion {
             .set_target(self.params.output.value());
 
         let (limiter_mode, limiter_threshold) = self.configure_output_limiters(sample_rate);
+        self.follow_limiter_mode(limiter_mode);
 
         self.apply_post_chain_params(sample_rate, host_tempo, &bias, body_amount);
 
@@ -1276,18 +1338,66 @@ impl Corrosion {
     /// smoothed gain reduction in `LookaheadLimiter`. Both stop at the Analog
     /// Ceiling, so it is the output ceiling whatever the gain.
     #[inline]
-    fn limit_frame(&mut self, left: f32, right: f32, block: &BlockSetup) -> (f32, f32) {
-        if block.limiter_mode == 1 {
-            (
-                self.lookahead_left.process(left),
-                self.lookahead_right.process(right),
-            )
-        } else {
-            (
-                apply_output_limiter(left, block.limiter_threshold),
-                apply_output_limiter(right, block.limiter_threshold),
-            )
+    /// Called at each block's start with the block's Limiter Mode (0 Hard,
+    /// 1 Lookahead). A change starts a crossfade from the old path to the
+    /// new one over the lookahead's delay; the first mode after `new`,
+    /// `initialize` or `reset` applies at once.
+    fn follow_limiter_mode(&mut self, mode: i32) {
+        if let Some(previous) = self.limiter_mode_in_use {
+            if previous != mode {
+                self.limiter_fade_remaining = dsp::LOOKAHEAD_LIMITER_SAMPLES as u32;
+                if mode == 1 {
+                    self.lookahead_left.release_gain();
+                    self.lookahead_right.release_gain();
+                }
+            }
         }
+        self.limiter_mode_in_use = Some(mode);
+    }
+
+    /// The limited frame. While Hard is in use the Lookahead lines are still
+    /// fed (not limited), so they always hold the last millisecond of the
+    /// signal; a mode change crossfades the two paths over that delay
+    /// (`fix-internals-wiki-findings`). Steady in either mode, the output is
+    /// what that path alone gives.
+    fn limit_frame(&mut self, left: f32, right: f32, block: &BlockSetup) -> (f32, f32) {
+        let lookahead = block.limiter_mode == 1;
+        let fading = self.limiter_fade_remaining > 0;
+        if !fading {
+            return if lookahead {
+                (
+                    self.lookahead_left.process(left),
+                    self.lookahead_right.process(right),
+                )
+            } else {
+                self.lookahead_left.feed(left);
+                self.lookahead_right.feed(right);
+                (
+                    apply_output_limiter(left, block.limiter_threshold),
+                    apply_output_limiter(right, block.limiter_threshold),
+                )
+            };
+        }
+        let hard = (
+            apply_output_limiter(left, block.limiter_threshold),
+            apply_output_limiter(right, block.limiter_threshold),
+        );
+        let delayed = (
+            self.lookahead_left.process(left),
+            self.lookahead_right.process(right),
+        );
+        let (to, from) = if lookahead {
+            (delayed, hard)
+        } else {
+            (hard, delayed)
+        };
+        let from_weight =
+            self.limiter_fade_remaining as f32 / dsp::LOOKAHEAD_LIMITER_SAMPLES as f32;
+        self.limiter_fade_remaining -= 1;
+        (
+            to.0 * (1.0 - from_weight) + from.0 * from_weight,
+            to.1 * (1.0 - from_weight) + from.1 * from_weight,
+        )
     }
 
     /// What `initialize` does without a host context: voices learn the rate
@@ -1299,6 +1409,10 @@ impl Corrosion {
     /// calls it too (`add-web-app`).
     fn prepare(&mut self, sample_rate: f32) -> u32 {
         self.voice_manager.set_sample_rate(sample_rate as u32);
+        self.post_chain_rate = None;
+        self.limiter_rate = None;
+        self.limiter_mode_in_use = None;
+        self.limiter_fade_remaining = 0;
         self.mix_dc_blocker.set_sample_rate(sample_rate);
         let latency = if self.params.limiter_mode.value() == 1 {
             dsp::LOOKAHEAD_LIMITER_SAMPLES as u32
@@ -1345,6 +1459,11 @@ impl Corrosion {
         }
         self.editor_notes
             .publish_held(self.voice_manager.active_notes());
+        // The diode stage's reduction for the editor's dot, published here
+        // so every host of this block path (the plugin, the web app, the
+        // offline renderer) feeds it.
+        self.diode_meter
+            .publish(self.post_chain.take_clipper_reduction_db());
         block
     }
 
@@ -1382,8 +1501,10 @@ impl Plugin for Corrosion {
     // Plugin metadata constants
     const NAME: &'static str = "Corrosion";
     const VENDOR: &'static str = "Corrosion Contributors";
-    const URL: &'static str = "";
-    const EMAIL: &'static str = "";
+    // The site's only domain; hosts show it in their plugin info. VST3
+    // reports `EMAIL` in its factory info (CLAP has no email field).
+    const URL: &'static str = "https://corrosion-vst.org/";
+    const EMAIL: &'static str = "g.martinez@synaptech-solutions.com";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
     /// Audio I/O configuration - stereo output, no input
@@ -1418,6 +1539,7 @@ impl Plugin for Corrosion {
         migrate_host_onset_level(&mut state.params);
         migrate_host_diode_stage(&mut state.params);
         migrate_host_old_kit_mode(state);
+        migrate_host_position_wander(state);
     }
 
     /// Called once when plugin is instantiated.
@@ -1437,7 +1559,8 @@ impl Plugin for Corrosion {
         true
     }
 
-    /// Resets all plugin state (called when playback starts/stops).
+    /// Resets all plugin state. NIH-plug calls it after `initialize` and
+    /// whenever the host asks for a reset (hosts do so around playback).
     ///
     /// Clears voice and post-processing state in place. Hosts may call this
     /// on the audio thread, so it must not allocate (review C3).
@@ -1454,6 +1577,10 @@ impl Plugin for Corrosion {
         self.output_gain_smoother = OnePoleSmoother::new(self.params.output.value());
         self.lookahead_left.reset();
         self.lookahead_right.reset();
+        self.post_chain_rate = None;
+        self.limiter_rate = None;
+        self.limiter_mode_in_use = None;
+        self.limiter_fade_remaining = 0;
         self.panic_gain = 1.0;
         self.panic_step = 0.0;
     }
@@ -1507,9 +1634,6 @@ impl Plugin for Corrosion {
                 }
             },
         );
-
-        self.diode_meter
-            .publish(self.post_chain.take_clipper_reduction_db());
 
         // Report plugin latency to the host. Only update when it changes —
         // hosts may re-negotiate buses on every set_latency_samples call.
@@ -2291,13 +2415,26 @@ mod vst3_export {
     nih_export_vst3!(Corrosion);
 }
 
+#[cfg(test)]
+mod vendor_metadata_tests {
+    use super::Corrosion;
+    use nih_plug::prelude::Plugin;
+
+    /// Hosts show the vendor's site and contact; both used to be empty.
+    #[test]
+    fn vendor_url_and_email_are_set() {
+        assert_eq!(Corrosion::URL, "https://corrosion-vst.org/");
+        assert_eq!(Corrosion::EMAIL, "g.martinez@synaptech-solutions.com");
+    }
+}
+
 /// Offline measurement harness for the C5 post-chain re-routing
 /// (OpenSpec change `fix-post-chain-body-routing`). Ignored by default; run
 /// with `cargo test --release --no-default-features --lib c5_preset_measurements -- --ignored --nocapture`.
 #[cfg(test)]
 mod c5_measurements {
     use super::{apply_drive, handle_note_event, resolve_macro_bias, Corrosion, LIMITER_THRESHOLD};
-    use crate::dsp::{FemBodyResonator, LorenzDrive, WdfLadderFilter};
+    use crate::dsp::{FemBodyResonator, LadderFilter, LorenzDrive};
     use crate::presets::Preset;
     use nih_plug::prelude::NoteEvent;
     use std::sync::Arc;
@@ -2335,7 +2472,7 @@ mod c5_measurements {
         let sr = SAMPLE_RATE as f32;
         let biased_cutoff =
             (params.filter_cutoff.value() * bias.filter_cutoff_factor).clamp(20.0, 20_000.0);
-        let mut filter = WdfLadderFilter::new();
+        let mut filter = LadderFilter::new();
         filter.set_sample_rate(sr);
         filter.set_parameters(
             biased_cutoff,
@@ -2891,7 +3028,9 @@ mod host_state_tests {
         Corrosion::filter_state(&mut saved);
         assert!((f32_param(&saved, "position_wander_rate") - 2.55).abs() < 1e-5);
         assert_eq!(f32_param(&saved, "position_envelope"), 0.0);
-        assert_eq!(f32_param(&saved, "position_wander"), 0.3);
+        // Old state also predates the wander's half-value depth, so its
+        // value is doubled (the same depth; `fix-internals-wiki-findings`).
+        assert_eq!(f32_param(&saved, "position_wander"), 0.6);
     }
 
     #[test]
@@ -4489,5 +4628,393 @@ mod editor_keyboard_tests {
         };
         let _ = block(&mut plugin, vec![off]);
         assert!(!plugin.editor_notes.held().contains(64));
+    }
+}
+
+/// When the post chain is configured (`trim-post-chain-per-sample-work`):
+/// its sample-rate state follows the host rate, not every block.
+#[cfg(test)]
+mod post_chain_configuration_tests {
+    use super::Corrosion;
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::presets::Preset;
+    use nih_plug::prelude::Plugin;
+    use std::sync::Arc;
+
+    const SR: u32 = 48_000;
+    const BLOCK: usize = crate::offline::OFFLINE_BLOCK_SIZE;
+
+    fn frame_bits(frames: &[(f32, f32)]) -> Vec<(u32, u32)> {
+        frames
+            .iter()
+            .map(|&(l, r)| (l.to_bits(), r.to_bits()))
+            .collect()
+    }
+
+    /// Spec "Steady settings are bit-identical": Space, BODY above 0, master
+    /// drive, Component Tolerance 0, 16 notes in 512-sample blocks.
+    #[test]
+    fn steady_settings_render_identically_without_per_block_reconfiguration() {
+        let mut preset = Preset::from_params("Steady", &crate::CorrosionParams::default());
+        preset.body = 2.0;
+        preset.drive = 1.2;
+        preset.extra.component_tolerance = 0.0;
+        preset.extra.space_mode = 1;
+        preset.extra.space_amount = 0.4;
+        let notes: Vec<OfflineNote> = (52..68)
+            .map(|note| OfflineNote::on(0, note, 0.85))
+            .collect();
+        let render = |every_block: bool| {
+            let mut renderer = PresetRenderer::new(&preset);
+            renderer.plugin_mut().reconfigure_every_block = every_block;
+            renderer.render(&notes, SR, 24_000).output
+        };
+        assert_eq!(
+            frame_bits(&render(false)),
+            frame_bits(&render(true)),
+            "the steady render moved without the per-block reconfiguration"
+        );
+    }
+
+    /// A plugin whose post chain has been configured by one block at `rate`.
+    fn configured_at(rate: u32) -> Corrosion {
+        let mut preset = Preset::from_params("Rate", &crate::CorrosionParams::default());
+        preset.body = 2.0;
+        preset.extra.space_mode = 3;
+        preset.extra.space_amount = 0.5;
+        preset.extra.component_tolerance = 0.0;
+        let mut plugin = Corrosion {
+            params: Arc::new(preset.into_params()),
+            ..Corrosion::default()
+        };
+        plugin.reset();
+        plugin.begin_block(rate, None);
+        plugin
+    }
+
+    /// Spec "A rate change still takes effect": after a block at 96 kHz the
+    /// chain matches one configured at 96 kHz from new.
+    #[test]
+    fn a_rate_change_reconfigures_the_post_chain() {
+        let mut changed = configured_at(SR);
+        for _ in 0..3 {
+            changed.begin_block(SR, None);
+        }
+        changed.begin_block(96_000, None);
+        let mut fresh = configured_at(96_000);
+        let run = |plugin: &mut Corrosion| {
+            plugin.post_chain.reset();
+            plugin.begin_block(96_000, None);
+            (0..9_600)
+                .map(|i| {
+                    let x = 0.4 * (std::f32::consts::TAU * 220.0 * i as f32 / 96_000.0).sin();
+                    plugin.post_chain.process(x, x)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(frame_bits(&run(&mut changed)), frame_bits(&run(&mut fresh)));
+    }
+
+    /// The largest sample-to-sample step of the chain's left output around
+    /// a control change made between blocks, as the host automates: before
+    /// it (the last 0.5 s), in the second after it, and 3–4 s after it.
+    /// The plugin's own per-block configuration runs (`begin_block`).
+    fn steps_through_the_plugin(
+        before: impl Fn(&mut Preset),
+        after: impl Fn(&mut Preset),
+    ) -> (f32, f32, f32) {
+        let make = |f: &dyn Fn(&mut Preset)| {
+            let mut preset = Preset::from_params("Glide", &crate::CorrosionParams::default());
+            preset.body = 0.0;
+            preset.extra.space_amount = 1.0;
+            preset.extra.spread_width = 0.0;
+            preset.extra.analog_ceiling = 1.0;
+            preset.extra.diode_asymmetry = 0.0;
+            f(&mut preset);
+            Arc::new(preset.into_params())
+        };
+        let mut plugin = Corrosion {
+            params: make(&before),
+            ..Corrosion::default()
+        };
+        plugin.reset();
+        let change_block = 141; // sample 72 192, 1.5 s in
+        let mut out = Vec::new();
+        for block in 0..516 {
+            if block == change_block {
+                plugin.params = make(&after);
+            }
+            plugin.begin_block(SR, None);
+            for i in block * BLOCK..(block + 1) * BLOCK {
+                let x = 0.5 * (std::f32::consts::TAU * 203.0 * i as f32 / SR as f32).sin();
+                out.push(plugin.post_chain.process(x, x).0);
+            }
+        }
+        let step = |xs: &[f32]| {
+            xs.windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0, f32::max)
+        };
+        let at = change_block * BLOCK;
+        (
+            step(&out[at - 24_000..at]),
+            step(&out[at - 1..at + 48_000]),
+            step(&out[at + 144_000..at + 192_000]),
+        )
+    }
+
+    /// The delay-length glides reach the plugin: automating Delay Time
+    /// between blocks bends the repeats instead of jumping them. The echo's
+    /// bound, as its unit test (spec "Echo Delay Time jump").
+    #[test]
+    fn delay_time_automation_glides_through_the_plugin() {
+        let (before, transient, _) = steps_through_the_plugin(
+            |p| {
+                p.extra.space_mode = 3;
+                p.extra.delay_time = 0.25;
+                p.extra.machinery_movement = 0.0;
+                p.extra.high_frequency_damping = 0.0;
+            },
+            |p| {
+                p.extra.space_mode = 3;
+                p.extra.delay_time = 0.75;
+                p.extra.machinery_movement = 0.0;
+                p.extra.high_frequency_damping = 0.0;
+            },
+        );
+        assert!(
+            transient <= 2.5 * before,
+            "Delay Time through the plugin: step {transient:.4} after, {before:.4} before ({:.1}×)",
+            transient / before
+        );
+    }
+
+    /// Factory Size and Tank Size glide through the plugin too (the reverbs'
+    /// bound: against the larger steady state).
+    #[test]
+    fn size_automation_glides_through_the_plugin() {
+        for (name, mode, set) in [
+            (
+                "Factory Size 0.2 → 0.8",
+                1,
+                (|p: &mut Preset, v: f32| p.extra.factory_size = v) as fn(&mut Preset, f32),
+            ),
+            ("Tank Size 0.2 → 0.8", 2, |p: &mut Preset, v: f32| {
+                p.extra.spring_tank_size = v
+            }),
+        ] {
+            let (before, transient, settled) = steps_through_the_plugin(
+                |p| {
+                    p.extra.space_mode = mode;
+                    set(p, 0.2);
+                },
+                |p| {
+                    p.extra.space_mode = mode;
+                    set(p, 0.8);
+                },
+            );
+            let reference = before.max(settled);
+            assert!(
+                transient <= 2.5 * reference,
+                "{name} through the plugin: step {transient:.4} after, steady {before:.4} / {settled:.4} ({:.1}×)",
+                transient / reference
+            );
+        }
+    }
+}
+
+/// Switching Limiter Mode (`fix-internals-wiki-findings`): the Lookahead
+/// path never replays old audio, and the switch leaves no gap.
+#[cfg(test)]
+mod limiter_switch_tests {
+    use super::{BlockSetup, Corrosion, LIMITER_THRESHOLD};
+
+    const BLOCK: usize = 512;
+
+    fn block(mode: i32) -> BlockSetup {
+        BlockSetup {
+            sample_rate: 48_000,
+            width: 1.0,
+            limiter_mode: mode,
+            limiter_threshold: LIMITER_THRESHOLD,
+        }
+    }
+
+    /// Runs `blocks` blocks in `mode` through the plugin's limiter, the
+    /// input sample `i` given by `input(i)`, as `process_block` does (the
+    /// mode followed at each block's start).
+    fn run(
+        plugin: &mut Corrosion,
+        mode: i32,
+        start: usize,
+        blocks: usize,
+        input: impl Fn(usize) -> f32,
+    ) -> Vec<f32> {
+        let mut out = Vec::new();
+        for b in 0..blocks {
+            plugin.follow_limiter_mode(mode);
+            for i in 0..BLOCK {
+                let x = input(start + b * BLOCK + i);
+                out.push(plugin.limit_frame(x, x, &block(mode)).0);
+            }
+        }
+        out
+    }
+
+    fn sine(i: usize) -> f32 {
+        0.5 * (std::f32::consts::TAU * 440.0 * i as f32 / 48_000.0).sin()
+    }
+
+    /// Spec "Hard to Lookahead after a pause": after a second of silence in
+    /// Hard, switching back to Lookahead plays none of the tone the
+    /// Lookahead line held when it was last used.
+    #[test]
+    fn switching_back_to_lookahead_replays_no_old_audio() {
+        let mut plugin = Corrosion::default();
+        run(&mut plugin, 1, 0, 20, sine);
+        run(&mut plugin, 0, 0, 94, |_| 0.0);
+        let back = run(&mut plugin, 1, 0, 1, |_| 0.0);
+        let worst = back[..48].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert_eq!(worst, 0.0, "the first 48 samples replayed audio at {worst}");
+    }
+
+    fn rms(xs: &[f32]) -> f32 {
+        (xs.iter().map(|x| x * x).sum::<f32>() / xs.len() as f32).sqrt()
+    }
+
+    /// Spec "No dropout on the switch": a held tone keeps its level across
+    /// a Hard → Lookahead switch (2 ms before against 2 ms after, within
+    /// 3 dB), and the switch steps no further than the tone does.
+    #[test]
+    fn switching_to_lookahead_leaves_no_gap() {
+        let mut plugin = Corrosion::default();
+        let before = run(&mut plugin, 0, 0, 20, sine);
+        let after = run(&mut plugin, 1, 20 * BLOCK, 4, sine);
+        let db = 20.0 * (rms(&after[..96]) / rms(&before[before.len() - 96..])).log10();
+        assert!(
+            db.abs() <= 3.0,
+            "the level moved {db:.2} dB over the switch"
+        );
+        let step = |xs: &[f32]| {
+            xs.windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0f32, f32::max)
+        };
+        let steady = step(&before[before.len() - 960..]);
+        let mut joined = vec![before[before.len() - 1]];
+        joined.extend_from_slice(&after[..960]);
+        let switch = step(&joined);
+        assert!(
+            switch <= 1.5 * steady,
+            "largest step {switch:.4} over the switch, {steady:.4} steady"
+        );
+    }
+}
+
+/// Position Wander's whole range acts (`fix-internals-wiki-findings`,
+/// rescaled: depth = half the value; old values doubled on load).
+#[cfg(test)]
+mod position_wander_rescale_tests {
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::presets::Preset;
+    use nih_plug::prelude::Plugin;
+    use nih_plug::wrapper::state::{ParamValue, PluginState};
+
+    fn bowed_plate(wander: f32) -> Preset {
+        let mut preset = Preset::from_params("Wander", &crate::CorrosionParams::default());
+        preset.exciter = 1;
+        preset.object = crate::params::Object::Plate;
+        preset.extra.position_wander = wander;
+        preset.extra.position_wander_rate = 3.0;
+        preset
+    }
+
+    fn render(preset: &Preset) -> Vec<(u32, u32)> {
+        PresetRenderer::new(preset)
+            .render(&[OfflineNote::on(0, 48, 0.8)], 48_000, 48_000)
+            .output
+            .iter()
+            .map(|&(l, r)| (l.to_bits(), r.to_bits()))
+            .collect()
+    }
+
+    /// Spec "The top of the range acts".
+    #[test]
+    fn the_top_of_the_wander_range_acts() {
+        assert_ne!(render(&bowed_plate(0.9)), render(&bowed_plate(1.0)));
+    }
+
+    /// A preset as written before this change: no marker.
+    fn old_preset_json(wander: f32) -> String {
+        let mut json = serde_json::to_value(bowed_plate(wander)).unwrap();
+        json["extra"]
+            .as_object_mut()
+            .unwrap()
+            .remove("position_wander_full_range");
+        json.to_string()
+    }
+
+    /// Spec "An old preset keeps its sound": its value is doubled (capped at
+    /// 1), which is the depth it had; new presets round-trip unchanged.
+    #[test]
+    fn an_old_preset_is_doubled_and_a_new_one_round_trips() {
+        for (old, expected) in [(0.3, 0.6), (0.8, 1.0), (0.0, 0.0)] {
+            let loaded = Preset::from_json_str(&old_preset_json(old)).unwrap();
+            assert_eq!(loaded.extra.position_wander, expected, "old {old}");
+            assert!(loaded.extra.position_wander_full_range);
+        }
+        let new = serde_json::to_string(&bowed_plate(0.3)).unwrap();
+        assert!(new.contains("position_wander_full_range"), "{new}");
+        let loaded = Preset::from_json_str(&new).unwrap();
+        assert_eq!(loaded.extra.position_wander, 0.3);
+    }
+
+    /// An old preset's kit pads are doubled too.
+    #[test]
+    fn an_old_presets_pads_are_doubled() {
+        let mut json: serde_json::Value = serde_json::from_str(&old_preset_json(0.2)).unwrap();
+        json["kit"] = serde_json::json!({"pads": [
+            {"key": 36, "tune": 0, "level_db": 0.0, "values": {"position_wander": 0.8, "size": 1.0}}
+        ]});
+        let loaded = Preset::from_json_str(&json.to_string()).unwrap();
+        let pad = loaded.kit.unwrap().pads[0].clone();
+        assert_eq!(pad.values["position_wander"], 1.0);
+        assert_eq!(pad.values["size"], 1.0);
+    }
+
+    /// Spec "An old project keeps its sound" and "New presets round-trip"
+    /// for host state.
+    #[test]
+    fn an_old_project_is_doubled_and_a_new_one_is_left_alone() {
+        let kit =
+            r#"{"pads":[{"key":36,"tune":0,"level_db":0.0,"values":{"position_wander":0.8}}]}"#;
+        let state = |marker: bool| PluginState {
+            version: String::new(),
+            params: [
+                ("position_wander".to_string(), ParamValue::F32(0.3)),
+                ("diode_asymmetry".to_string(), ParamValue::F32(0.25)),
+            ]
+            .into_iter()
+            .collect(),
+            fields: {
+                let mut fields = std::collections::BTreeMap::new();
+                fields.insert("kit".to_string(), kit.to_string());
+                if marker {
+                    fields.insert("position-wander-full-range".to_string(), "true".to_string());
+                }
+                fields
+            },
+        };
+        let mut old = state(false);
+        crate::Corrosion::filter_state(&mut old);
+        assert!(matches!(old.params["position_wander"], ParamValue::F32(v) if v == 0.6));
+        let pads: crate::kit::KitState = serde_json::from_str(&old.fields["kit"]).unwrap();
+        assert_eq!(pads.pads[0].values["position_wander"], 1.0);
+        assert_eq!(old.fields["position-wander-full-range"], "true");
+
+        let mut new = state(true);
+        crate::Corrosion::filter_state(&mut new);
+        assert!(matches!(new.params["position_wander"], ParamValue::F32(v) if v == 0.3));
+        assert_eq!(new.fields["kit"], kit);
     }
 }

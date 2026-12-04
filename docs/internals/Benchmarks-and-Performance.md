@@ -14,12 +14,15 @@ A [Criterion](https://crates.io/crates/criterion) 0.5 harness (`harness = false`
 | `voice_manager_single_voice` | One Pipe note, Hand Strike, mono path | Baseline cost of one voice |
 | `voice_manager_eight_voices` | 8 Pipe notes, mono | Scaling with voice count |
 | `voice_manager_sixteen_voices` | 16 Pipe notes, Normal quality, stereo path | A full pool, typical |
+| `voice_manager_sixteen_voices_wander` | The same 16 Pipe notes with Pos Wander 0.5 at 5 Hz | The strike position moves every sample, so every voice recomputes its per-mode position weights each sample (the recurrence path) |
 | `voice_manager_sixteen_voices_render` | 16 Plate notes, Rust 0.3, Damage 1, Render quality (`mode_count_scale` 2.0), stereo | The worst-case bank size |
 | `voice_manager_sixteen_voices_bent` | The Render scenario with a held +2-semitone pitch bend | Twin of the Render benchmark: what a bend costs |
 | `voice_manager_sixteen_voices_cable_dynamics` | 16 Taut Cable notes at Render, Cable Tension Drop 0.4 (the default: every mode's pitch follows the ring's amplitude each sample) | An object with per-sample pitch dynamics |
 | `voice_manager_sixteen_voices_cable_static` | The same with Tension Drop 0 | Twin of the dynamics benchmark |
 | `wire_brush_dense_cluster` | `WireBrush` alone, density 512, triggered at 0.95 | The densest stochastic exciter |
-| `post_processing_chain` | The whole post chain at Normal quality: filter at 8 kHz, drive, body, spread, Factory Space, clipper | Post-chain cost |
+| `post_processing_chain` | The whole post chain at Normal quality: filter at 8 kHz, drive, body, spread, Factory Space, clipper | Post-chain cost, including `PostProcessingChain::new()` (it builds the chain inside the timed closure, so the 192 kHz-sized Space buffers' allocation is timed too) |
+| `post_processing_chain_steady` | The same settings (Component Tolerance 0.05, BODY 0.4), the chain built in Criterion's setup closure; 4 096 samples in 512-sample blocks, re-sending the filter and body parameters each block as the plugin does | The steady chain alone: what the filter drift and the body cost per sample |
+| `post_processing_chain_body_zero` | The same with BODY 0 | Twin of the steady benchmark: what the body costs when it rests |
 | `post_processing_chain_eco` | The same at Eco (clipper not oversampled) | What oversampling costs |
 | `post_processing_chain_idle` | Post chain fed zeros, every effect at rest | Idle overhead |
 | `offline_renderer_pipe_family` | `OfflineRenderer`: one Pipe bank, 48 000-frame impulse render | The resonator alone, no voice |

@@ -16,13 +16,15 @@ import Data from '../../../../components/Data.astro';
 
 **Mode** elige el efecto: **Off** (seco), **Factory**, **Spring** o **Echo**. **Amount** es la mezcla, de <Data param="space_amount" field="min" /> (seco) a <Data param="space_amount" field="max" />; más alto suena más húmedo. Con el Amount por defecto de 0 no se añade nada, sea cual sea el modo: si eliges un modo y no notas nada, mira primero Amount.
 
+Cambiar de **Mode** mientras algo suena es seguro. El efecto anterior se apaga en una cincuentésima de segundo mientras entra el nuevo, así que un muelle que está resonando no se corta en seco a mitad del «boing». El modo que dejas además se vacía: si vuelves a él más tarde, entras en una sala limpia en lugar de oír la cola que guardaba cuando lo dejaste. **Amount** también se desliza, así que al automatizarlo barre suave en lugar de ir a saltos.
+
 <Clips param="space_amount" />
 
 Una manía que conviene conocer: todos los modos añaden parciales graves débiles propios, en torno a 100–145 Hz. Bajo la mayoría de los sonidos no se notan, pero bajo una placa suave y sostenida pueden asomar como un zumbido grave. Por eso los acordes de placa de fábrica están secos. Si una reverb parece enturbiar un patch delicado, esa es la razón; un poco menos de Amount suele arreglarlo.
 
 ## Factory
 
-Una gran nave industrial: superficies duras, mucho espacio y trastos por todas partes.
+Una gran nave industrial: superficies duras, mucho espacio y trastos por todas partes. La nave está en estéreo: las paredes izquierda y derecha responden en momentos un poco distintos, así que la cola se abre entre los altavoces aunque la nota esté justo en el centro. Ponte auriculares y la sala se abre a tu alrededor.
 
 - **Factory Size:** el tamaño de la sala. Más grande da una reverb más larga y amplia.
 - **Machinery:** lo llena de trastos que está la sala. Más trastos dan reflexiones más ajetreadas y densas.
@@ -63,3 +65,5 @@ Un eco estéreo, libre o fijado al tempo del host, con un poco de oscilación de
 <Clips param="high_frequency_damping" />
 
 **Consejo:** un eco sincronizado a 1/8 con un Amount bajo es una forma estupenda de hacer que un patrón percusivo sencillo suene más movido sin tocar más notas.
+
+Gira **Delay Time** mientras suenan las repeticiones, o cambia **Sync**, y el retardo se desliza hasta su nueva longitud en lugar de saltar, como un eco de cinta cuando le empujas la velocidad: por el camino las repeticiones se doblan de afinación (nunca más de una octava) y llegan al nuevo tiempo sin chasquidos. Por eso merece la pena automatizarlo. Sube **Delay Time** a lo largo de un compás y las repeticiones se hunden como una cinta que se frena; bájalo y suben. **Factory Size** y **Tank Size** se deslizan igual, así que puedes agrandar o encoger la sala o el muelle mientras suena una cola.

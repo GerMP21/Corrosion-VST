@@ -73,7 +73,62 @@ pub fn migrate_preset_json(mut value: serde_json::Value) -> serde_json::Value {
     migrate_onset_level(&mut value);
     migrate_diode_stage(&mut value);
     migrate_old_kit_mode(&mut value);
+    migrate_position_wander(&mut value);
     value
+}
+
+/// Position Wander's value as stored before its depth became half the value
+/// (`fix-internals-wiki-findings`): the depth was the value clamped at 0.5,
+/// so the same depth now needs twice the value, at most 1. Doubling is exact
+/// in floating point, so the note sounds bit-identical. Shared by the preset
+/// and host-state migrations.
+pub fn legacy_position_wander(value: f32) -> f32 {
+    (2.0 * value).min(1.0)
+}
+
+/// The JSON number `value`, doubled as [`legacy_position_wander`] does.
+fn double_wander(value: &mut serde_json::Value) {
+    if let Some(v) = value.as_f64() {
+        *value = serde_json::json!(legacy_position_wander(v as f32));
+    }
+}
+
+/// A preset without `position_wander_full_range` is from before Position
+/// Wander's depth became half its value: double its value and its kit pads'
+/// values, and mark it. The field is optional, so the schema version stays
+/// at 4.
+fn migrate_position_wander(value: &mut serde_json::Value) {
+    let marked = value
+        .get("extra")
+        .and_then(|extra| extra.get("position_wander_full_range"))
+        .and_then(serde_json::Value::as_bool)
+        == Some(true);
+    if marked {
+        return;
+    }
+    if let Some(extra) = value
+        .get_mut("extra")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        if let Some(wander) = extra.get_mut("position_wander") {
+            double_wander(wander);
+        }
+        extra.insert("position_wander_full_range".into(), serde_json::json!(true));
+    }
+    if let Some(pads) = value
+        .get_mut("kit")
+        .and_then(|kit| kit.get_mut("pads"))
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for pad in pads {
+            if let Some(wander) = pad
+                .get_mut("values")
+                .and_then(|values| values.get_mut("position_wander"))
+            {
+                double_wander(wander);
+            }
+        }
+    }
 }
 
 /// Before `per-key-kits`, Kit mode mapped keys to objects in 10-note slots.
@@ -266,6 +321,11 @@ pub struct PresetParameters {
     /// Position wander rate in hertz. Presets that predate it get the rate
     /// their Position Envelope used to set (`migrate_wander_rate`).
     pub position_wander_rate: f32,
+    /// Marks Position Wander as stored on its full-range scale (the depth
+    /// is half the value). Presets without it are from before and have
+    /// their value doubled on load (`migrate_position_wander`).
+    #[serde(default)]
+    pub position_wander_full_range: bool,
     pub fundamental_anchor: f32,
     pub res_damping: f32,
     pub res_brightness: f32,
@@ -430,6 +490,7 @@ impl PresetParameters {
             position_wander: params.position_wander.value(),
             position_envelope: params.position_envelope.value(),
             position_wander_rate: params.position_wander_rate.value(),
+            position_wander_full_range: true,
             fundamental_anchor: params.fundamental_anchor.value(),
             res_damping: params.res_damping.value(),
             res_brightness: params.res_brightness.value(),
@@ -667,7 +728,8 @@ pub struct Preset {
     pub play_mode: i32,
     #[serde(default)]
     pub extra: PresetParameters,
-    /// Kit mode's pads (`per-key-kits`); absent when the kit is empty.
+    /// Kit mode's pads (`per-key-kits`). Always present in Kit mode (empty
+    /// when there are no pads); in other modes absent when the kit is empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<crate::kit::KitState>,
 }
@@ -701,9 +763,14 @@ impl Preset {
             quality_mode: params.quality_mode.value(),
             play_mode: params.play_mode.value(),
             extra: PresetParameters::from_params(params),
+            // In Kit mode the field is always written, even empty, so the
+            // preset loads back in Kit mode: a Kit preset without it is from
+            // before `per-key-kits` and loads as Tonal. Other modes write it
+            // only when the kit has pads.
             kit: {
                 let kit = params.kit.read().unwrap_or_else(|e| e.into_inner());
-                (!kit.is_empty()).then(|| kit.clone())
+                let kit_mode = params.play_mode.value() == crate::params::PlayMode::Kit.to_int();
+                (kit_mode || !kit.is_empty()).then(|| kit.clone())
             },
         }
     }
@@ -769,7 +836,7 @@ impl Preset {
     }
 
     pub fn load(path: impl AsRef<Path>) -> io::Result<Self> {
-        let json = fs::read_to_string(path)?;
+        let json = read_preset_file(path.as_ref())?;
         Self::from_json_str(&json)
     }
 
@@ -1105,6 +1172,36 @@ fn free_preset_path(dir: &Path, stem: &str) -> std::path::PathBuf {
     dir.join(candidate)
 }
 
+/// The largest preset file Corrosion reads, in bytes. The largest factory
+/// file is about 50 KB and a full 128-pad kit about 0.5 MB, so a file over
+/// this was picked by mistake; it's refused before it is read, so picking a
+/// huge file can't stall the editor (`harden-preset-file-input`).
+pub const MAX_PRESET_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// The text of the preset file at `path`, or an `InvalidData` error ("preset
+/// file too large") for a file over [`MAX_PRESET_FILE_BYTES`], checked from
+/// its size before reading and bounded while reading.
+fn read_preset_file(path: &Path) -> io::Result<String> {
+    let too_large = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("preset file too large (over {MAX_PRESET_FILE_BYTES} bytes)"),
+        )
+    };
+    if fs::metadata(path)?.len() > MAX_PRESET_FILE_BYTES {
+        return Err(too_large());
+    }
+    let mut json = String::new();
+    io::Read::read_to_string(
+        &mut io::Read::take(fs::File::open(path)?, MAX_PRESET_FILE_BYTES + 1),
+        &mut json,
+    )?;
+    if json.len() as u64 > MAX_PRESET_FILE_BYTES {
+        return Err(too_large());
+    }
+    Ok(json)
+}
+
 /// Import preset files into `folder` (relative, `/`-separated, `""` for the
 /// root) of the user preset folder `dir`. Each file that loads as a preset
 /// is copied unchanged (so migrations keep running at each load) under its
@@ -1119,7 +1216,7 @@ pub fn import_preset_files(
     let target = user_subfolder(dir, folder)?;
     let mut report = ImportReport::default();
     for path in paths {
-        let loaded = fs::read_to_string(path).and_then(|json| {
+        let loaded = read_preset_file(path).and_then(|json| {
             let preset = Preset::from_json_str(&json)?;
             Ok((json, preset))
         });
@@ -1475,6 +1572,84 @@ mod import_export_tests {
                 .unwrap();
         fs::write(&path, json).unwrap();
         path
+    }
+
+    /// A valid preset padded with spaces to `bytes`: it would load if read.
+    fn padded_preset(dir: &Path, file: &str, name: &str, bytes: usize) -> PathBuf {
+        let path = web_download(dir, file, name);
+        let mut json = fs::read_to_string(&path).unwrap();
+        json.push_str(&" ".repeat(bytes.saturating_sub(json.len())));
+        fs::write(&path, json).unwrap();
+        path
+    }
+
+    /// `harden-preset-file-input` (N11): a file over 4 MB is refused by size.
+    #[test]
+    fn an_oversized_file_is_skipped_on_import() {
+        let (downloads, user) = (temp_dir("dl-big"), temp_dir("user-big"));
+        let good = web_download(&downloads, "Deep Sub.corrosion-preset", "Deep Sub");
+        let big = padded_preset(&downloads, "big.corrosion-preset", "Big", 5 << 20);
+        let report = import_preset_files(&[good, big.clone()], &user, "").unwrap();
+        assert_eq!(report.imported.len(), 1);
+        assert_eq!(report.skipped, 1);
+        assert_eq!(
+            report.last.as_ref().map(|p| p.name.as_str()),
+            Some("Deep Sub")
+        );
+        let error = Preset::load(&big).expect_err("a 5 MB file is refused");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("too large"), "{error}");
+        fs::remove_dir_all(downloads).unwrap();
+        fs::remove_dir_all(user).unwrap();
+    }
+
+    #[test]
+    fn the_user_folder_scan_skips_an_oversized_file() {
+        let user = temp_dir("scan-big");
+        web_download(&user, "Deep Sub.corrosion-preset", "Deep Sub");
+        padded_preset(&user, "big.corrosion-preset", "Big", 5 << 20);
+        let (listed, skipped) = list_user_presets(&user);
+        assert_eq!((listed.len(), skipped), (1, 1));
+        fs::remove_dir_all(user).unwrap();
+    }
+
+    #[test]
+    fn a_file_at_the_limit_still_loads() {
+        let user = temp_dir("at-limit");
+        let path = padded_preset(
+            &user,
+            "edge.corrosion-preset",
+            "Edge",
+            MAX_PRESET_FILE_BYTES as usize,
+        );
+        assert_eq!(fs::metadata(&path).unwrap().len(), MAX_PRESET_FILE_BYTES);
+        assert_eq!(Preset::load(&path).unwrap().name, "Edge");
+        fs::remove_dir_all(user).unwrap();
+    }
+
+    #[test]
+    fn a_full_128_pad_kit_imports() {
+        let (downloads, user) = (temp_dir("dl-kit"), temp_dir("user-kit"));
+        let params = CorrosionParams::default();
+        {
+            let mut kit = params.kit.write().unwrap();
+            for key in 0..128u8 {
+                kit.set(crate::kit::KitPad::from_params(key, &params, 0, 0.0));
+            }
+        }
+        let path = downloads.join(format!("Full Kit.{PRESET_EXTENSION}"));
+        Preset::from_params("Full Kit", &params)
+            .save(&path)
+            .unwrap();
+        let bytes = fs::metadata(&path).unwrap().len();
+        assert!(bytes < MAX_PRESET_FILE_BYTES / 2, "{bytes} bytes");
+        let report = import_preset_files(std::slice::from_ref(&path), &user, "").unwrap();
+        assert_eq!((report.imported.len(), report.skipped), (1, 0));
+        let kit = report.last.unwrap().kit.expect("kit");
+        assert_eq!(kit.pads.len(), 128);
+        println!("128-pad kit: {bytes} bytes");
+        fs::remove_dir_all(downloads).unwrap();
+        fs::remove_dir_all(user).unwrap();
     }
 
     #[test]

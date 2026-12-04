@@ -15,9 +15,11 @@ flowchart LR
 
 The same flow, as a list:
 
-- **`KitPad`** is a stored pad: `key` (0–127), `tune` (semitones, clamped to ±`MAX_TUNE` = 48), `level_db`, and `values`, the plain value of every pad parameter keyed by parameter ID.
+- **`KitPad`** is a stored pad: `key` (0–127), `tune` (semitones, clamped to ±`MAX_TUNE` = 48), `level_db` (clamped to `PAD_LEVEL_DB_RANGE`, −60…+72 dB), and `values`, the plain value of every pad parameter keyed by parameter ID.
 - **`KitState`** is the whole kit: `pads`, sorted by key, at most one per key (`set` replaces, `clear` removes). It is `CorrosionParams::kit`, an `Arc<RwLock<KitState>>` with `#[persist = "kit"]`, so it is saved in the host's project. Only non-audio threads touch it.
 - **`Pad`** is the audio-side form: plain `Copy` data with the `NoteSetup` built from the pad's values, the tune, and the level as a linear gain `10^(level_db/20)`.
+
+**Pad levels are bounded.** A kit arrives from files people download or edit by hand, so `level_db` is clamped wherever a pad is made: when it is deserialized (preset file, project state, the web app's kit message; `clamp_level_db`, non-finite values to the nearer bound and NaN to 0 dB), in `from_params`, and again in `build`. Without it `"level_db": 800` gave an infinite gain. −60 dB is effectively silent; +72 dB leaves 15 dB above the loudest factory pad (+56.7 dB, a one-shot hat), so the factory kits load unchanged (`factory_kit_pad_gains_are_unchanged`, `an_absurd_pad_level_loads_at_the_bound`). A file saved again holds the clamped value.
 - **`KitTable`** (`CorrosionParams::kit_table`, not persisted) holds one `Option<Pad>` per key in a seqlock slot. The audio thread reads it at note-on.
 
 Turning a `KitPad` into a `Pad` (`KitPad::build`) allocates and runs the preset loader, so it only ever happens off the audio thread; the audio thread only copies finished `Pad`s.
@@ -29,8 +31,10 @@ Every parameter is a pad parameter except `NON_PAD_PARAMS`: the modes (`quality_
 The four macros are stored (`PAD_MACRO_PARAMS`): their voice-side biases (masses, size, damping, brightness, rust, damage) are part of the pad's sound. The editor doesn't load them back when a pad is selected, because they also move the shared post chain.
 
 - `KitPad::from_params(key, params, tune, level_db)` snapshots `modulated_plain_value()` of each pad parameter from `param_map()`.
-- `KitPad::params()` rebuilds a full `CorrosionParams`: it serializes a default preset, overlays the stored values (rounding integers, mapping `object` through `Object`), skips IDs this build doesn't know, and parses the result with `Preset::from_json_str(...).into_params()`. Going through the preset loader clamps values exactly like a loaded file.
-- `KitPad::build()` then calls `note_setup(&params, object, PlayMode::Kit)`, the same function a live note uses, so a pad and a live note can't drift apart. Because the mode passed is Kit, Drone's forced MSEG loop never applies to a pad.
+- `KitPad::params()` rebuilds a full `CorrosionParams`: it serializes a default preset, overlays the stored values (rounding integers, mapping `object` through `Object`), skips IDs this build doesn't know, and parses the result with `Preset::from_json_str(...).into_params()`. Going through the preset loader clamps values exactly like a loaded file. It returns a `Result`, because a stored value can be one the loader rejects.
+- `KitPad::try_build()` then calls `note_setup(&params, object, PlayMode::Kit)`, the same function a live note uses, so a pad and a live note can't drift apart. Because the mode passed is Kit, Drone's forced MSEG loop never applies to a pad. `build()` is the same as an `Option`.
+
+**A bad pad leaves only its key empty.** A number too big for an `f32` (say `1e40` in the file) arrives as infinity, and the JSON overlay would turn it into `null`, which the loader rejects. `params()` skips stored values that aren't finite, so that pad plays with that one parameter at its default (`a_non_finite_pad_value_loads_at_its_default`). A value the loader still rejects, such as an integer parameter far out of range, makes `params()` fail with a `KitPadError`. `KitTable::load` then leaves that key empty, logs one line naming the key (`nih_log!`), and loads every other pad (`a_pad_the_parser_rejects_leaves_only_its_key_empty`). The editor treats such a pad the same way: selecting it loads nothing (`selecting_a_pad_that_cannot_be_built_loads_nothing`), and storing it (a tune edit) keeps it in the kit but leaves the table's key empty. Before this, the loader's failure was an `expect` that panicked the plugin in `initialize` or on the GUI thread.
 
 ## The seqlock table
 
@@ -62,7 +66,7 @@ In words:
 
 - **Writers** (`set`, `load`) are serialised by a `Mutex` that the audio thread never takes. A write bumps the counter to odd, stores the pad with a volatile write, and bumps it to the next even value with `Release`.
 - **The reader** (`get`) loads the counter with `Acquire`; if it is odd, it spins once and retries. Otherwise it copies the slot with a volatile read into a `MaybeUninit` (no validity assumed), fences, and keeps the copy only if the counter hasn't moved. It tries `READ_TRIES` = 4 times, then returns `None`: a note that races four writes in a row plays nothing rather than wait.
-- `load(&KitState)` builds every pad first (allocating), then takes the mutex and rewrites all 128 slots, so keys without a pad become `None`.
+- `load(&KitState)` builds every pad first (allocating), then takes the mutex and rewrites all 128 slots, so keys without a pad, or with one that can't be built, become `None`.
 - `generation()` sums the counters; it changes whenever any slot is written. The web editor uses it to notice that the kit changed and send it to its engine.
 - `keys()` lists keys with a pad, through `get`.
 
@@ -93,14 +97,14 @@ Because `pad_gain` comes after the clamp, a pad's level reaches the post chain a
 | Path | How the kit travels |
 |---|---|
 | Host project | `kit` is a persisted field. After a restore, NIH-plug calls `initialize` again, and `Corrosion::prepare` rebuilds the table with `kit_table.load(&params.kit)`; nothing is deserialized on the audio thread. |
-| Preset file | `Preset::from_params` writes the optional `kit` field only when the kit has pads; `into_params` loads it into both `params.kit` and `params.kit_table` (no field: no pads). Schema version stays "4". |
+| Preset file | `Preset::from_params` writes the optional `kit` field whenever Note Mode is Kit (empty when there are no pads), and in other modes only when the kit has pads; `into_params` loads it into both `params.kit` and `params.kit_table` (no field: no pads). Schema version stays "4". |
 | Editor | Assign stores `KitPad::from_params` in `params.kit` and the built pad with `kit_table.set`; Clear removes both; loading a preset replaces both. |
 | Web app | The editor sends the kit as JSON when `generation()` moves; the engine rebuilds its table. |
 | Factory drum kits | `src/presets/factory/drums.rs` builds ten kits of 12 pads with `KitPad::from_params`; see [Factory Bank](Factory-Bank). |
 
 **Migration.** Before pads existed, Kit mode mapped note ranges to objects. A preset (`migrate_old_kit_mode`) or project (`migrate_host_old_kit_mode`) in Kit mode with no `kit` field loads as Tonal, so it keeps sounding.
 
-**Trap:** a preset saved in Kit mode with an empty kit writes no `kit` field (it is skipped when empty), so on loading, the same migration turns it into Tonal. A project is not affected: the persisted field is always written.
+**Empty kits round-trip.** A preset saved in Kit mode always carries its `kit` field, even with no pads, so the old-Kit migration (which keys on a Kit preset *without* the field) leaves it in Kit mode (`an_empty_kit_preset_round_trips_as_kit`). A project was never affected: the persisted field is always written (`an_empty_kit_project_round_trips_as_kit`).
 
 ## Editor in brief
 

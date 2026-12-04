@@ -97,6 +97,13 @@ pub struct CorrosionParams {
     #[persist = "kit"]
     pub kit: Arc<std::sync::RwLock<crate::kit::KitState>>,
 
+    /// Marks this state's Position Wander values as stored on the full-range
+    /// scale (the depth is half the value). Always `true` when saved; host
+    /// state without it is from before and is doubled on restore
+    /// (`migrate_host_position_wander`, `fix-internals-wiki-findings`).
+    #[persist = "position-wander-full-range"]
+    pub position_wander_full_range: Arc<std::sync::atomic::AtomicBool>,
+
     /// The pads as the audio thread reads them at note-on (not a parameter).
     pub kit_table: Arc<crate::kit::KitTable>,
 
@@ -273,8 +280,9 @@ pub struct CorrosionParams {
     #[id = "sync_rate"]
     pub sync_rate: FloatParam,
 
-    /// Global time scale multiplier (0.1 to 10.0)
-    /// Scales all envelope times proportionally
+    /// Global time scale (0.1 to 10.0): multiplies the friction MSEG's speed,
+    /// so 10 plays every stage ten times faster (its times ÷ 10) and 0.1 ten
+    /// times slower.
     #[id = "global_time_scale"]
     pub global_time_scale: FloatParam,
 
@@ -1252,9 +1260,9 @@ impl QualityMode {
 ///
 /// - **Tonal** — Default. The note picks the pitch; the global `object` param
 ///   picks the resonator family.
-/// - **Kit** — Percussion-kit mapping (PRD §9.2). The MIDI note range picks
-///   the object family (10 notes per object across the full keyboard); the
-///   note still drives pitch within each kit slot for tonal variation.
+/// - **Kit** — Per-key kit (`per-key-kits`): each key plays its own pad, a
+///   whole stored voice setup with its own tune and level; keys without a
+///   pad are silent (see `crate::kit`).
 /// - **Drone** — Sustained mode (PRD §9.3). Forces the MSEG loop on
 ///   (decay→sustain) at note-on so friction voices ring indefinitely until
 ///   note-off. Hit-style exciter families keep their one-shot envelope so
@@ -2809,6 +2817,7 @@ impl Default for CorrosionParams {
             // 75 % of the 1080 x 840 base: fits a host window on a 1080p screen.
             editor_state: EguiState::from_size(810, 630),
             kit: Arc::default(),
+            position_wander_full_range: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             kit_table: Arc::default(),
 
             // Sound generation defaults

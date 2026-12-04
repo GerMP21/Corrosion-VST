@@ -350,7 +350,9 @@ fn preset_without_wander_rate_keeps_its_wander() {
         loaded.extra.position_wander_rate
     );
     assert_eq!(loaded.extra.position_envelope, 0.0);
-    assert_eq!(loaded.extra.position_wander, 0.3);
+    // An old preset also predates the wander's half-value depth, so its
+    // value is doubled: the same depth (`fix-internals-wiki-findings`).
+    assert_eq!(loaded.extra.position_wander, 0.6);
     let params = loaded.into_params();
     assert!((params.position_wander_rate.value() - 2.55).abs() < 1e-5);
     assert_eq!(params.position_envelope.value(), 0.0);

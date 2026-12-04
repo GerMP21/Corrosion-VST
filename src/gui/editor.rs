@@ -135,7 +135,7 @@ struct EditorUiState {
     last_requested_size: (u32, u32),
     factory_presets: Vec<PresetEntry>,
     /// Index into the factory presets followed by the user presets.
-    selected_factory_preset: usize,
+    selected_preset: usize,
     /// The user preset folder (`None` when the platform's variables are
     /// unset), its presets, its folders (relative, `""` for the root), and
     /// how many of its files couldn't be read.
@@ -214,7 +214,7 @@ impl EditorUiState {
             last_ui_scale,
             last_requested_size,
             factory_presets: load_factory_presets(),
-            selected_factory_preset: 0,
+            selected_preset: 0,
             user_preset_dir: crate::presets::user_preset_dir(),
             user_presets: Vec::new(),
             user_folders: vec![String::new()],
@@ -274,7 +274,7 @@ impl EditorUiState {
     /// Re-read the user preset folder, keeping the selected preset (by
     /// folder and name) selected.
     fn refresh_user_presets_keeping_selection(&mut self) {
-        let index = self.selected_factory_preset;
+        let index = self.selected_preset;
         let selected = (index < self.preset_count()).then(|| {
             let entry = self.entry(index);
             (entry.folder.clone(), entry.name.clone())
@@ -284,7 +284,7 @@ impl EditorUiState {
             if let Some(found) = (0..self.preset_count())
                 .find(|&i| self.entry(i).folder == folder && self.entry(i).name == name)
             {
-                self.selected_factory_preset = found;
+                self.selected_preset = found;
             }
         }
     }
@@ -369,7 +369,7 @@ impl EditorUiState {
                     .iter()
                     .position(|p| p.name == name && p.folder == folder)
                 {
-                    self.selected_factory_preset = self.factory_presets.len() + user;
+                    self.selected_preset = self.factory_presets.len() + user;
                 }
                 self.save_message = Some((format!("Saved \"{name}\""), false));
             }
@@ -424,7 +424,7 @@ impl EditorUiState {
             .iter()
             .rposition(|p| p.name == preset.name && p.folder == folder)
         {
-            self.selected_factory_preset = self.factory_presets.len() + user;
+            self.selected_preset = self.factory_presets.len() + user;
         }
         Some(preset)
     }
@@ -458,7 +458,7 @@ impl EditorUiState {
     fn export_file_name(&self) -> String {
         let typed = self.save_name.trim();
         let name = if typed.is_empty() && self.preset_count() > 0 {
-            self.preset_name(self.selected_factory_preset.min(self.preset_count() - 1))
+            self.preset_name(self.selected_preset.min(self.preset_count() - 1))
         } else {
             typed
         };
@@ -2258,7 +2258,7 @@ fn render_preset_menu(
                 });
             }
             MenuNode::Preset(index) => {
-                let selected = *index == state.selected_factory_preset;
+                let selected = *index == state.selected_preset;
                 if ui
                     .selectable_label(
                         selected,
@@ -2372,8 +2372,8 @@ fn render_preset_loader(
                     return;
                 }
 
-                state.selected_factory_preset = state.selected_factory_preset.min(count - 1);
-                let current = state.selected_factory_preset;
+                state.selected_preset = state.selected_preset.min(count - 1);
+                let current = state.selected_preset;
                 let selected_text = {
                     let entry = state.entry(current);
                     let mut parts = entry.folder.clone();
@@ -2427,7 +2427,7 @@ fn render_preset_loader(
                 }
 
                 if let Some(index) = load {
-                    state.selected_factory_preset = index;
+                    state.selected_preset = index;
                     if let Some(preset) = state.preset(index) {
                         apply_preset(params, setter, &preset);
                     }
@@ -4053,7 +4053,8 @@ fn key_unlocked(kit_mode: bool, kit: &KitEditor, note: u8) -> bool {
     !kit_mode || kit.full_keyboard || crate::kit::KIT_ZONE.contains(&note)
 }
 
-/// Store `pad` in the kit and the audio thread's table.
+/// Store `pad` in the kit and the audio thread's table; a pad that can't
+/// be built leaves its key empty in the table, as loading a kit does.
 fn store_pad(params: &CorrosionParams, pad: crate::kit::KitPad) {
     let key = pad.key;
     let built = pad.build();
@@ -4062,7 +4063,7 @@ fn store_pad(params: &CorrosionParams, pad: crate::kit::KitPad) {
         .write()
         .unwrap_or_else(|e| e.into_inner())
         .set(pad);
-    params.kit_table.set(key, Some(built));
+    params.kit_table.set(key, built);
 }
 
 /// Remove the pad on `key` from the kit and the table.
@@ -4077,9 +4078,12 @@ fn clear_pad(params: &CorrosionParams, key: u8) {
 
 /// Load `pad`'s sound into the editor's parameters: every pad parameter
 /// but the macros (they also drive the shared post chain), one host
-/// gesture each, as loading a preset does.
+/// gesture each, as loading a preset does. A pad whose values can't be
+/// built loads nothing.
 fn load_pad(params: &CorrosionParams, setter: &ParamSetter, pad: &crate::kit::KitPad) {
-    let loaded = pad.params();
+    let Ok(loaded) = pad.params() else {
+        return;
+    };
     let values: std::collections::HashMap<String, f32> = loaded
         .param_map()
         .into_iter()
@@ -5560,10 +5564,7 @@ mod tests {
         state.save(&params, false);
         assert_eq!(state.preset_count(), factory + 1);
         assert_eq!(state.preset_name(factory), "My Grind");
-        assert_eq!(
-            state.selected_factory_preset, factory,
-            "the new preset is selected"
-        );
+        assert_eq!(state.selected_preset, factory, "the new preset is selected");
         assert_eq!(state.save_message.as_ref().map(|m| m.1), Some(false));
 
         // Saving the same name asks first, and Cancel keeps one file.
@@ -5963,7 +5964,7 @@ mod tests {
             .join("Basses")
             .join("Deep Sub.corrosion-preset")
             .exists());
-        let selected = state.entry(state.selected_factory_preset);
+        let selected = state.entry(state.selected_preset);
         assert_eq!(selected.name, "Deep Sub");
         assert_eq!(selected.folder, ["User", "Basses"]);
         std::fs::remove_dir_all(dir).unwrap();
@@ -5978,7 +5979,7 @@ mod tests {
         let bass = (0..state.preset_count())
             .find(|&i| state.entry(i).folder == ["Bass"])
             .unwrap();
-        state.selected_factory_preset = bass;
+        state.selected_preset = bass;
         let selected = state.preset_name(bass).to_string();
         std::fs::create_dir_all(dir.join("Basses")).unwrap();
         crate::presets::Preset::from_params("Deep Sub", &crate::params::CorrosionParams::default())
@@ -5987,7 +5988,7 @@ mod tests {
         assert_eq!(state.user_folders, [""]);
         state.refresh_user_presets_keeping_selection();
         assert_eq!(state.user_folders, ["", "Basses"]);
-        assert_eq!(state.preset_name(state.selected_factory_preset), selected);
+        assert_eq!(state.preset_name(state.selected_preset), selected);
         let menu = state.menu();
         assert_eq!(folder_names(submenu(&menu, "User")), ["Basses"]);
         std::fs::remove_dir_all(dir).unwrap();
@@ -6066,7 +6067,7 @@ mod tests {
         ];
         let preset = state.finish_import(Answer::Picked(files)).expect("imports");
         assert_eq!(preset.name, "Deep Sub");
-        let entry = state.entry(state.selected_factory_preset);
+        let entry = state.entry(state.selected_preset);
         assert_eq!(
             (entry.name.as_str(), entry.folder.clone()),
             ("Deep Sub", vec!["User".to_string(), "Basses".to_string()])
@@ -6141,7 +6142,7 @@ mod tests {
     #[test]
     fn export_proposes_the_typed_name_else_the_selected_preset() {
         let (mut state, dir) = state_with_user_dir("exportname");
-        state.selected_factory_preset = 0;
+        state.selected_preset = 0;
         assert_eq!(
             state.export_file_name(),
             crate::presets::sanitize_file_name(state.preset_name(0))
@@ -6858,7 +6859,7 @@ mod tests {
                 // pad's value.
                 let sets: std::collections::HashMap<_, _> =
                     harness.gui.sets.lock().unwrap().iter().copied().collect();
-                let pad_params = stored.params();
+                let pad_params = stored.params().unwrap();
                 let loaded: std::collections::HashMap<String, f32> = pad_params
                     .param_map()
                     .into_iter()
@@ -6883,6 +6884,28 @@ mod tests {
                 let again = KitPad::from_params(38, &pad_params, 33 - 38, -2.0);
                 assert_eq!(again.values, stored.values);
                 assert_eq!(again.tune, stored.tune);
+            }
+
+            /// `harden-preset-file-input` (N9): selecting a pad whose
+            /// values can't be built loads nothing and doesn't panic.
+            #[test]
+            fn selecting_a_pad_that_cannot_be_built_loads_nothing() {
+                let mut harness = Harness::new();
+                kit_mode(&mut harness);
+                let mut bad = KitPad::from_params(38, &harness.params, 0, 0.0);
+                bad.values.insert("exciter".into(), 1e10);
+                {
+                    let mut kit = harness.params.kit.write().unwrap();
+                    kit.set(bad);
+                    harness.params.kit_table.load(&kit);
+                }
+                assert!(harness.params.kit_table.get(38).is_none());
+                harness.gui.sets.lock().unwrap().clear();
+                tap(&mut harness, 38);
+                assert!(
+                    harness.gui.sets.lock().unwrap().is_empty(),
+                    "the editor set parameters from a bad pad"
+                );
             }
 
             /// Spec "Keys outside the zone are locked" and "The toggle

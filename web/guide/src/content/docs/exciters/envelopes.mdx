@@ -56,6 +56,8 @@ Releasing the key always leaves the loop and plays the Release.
 
 Specialty exciters use a classic ADSR: the force rises over **Attack**, falls over **Decay** to the **Sustain** level, holds there while the key is down, and fades over **Release** once it comes up. Pneumatic Jet, Electromagnetic Hum and Particle Rain play for as long as their force lasts; Tension Snap makes one snap per note.
 
+**Release** is the time from wherever the force was when you let go down to nothing. Let go halfway up the Attack or in the middle of the Decay and the force still takes **Release** to die away, no more, no less. That makes **Sustain** at <Data param="env_sustain" field="min" /> a handy setting: the Decay shapes the whole note, like a puff of air or a burst of hum, and if you let go before it's over, what's left fades over **Release**. The object then rings on by itself, as it always does.
+
 <Clips param="env_attack" />
 <Clips param="env_decay" />
 <Clips param="env_sustain" />

@@ -21,7 +21,7 @@ flowchart LR
         E["ExcitationInput"]
     end
     N --> V["Voice: rattle, exciters"]
-    N --> F["WDF filter tolerance drift"]
+    N --> F["ladder filter tolerance drift"]
     N --> RZ["Randomizer, editor"]
     DC --> MIX["voice mix, before master drive"]
     GS --> CH["Chain generator"]
@@ -34,7 +34,7 @@ The same as a table:
 
 | Item | File | Used by |
 |---|---|---|
-| `Noise`, `note_seed`, `salted` | `noise.rs` | the voice's Damage rattle, five exciters, the WDF filter's Component Tolerance drift, the randomizer and the editor's randomize button |
+| `Noise`, `note_seed`, `salted` | `noise.rs` | the voice's Damage rattle, five exciters, the ladder filter's Component Tolerance drift, the randomizer and the editor's randomize button |
 | `StereoDcBlocker` | `dc_blocker.rs` | the plugin's voice mix (`Corrosion::block_mix_dc`) |
 | `rate::*` | `rate.rs` | exciters, voice, resonator, FEM body ([Sample Rate Rule](Sample-Rate-Rule)) |
 | `contact::*` | `contact.rs` | contact exciters ([Interaction Bus and Contact](Interaction-Bus-and-Contact)) |
@@ -43,7 +43,7 @@ The same as a table:
 | `realtime_mode_count_estimate` and friends | `budget.rs` | `src/dsp/tests.rs` only |
 | `ExcitationInput` | `deterministic_excitation.rs` | `OfflineRenderer` in `src/offline/mod.rs`, tests |
 
-The module comment in `src/dsp/utils/mod.rs` still says these modules are "not used in the real-time plugin path". That is no longer true for `noise`, `dc_blocker`, `rate` and `contact`, which all run per sample.
+The module comment in `src/dsp/utils/mod.rs` says which modules run in the real-time path (`noise`, `dc_blocker`, `rate`, `contact`) and which serve tests and offline tools.
 
 ## The voice-mix DC blocker
 
@@ -96,13 +96,13 @@ bipolar() = 2·unit() − 1                          in [−1, 1)
 - **Rate independence.** Per-sample noise forces go through `rate::white_noise`, so their level in the audible band doesn't depend on the sample rate; random event parameters are drawn once per event. See [Sample Rate Rule](Sample-Rate-Rule).
 - **Why integer noise.** It replaced `fract(sin(phase)·K)` hashes whose `f32` phase grew every call, so their resolution coarsened as a note went on, faster at higher rates: their spectrum drifted with note length and sample rate.
 
-Other users: the WDF filter's Component Tolerance random walk ([Filter and Drive](Filter-and-Drive)), the [Randomizer](Randomizer) and the editor's randomize seed (from the clock).
+Other users: the ladder filter's Component Tolerance random walk ([Filter and Drive](Filter-and-Drive)), the [Randomizer](Randomizer) and the editor's randomize seed (from the clock).
 
 Tests: `same_seed_same_sequence_and_different_seeds_differ`, `values_stay_in_range_with_zero_mean`, and `spectrum_is_flat` (four octave bands within 1 dB of their mean, at the start and after 10 million draws).
 
 ## `GOLDEN_STEP`
 
-`GOLDEN_STEP: f32 = 1.618_034`, the golden ratio as a literal. The Chain generator uses `frac(i · GOLDEN_STEP)` as a deterministic scatter for its mode frequencies ([Objects](Objects#chain)). The literal is kept (rather than `f32::consts::GOLDEN_RATIO`, which may round differently) so the sequence, and the sound, stays bit-identical. Its doc comment says exciters and voices use it too; in the current code only the Chain generator does (the Coil Spring generator uses its own literal `1.618`).
+`GOLDEN_STEP: f32 = 1.618_034`, the golden ratio as a literal. The Chain generator uses `frac(i · GOLDEN_STEP)` as a deterministic scatter for its mode frequencies ([Objects](Objects#chain)). The literal is kept (rather than `f32::consts::GOLDEN_RATIO`, which may round differently) so the sequence, and the sound, stays bit-identical. Only the Chain generator uses it (the Coil Spring generator keeps its own literal `1.618`), as its doc comment says.
 
 ## Body resonator (legacy)
 
@@ -126,7 +126,7 @@ Nothing in the plugin uses it: the BODY control drives `FemBodyResonator` in the
 - `RealtimeModeCountEstimate { profile_id, canonical_mode_count, safe_realtime_mode_count, offline_peak_mode_count }`: the table length, the same number as the "safe" count, and the count after the legacy table path with Damage 1 (twice the table).
 - `realtime_mode_count_estimates()` covers Pipe, Plate, Tank and Chain only; `safe_realtime_shared_mode_limit()` and `offline_peak_shared_mode_limit()` take their maximum.
 
-The functions are `#[cfg_attr(not(test), allow(dead_code))]` and only `realtime_mode_count_estimates_stay_grounded_in_current_profile_tables` in `src/dsp/tests.rs` calls them. The module comment says the voice uses them to choose polyphonic mode counts; it doesn't. The real bound is `MAX_MODES` ([Modal Resonator](Modal-Resonator#buffer-sizes-max_modes-and-max_raw_modes)).
+The functions are `#[cfg_attr(not(test), allow(dead_code))]` and only `realtime_mode_count_estimates_stay_grounded_in_current_profile_tables` in `src/dsp/tests.rs` calls them. The voice doesn't use them, as the module comment says. The real bound is `MAX_MODES` ([Modal Resonator](Modal-Resonator#buffer-sizes-max_modes-and-max_raw_modes)).
 
 ## Deterministic excitation
 

@@ -21,7 +21,7 @@ flowchart TD
 As a list:
 
 1. `Plugin::initialize` calls `Corrosion::prepare(sample_rate)`, which calls `VoiceManager::set_sample_rate`. Every voice, idle ones included, is rated before it plays, so a note-on builds its bank's coefficients once at the host rate and its exciter starts at that rate. `begin_block` repeats this when the host rate changes.
-2. `Voice::set_rate` (also called at the top of every `Voice::process_sample`, where it is a cheap comparison) rebuilds `VoiceRateConstants` and calls `set_sample_rate` on all 16 exciters when the rate changed.
+2. `Voice::set_rate` (also called at the top of every `Voice::process_sample`, where it is a cheap comparison) rebuilds `VoiceRateConstants` and calls `set_sample_rate` on all 16 exciters and the friction MSEG when the rate changed. Nothing else re-rates the exciters, at note-on or per sample; a friction note-on gives the MSEG it builds the voice's rate.
 3. Each exciter caches `ratio` and its converted constants in `set_sample_rate`, so the per-sample code reads plain fields.
 4. The resonator builds its coefficients from seconds and hertz, so it needs no conversion beyond its input gain; see [Modal Resonator](Modal-Resonator).
 
@@ -57,8 +57,12 @@ Users: Wire Brush impulses, Metal Chain impacts, Tension Rise spikes, and Tensio
 | Voice rattle | `white_noise` on the Damage rattle |
 | `ModalResonator::track_dynamic_state` | the cable and sheet trackers' poles 0.99 and 0.95 (`decay`), cached in `dyn_rate` |
 | `FemBodyResonator` (`src/dsp/post_processing/fem_body.rs`) | per-mode damping (`smoother`) and the force gain (`× r²`) |
+| `HrtfSpread` (`src/dsp/post_processing/hrtf_spread.rs`) | the proximity low-pass and high-pass steps 0.2 and 0.5 (`smoother`), cached in `set_sample_rate` |
+| `SpringReverb` (`src/dsp/post_processing/space.rs`) | the dispersion one-pole's step for the current Wire Stiffness (`smoother`), set with the parameters |
 
-Code that works in seconds and hertz directly needs no conversion and doesn't use `rate`: the resonator's poles (`r = exp(−1/(τ·fs))`, `ω = 2πf/fs`), the voice-mix DC blocker (prewarped cutoff), the post chain's filters, Space and spread (sized in `new()` for up to 192 kHz).
+Code that works in seconds and hertz directly needs no conversion and doesn't use `rate`: the resonator's poles (`r = exp(−1/(τ·fs))`, `ω = 2πf/fs`), the voice-mix DC blocker (prewarped cutoff), the post chain's other filters, and the Space and spread delay lines (sized in `new()` for up to 192 kHz).
+
+**How close "the same at every rate" gets.** A one-pole converted with `smoother` keeps its pole, so its corner stays put, but its discrete response near Nyquist still differs between rates, because the 48 kHz reference is itself warped up there. Measured per third-octave band of noise against 48 kHz: the spread's proximity filters are within 0.23 dB up to 10 kHz at 96 kHz (0.52 dB at 12.5 kHz, 0.99 dB at 16 kHz; before the conversion, up to 3.7 dB), and the Spring's dispersion within 0.8 dB up to 12.5 kHz (1.28 dB at 16 kHz; up to 5.4 dB before). At 44.1 kHz both are within 0.3 dB everywhere. `proximity_tone_does_not_depend_on_the_sample_rate` and `spring_dispersion_does_not_depend_on_the_sample_rate` hold those bounds, and `spread_is_bit_identical_at_48k` and `spring_is_bit_identical_at_48k` compare with copies of the old code.
 
 ### Rate-dependent units elsewhere
 
@@ -102,3 +106,5 @@ Same behaviour at other rates:
 - [`src/voice/manager.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/manager.rs): `VoiceManager::set_sample_rate`, rating every voice.
 - [`src/dsp/exciters/event_timing_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/event_timing_tests.rs): the sub-sample event tests.
 - [`src/dsp/post_processing/fem_body.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/fem_body.rs): the FEM body's converted damping.
+- [`src/dsp/post_processing/hrtf_spread.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/hrtf_spread.rs): the spread's converted proximity filters.
+- [`src/dsp/post_processing/space.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/space.rs): the Spring's converted dispersion.

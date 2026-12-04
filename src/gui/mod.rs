@@ -1,10 +1,10 @@
 //! Custom GUI for Corrosion
 //!
-//! Physical-metaphor layout with 4 sections:
-//! - Exciter: Controls how the metal is activated
-//! - Object: The resonating body (Pipe/Plate/Tank/Chain)
-//! - Damage: Wear and deterioration (Rust/Damage)
-//! - Space: Output shaping (Drive/Width/Body/Output)
+//! Physical-metaphor layout: a header (preset bank and randomizer, scale,
+//! quality, note mode, limiter, Output / Width / BODY), the macro strip
+//! (Mass, Corrosion, Violence, Brightness), three columns (Exciter,
+//! Resonator, Processing), a footer, and the keyboard strip with the kit
+//! bar pinned under them.
 //!
 //! No oscillator/filter/amp framing is used - all controls follow
 //! the industrial physical-modeling metaphor.

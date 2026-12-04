@@ -63,6 +63,42 @@ fn bench_sixteen_voice_manager(c: &mut Criterion) {
     });
 }
 
+/// Sixteen Pipe voices whose strike point wanders (Wander 0.5, 5 Hz), so
+/// the per-mode position weights change every sample.
+fn bench_sixteen_voice_manager_wander(c: &mut Criterion) {
+    c.bench_function("voice_manager_sixteen_voices_wander", |b| {
+        b.iter(|| {
+            let mut manager = VoiceManager::new();
+            let controls = VoiceControls {
+                // The full range: a depth of 0.5.
+                position_wander: 1.0,
+                position_wander_rate: 5.0,
+                ..VoiceControls::default()
+            };
+            for note in 52..68 {
+                manager.note_on_with_controls(
+                    note,
+                    110.0,
+                    ModalProfileId::Pipe,
+                    1.0,
+                    0.1,
+                    0.1,
+                    2,
+                    controls,
+                );
+            }
+
+            let mut sum = 0.0_f32;
+            for _ in 0..4_096 {
+                let (left, right) = manager.process_sample_stereo(48_000, 0.5);
+                sum += left + right;
+            }
+
+            black_box(sum)
+        })
+    });
+}
+
 /// Worst case: 16 Render-quality (2x modes) damaged Plate voices, stereo.
 fn bench_sixteen_voice_manager_render(c: &mut Criterion) {
     c.bench_function("voice_manager_sixteen_voices_render", |b| {
@@ -218,6 +254,54 @@ fn bench_post_chain(c: &mut Criterion) {
     });
 }
 
+/// A post chain configured like `post_processing_chain` (Component
+/// Tolerance 0.05, Factory space), with BODY at `body`.
+fn configured_post_chain(body: f32) -> PostProcessingChain {
+    let mut chain = PostProcessingChain::new();
+    chain.set_sample_rate(48_000.0);
+    chain.set_filter_params(8_000.0, 0.35, 0.05);
+    chain.set_drive_params(1.5, 0.2, 0.15);
+    chain.set_body_params(0.4, 0.6);
+    chain.set_body_amount(body);
+    chain.set_spread_params(0.6, 0.5);
+    chain.set_space_mode(SpaceMode::Factory);
+    chain.set_space_amount(0.25);
+    chain.set_factory_params(0.5, 0.4, 0.5);
+    chain.set_clipper_params(0.9661, 0.5, 0.25);
+    chain
+}
+
+/// The steady post chain alone: built outside the timed part (so
+/// `PostProcessingChain::new()` and its Space buffers aren't timed), then
+/// 4 096 samples in 512-sample blocks, re-sending the parameters each block
+/// as the plugin does. BODY 2 (0.4 on the internal scale).
+fn bench_post_chain_steady(c: &mut Criterion) {
+    for (name, body) in [
+        ("post_processing_chain_steady", 0.4),
+        ("post_processing_chain_body_zero", 0.0),
+    ] {
+        c.bench_function(name, |b| {
+            b.iter_batched(
+                || configured_post_chain(body),
+                |mut chain| {
+                    let mut last = (0.0_f32, 0.0_f32);
+                    for block in 0..8 {
+                        chain.set_filter_params(8_000.0, 0.35, 0.05);
+                        chain.set_body_params(0.4, 0.6);
+                        chain.set_body_amount(body);
+                        for i in block * 512..(block + 1) * 512 {
+                            let input = ((i as f32) * 0.013).sin() * 0.5;
+                            last = chain.process(input, input * 0.8);
+                        }
+                    }
+                    black_box(last)
+                },
+                BatchSize::LargeInput,
+            )
+        });
+    }
+}
+
 /// Benchmark post-processing chain in Eco quality mode.
 fn bench_post_chain_eco(c: &mut Criterion) {
     c.bench_function("post_processing_chain_eco", |b| {
@@ -336,11 +420,13 @@ criterion_group!(
     bench_single_voice_manager,
     bench_eight_voice_manager,
     bench_sixteen_voice_manager,
+    bench_sixteen_voice_manager_wander,
     bench_sixteen_voice_manager_render,
     bench_sixteen_voice_manager_bent,
     bench_sixteen_voice_manager_cable_dynamics,
     bench_wire_brush,
     bench_post_chain,
+    bench_post_chain_steady,
     bench_post_chain_eco,
     bench_offline_renderer,
     bench_idle_voice_manager,

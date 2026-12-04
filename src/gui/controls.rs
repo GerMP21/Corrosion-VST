@@ -972,7 +972,7 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         // Brush
         "wire density" => "Number of wires in the brush. Higher gives a denser, smoother swish.",
         "spread duration" => "How long the brush's wires take to land, in milliseconds. Higher smears the hit into a sweep.",
-        "wire stiffness" => "Stiffness of the wires (brush wires or spring coils, by model). Higher sounds brighter and tighter.",
+        "wire stiffness" => "Stiffness of the wires: on the Wire Brush, higher strikes harder, louder and a little brighter; on the Spring, higher sounds brighter.",
         "amplitude randomization" => "Random level variation between wires or hits. Higher sounds looser and more organic.",
         // Pipe, chain
         "pipe mass" => "Weight of the striking pipe. Heavier pipes hit louder and brighter.",

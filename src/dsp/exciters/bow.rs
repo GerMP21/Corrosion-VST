@@ -33,6 +33,9 @@ pub struct BowExciter {
     /// How fast the grip falls toward sliding friction above the Stribeck
     /// speed: 10 at the default Slip Curve, slower as Slip Curve rises.
     slide_falloff: f32,
+    /// The ripple's phase step per sample and per unit of bow speed:
+    /// `RIPPLE_HZ_PER_SPEED / fs`, so the ripple is in hertz at every rate.
+    ripple_step: f32,
 }
 
 /// Slip Curve's default (the host parameter's): the sliding branch falls
@@ -41,6 +44,14 @@ pub struct BowExciter {
 const DEFAULT_SLIP_CURVE: f32 = 0.485;
 /// The sliding branch's fall-off at the default Slip Curve.
 const SLIDE_FALLOFF: f32 = 10.0;
+/// The roughness ripple's frequency per unit of bow speed, in hertz: a
+/// rougher surface passing faster under the bow ripples faster. Chosen so
+/// the default note (bow speed 0.938) ripples at 2956 Hz, where its old
+/// ripple landed at 48 kHz. The old ripple advanced `speed` cycles per
+/// 48 kHz sample, about 45 kHz, folding to a different pitch at every rate
+/// (`fix-internals-wiki-findings`). At the top speed, 5, it is 15.75 kHz,
+/// under the Nyquist frequency at 44.1 kHz.
+const RIPPLE_HZ_PER_SPEED: f32 = 3150.0;
 
 impl BowExciter {
     /// Creates a default bow model with moderate pressure and speed.
@@ -57,6 +68,7 @@ impl BowExciter {
             ratio: 1.0,
             speed_smoothing: 0.001,
             slide_falloff: SLIDE_FALLOFF,
+            ripple_step: RIPPLE_HZ_PER_SPEED / 48_000.0,
         }
     }
 
@@ -64,6 +76,7 @@ impl BowExciter {
     pub fn set_sample_rate(&mut self, sample_rate: f32) {
         self.ratio = rate::ratio(sample_rate);
         self.speed_smoothing = rate::smoother(0.001, self.ratio);
+        self.ripple_step = RIPPLE_HZ_PER_SPEED / sample_rate.max(1.0);
     }
 
     /// Sets the physical driving parameters.
@@ -117,7 +130,7 @@ impl BowExciter {
         let force = self.pressure * mu * v_rel.signum();
 
         self.bow_velocity += (self.target_speed - self.bow_velocity) * self.speed_smoothing;
-        self.bow_position += rate::step(self.bow_velocity, self.ratio);
+        self.bow_position += self.bow_velocity * self.ripple_step;
 
         if self.bow_position > 1.0 {
             self.bow_position -= 1.0;

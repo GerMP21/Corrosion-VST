@@ -37,12 +37,12 @@ A bow drawn across the object with a Stribeck friction curve: static friction be
 
 - `μs = 0.4 + 0.3·grip`, `μd = 0.2 + 0.1·grip`, Stribeck speed `vs = 0.01 + 0.02 · speed · slip`.
 - Below `vs`: `μ` falls from `μs` to `μd` along a smoothstep. Above it: `μ = μd + (μs − μd) · exp(−(|v_rel| − vs) · falloff)`, with `falloff = 10 · (0.485 / slip)²` (exactly 10 at the default Slip Curve).
-- The bow position advances by the bow speed per sample and wraps at 1; the ripple is `1 + 0.3 · grip · sin(2π · position)`.
+- The ripple's phase advances by `bow speed · RIPPLE_HZ_PER_SPEED / fs` per sample (3150 Hz per unit of speed) and wraps at 1; the ripple is `1 + 0.3 · grip · sin(2π · phase)`. So the ripple is `3150 · speed` Hz at every rate: 2956 Hz on the default patch (bow speed 0.938 at velocity 100), 15.75 kHz at the top speed (5), under 44.1 kHz's Nyquist frequency (`the_bow_ripple_has_one_pitch_at_every_rate`, `the_bow_ripple_never_folds` in `tests/bow_exciter.rs`).
 - Force `= P · μ · sign(v_rel) · ripple · 2`.
 
 **What it really does.** `v_rel` is about 0.94 at velocity 100 and `V` hardly moves it, so the bow stays on the sliding branch and never sticks. At the default Slip Curve `exp(−9.2)` makes `μ ≈ μd` (0.2485); at Slip Curve 1.5 the falloff drops to about 1 and `μ` rises to about 0.36. So Slip Curve acts as a force level, and the sound is a steady push, shaped by the MSEG, with the ripple on top. A bow that really sticks and slips is an open item in `docs/BACKLOG.md`: seeing the resonator ×1000 makes it stick, but drives the bowed presets into a raucous regime.
 
-**Trap: the ripple aliases, differently at each rate.** The ripple's phase advances by the bow speed per **48 kHz** sample (`rate::step`), so its true frequency is `bow_speed · 48 000` Hz, about 45 kHz on the default patch. Sampled at 48 kHz it folds to `(1 − 0.94) · 48 000 ≈ 3 kHz`; at 44.1 kHz it lands near 0.9 kHz; at 96 kHz it stays at 45 kHz, inaudible. Measured on the struct alone (default controls, velocity 100): 942 Hz at 44.1 kHz, 2 959 Hz at 48 kHz, 45 038 Hz at 96 kHz. The ripple is 14.5 % deep at the default Rosin Grip, so the bow's texture depends on the host rate; `every_exciter_has_the_same_level_at_any_sample_rate` checks level only and doesn't see it. Not documented in the code as intended.
+**Why the ripple is in hertz.** It used to advance by the bow speed per 48 kHz sample, about 45 kHz on the default patch, which folded to a different pitch at every rate (942 Hz at 44.1 kHz, 2 959 Hz at 48 kHz, 45 kHz at 96 kHz) and fell as the bow sped up. The constant was chosen so the default note keeps its old 48 kHz pitch. The bowed presets were re-levelled where it moved them: four leads, whose old folded ripple drove them hard, by +4.9 to +14.6 dB of Output; Beam Bow Chorale's bow speed went 0.5 → 0.6 so its chord stays harmonic.
 
 `bow_controls_change_output` (in `src/voice/mod.rs`) and `tests/bow_exciter.rs` cover the basics.
 
@@ -83,7 +83,7 @@ Coulomb friction against a rough surface, plus a tearing noise from asperities b
 
 **Per sample:**
 
-- **Tearing noise.** A leaky random walk (Brownian noise): step `±0.1·√ratio`, leak 0.99 per sample, clamped to ±1, so its level is the same at any rate. It goes through a one-pole **low-pass** whose coefficient is `clamp(cutoff / 10 000, 0.01, 0.99)` at 48 kHz, with `cutoff = 100 + 1900·c` below Grit Color 0.5 and `1000 + 6000·(c − 0.5)` above. The code comments call the upper half "HPF-ish", but it is the same low-pass with a higher coefficient: brighter, not high-passed. The "cutoff" is a coefficient, not a calibrated frequency.
+- **Tearing noise.** A leaky random walk (Brownian noise): step `±0.1·√ratio`, leak 0.99 per sample, clamped to ±1, so its level is the same at any rate. It goes through a one-pole **low-pass** whose coefficient is `clamp(cutoff / 10 000, 0.01, 0.99)` at 48 kHz, with `cutoff = 100 + 1900·c` below Grit Color 0.5 and `1000 + 6000·(c − 0.5)` above. Both halves are the same low-pass (the code comment says so); the upper half only raises its coefficient: brighter, not high-passed. The "cutoff" is a coefficient, not a calibrated frequency.
 - `tearing = noise · s · grit · 2 · 3s · √P`.
 - **Friction**, solved implicitly: `F = P · 0.4 · 3s · tanh((s − V(F)) / max(0.05·s, 1e-4)) + tearing`. A smooth `tanh` instead of a sign flip, solved with the resonator's response, can't flip sign a sample late against a fast mode and pump it.
 
@@ -104,7 +104,9 @@ A stick dragged over a ribbed surface: a constant Coulomb drag plus a bump each 
 
 **At note-on:** `speed = drag_speed · (0.3 + 0.7·v)`.
 
-**Per sample:** `v_rel = speed − V`; position `+= v_rel · 0.01`; `bump = max(0, sin(2π · position / spacing)) · depth · mass`; force `= (0.5·0.3 + bump) · sign(v_rel) · speed · 3`.
+**Per sample:** `v_rel = speed − V`; ridge phase `+= v_rel · 0.01 / spacing`, wrapped into `[0, 1)` (`phase − floor(phase)`, so it also wraps backwards); `bump = max(0, sin(2π · phase)) · depth · mass`; force `= (0.5·0.3 + bump) · sign(v_rel) · speed · 3`. `1 / spacing` is computed with the parameters, not per sample.
+
+Why a wrapped phase: the contact used to keep an unwrapped position in `f32`, growing by about 340 a second. After a minute its `f32` spacing was 28 % of the per-sample step, so the ridge rate drifted; after a few minutes the step fell under half an `f32` step and the position stopped, so a 10-minute drone lost its ridges entirely (2343 bumps in the first second, 0 in the last). With the phase, the count is the same in the first and the last second (`ridge_rate_holds_over_a_ten_minute_drone`, `ridge_rate_holds_at_the_fastest_drag_on_the_finest_ridges`).
 
 The ridge rate is about `speed · 0.01 · 48 000 / spacing` Hz: 2.3 kHz on the default patch at velocity 100. **Trap:** at the extremes (Drag Speed 2.5, Ridge Spacing 0.01) that is 120 kHz, and the half-wave bumps alias. The force is one-signed, so Corrugated Drag has the largest release snap measured on the default patch (below).
 

@@ -278,6 +278,89 @@ fn note_expression_is_alloc_free() {
     });
 }
 
+/// Space Mode changes crossfade and then clear the outgoing processor
+/// (`smooth-space-and-width`): every mode to every other, mid-fade changes
+/// included, while Space Amount and Spread Width move.
+/// A Quality change while audio plays crossfades the diode stage's old and
+/// new oversampling (`smooth-quality-switch-and-stereo-factory`), from
+/// preallocated filter memory: switching between every pair, and again
+/// mid-fade, doesn't allocate.
+#[test]
+fn quality_changes_are_alloc_free() {
+    use corrosion::dsp::post_processing::{PostProcessingChain, PostQualityMode};
+    let mut chain = PostProcessingChain::new();
+    chain.set_sample_rate(SAMPLE_RATE as f32);
+    let modes = [
+        PostQualityMode::Eco,
+        PostQualityMode::Normal,
+        PostQualityMode::High,
+        PostQualityMode::Render,
+    ];
+    let feed = |chain: &mut PostProcessingChain, frames: usize, start: usize| {
+        for i in start..start + frames {
+            let x = 0.9 * (i as f32 * 0.05).sin();
+            let _ = chain.process(x, x);
+        }
+    };
+    feed(&mut chain, 4_800, 0);
+    assert_no_alloc(|| {
+        let mut t = 0;
+        for &from in &modes {
+            for &to in &modes {
+                chain.set_quality_mode(from);
+                feed(&mut chain, 400, t); // past the 3 ms fade
+                t += 400;
+                chain.set_quality_mode(to);
+                feed(&mut chain, 50, t); // mid-fade
+                t += 50;
+                chain.set_quality_mode(from); // a change during the fade
+                feed(&mut chain, 400, t);
+                t += 400;
+            }
+        }
+    });
+}
+
+#[test]
+fn space_mode_changes_are_alloc_free() {
+    use corrosion::dsp::post_processing::{PostProcessingChain, SpaceMode};
+    let mut chain = PostProcessingChain::new();
+    chain.set_sample_rate(SAMPLE_RATE as f32);
+    chain.set_space_mode(SpaceMode::Factory);
+    chain.set_space_amount(1.0);
+    let modes = [
+        SpaceMode::Off,
+        SpaceMode::Factory,
+        SpaceMode::Spring,
+        SpaceMode::Echo,
+    ];
+    let feed = |chain: &mut PostProcessingChain, frames: usize, start: usize| {
+        for i in start..start + frames {
+            let x = 0.3 * (i as f32 * 0.05).sin();
+            let _ = chain.process(x, x);
+        }
+    };
+    feed(&mut chain, 4_800, 0);
+    assert_no_alloc(|| {
+        let mut t = 0;
+        for &from in &modes {
+            for &to in &modes {
+                chain.set_space_mode(from);
+                feed(&mut chain, 2_000, t); // past the 20 ms fade and its clear
+                t += 2_000;
+                chain.set_space_mode(to);
+                feed(&mut chain, 300, t); // mid-fade
+                t += 300;
+                chain.set_space_mode(from); // a change during the fade
+                chain.set_space_amount(if t % 2 == 0 { 0.3 } else { 0.9 });
+                chain.set_spread_params(0.02, 0.5);
+                feed(&mut chain, 2_000, t);
+                t += 2_000;
+            }
+        }
+    });
+}
+
 #[test]
 fn plugin_reset_is_alloc_free() {
     use nih_plug::prelude::Plugin;
@@ -408,7 +491,9 @@ fn pad_note_ons_are_alloc_free_while_pads_are_assigned() {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
-    let pad = KitPad::from_params(36, &corrosion::CorrosionParams::default(), 0, 0.0).build();
+    let pad = KitPad::from_params(36, &corrosion::CorrosionParams::default(), 0, 0.0)
+        .build()
+        .expect("a default pad builds");
     let table = Arc::new(KitTable::new());
     for key in [36u8, 38, 42] {
         table.set(key, Some(pad));

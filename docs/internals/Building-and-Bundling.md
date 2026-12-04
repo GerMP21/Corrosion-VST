@@ -83,17 +83,22 @@ A validator missing from `PATH` is skipped with a message, unless `CORROSION_REQ
 
 ## The full local lane (`scripts/verify-local.sh`)
 
-One command that mirrors most of CI on a Linux machine. It stops at the first failure:
+One command that runs every step of CI's Linux `checks` job on a Linux machine, plus the notices check and a Linux bundle, so a green run means the Linux checks would pass. It stops at the first failure:
 
 1. `cargo fmt --check`
 2. `python3 scripts/third_party_notices.py --check`
 3. `cargo clippy --workspace --all-targets --no-default-features -- -D warnings`
 4. `cargo test --workspace --no-default-features` (the CI lane)
 5. `cargo test --lib --target x86_64-unknown-linux-gnu` (the GUI lane)
-6. `render --suite family` into `/tmp/corrosion-local-verify-render`, then `check_wav.py` on `pipe_comparison.wav`
-7. `scripts/bundle.sh linux release` and `scripts/check_bundle.sh linux`
+6. `cargo test --no-default-features --test no_alloc` (real-time safety, debug)
+7. `cargo doc --no-deps --no-default-features` with `RUSTDOCFLAGS=-D warnings`, so a doc warning fails here as it does in CI
+8. `cargo bench --no-default-features --bench performance --no-run` (the benchmarks compile)
+9. `render --suite family` into `/tmp/corrosion-local-verify-render`, then `check_wav.py` on `pipe_comparison.wav`
+10. `scripts/bundle.sh linux release` and `scripts/check_bundle.sh linux`
 
-Steps 1–4 and 7 use whatever target `CARGO_BUILD_TARGET` says, so export it first. It doesn't run `cargo doc`, the explicit `no_alloc` step (the CI lane includes `tests/no_alloc.rs` anyway, in debug), the validators or the web and user-Wiki checks. The other checks are listed on [Testing](Testing#test-lanes).
+It exports `CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu` unless the variable is already set (the repository's config defaults to the maintainer's Windows target). CI's Linux workspace tests run on musl, so a libm difference can still show up only there.
+
+Its header names what it doesn't run, and its last line repeats it: the validators (clap-validator and pluginval; `scripts/validate-plugins.sh linux` runs them when installed), the `web` job, the `guide` job, and the Windows and macOS lanes. A full run took 336 s on a warm cache in a cloud container; without steps 6–8 it took 332 s, so the extra checks cost little once the build is cached. The other checks are listed on [Testing](Testing#test-lanes).
 
 ## Third-party notices
 
@@ -169,7 +174,7 @@ The development sessions run in a Linux container with no screen and no audio de
 4. **Install** the library as `~/.clap/Corrosion.clap`, start REAPER, and drive it with `xdotool` (clicks, drags, scrolls, typing, the computer keys `A W S E D F T G Y H U J K`), taking screenshots with ImageMagick's `import`. At the default 75 % UI Scale the plugin window is 810 × 658 including REAPER's title bar.
 5. **Other actions** (save and reopen a project, read a parameter) go through Lua scripts run with `reaper -nonewinst`.
 
-Limits: nothing can be heard (no audio device; check sound with the offline renderer and the tests), it says nothing about Windows or macOS hosts, and none of it is automated in CI. The scripts in `tests/daw/` are early placeholders, not this recipe; see [Testing](Testing#integration-tests-tests).
+Limits: nothing can be heard (no audio device; check sound with the offline renderer and the tests), it says nothing about Windows or macOS hosts, and none of it is automated in CI. There is no automated DAW test; see [Testing](Testing#integration-tests-tests).
 
 ## Source files
 

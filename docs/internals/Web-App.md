@@ -134,7 +134,20 @@ sequenceDiagram
 - an `EditorBridge` over them; if the page passed a session preset, `bridge.load_preset(session)` runs **before the first frame**, so the first batch carries the session to the engine;
 - a `WebEditor` over the same params, meter and ring, seeded with the page's `seed`.
 
-Calls from JavaScript (`push_report`, `release_keys`, `set_user_presets`, `open_preset_file`) don't touch the editor directly; they write into a thread-local `Inbox` that the next `update` drains. Each `update` then draws a frame, sets the canvas's CSS height to `content_height × zoom_factor` when it changed, takes the batch and posts it, and asks for a repaint after 33 ms so the highlights and the diode dot follow the engine.
+Calls from JavaScript (`push_report`, `release_keys`, `set_user_presets`, `open_preset_file`) don't touch the editor directly; they write into a thread-local `Inbox` that the next `update` drains. Each `update` then draws a frame, sizes the canvas (below), takes the batch and posts it, and asks for a repaint after 33 ms so the highlights and the diode dot follow the engine.
+
+### Sizing the canvas
+
+The canvas's CSS width is the page's (`#editor { width: 80% }`); its CSS height is set every frame to the editor's whole height, so the page scrolls instead of the editor. Two numbers decide what egui sees: eframe sets the canvas's drawing buffer from the browser's `devicePixelContentBoxSize`, and egui's `pixels_per_point` from `devicePixelRatio` (times its zoom factor). At the start of each frame eframe divides the buffer by `pixels_per_point` to get the screen width in points, and the editor lays itself out for that width.
+
+When a browser reports the two numbers inconsistently, egui sees a canvas of the wrong width. Headless Chromium does, in both of the ways it fakes a ratio: Playwright's emulation at 1.5 reports a CSS-sized `devicePixelContentBoxSize` (1280 px buffer, so egui saw 853 pt and the canvas came out 938 CSS px tall instead of 1408, cut off), and `--force-device-scale-factor=1.5` reports `devicePixelRatio` 1 with a 1.5× box (too tall, 2103 px). A real browser on a HiDPI screen should report them consistently.
+
+So each `update`:
+
+1. `match_buffer_to_ratio` sets the buffer to the canvas's CSS size (`getBoundingClientRect`) times `devicePixelRatio` when it differs, and asks for a repaint. eframe reads the new buffer from the next frame. Setting the buffer doesn't change the CSS box, so it doesn't wake eframe's resize observer; a browser whose numbers already agree is left alone.
+2. The CSS height is `content points × pixels_per_point ÷ devicePixelRatio`, rounded up, which holds whether or not eframe's zoom factor includes the ratio.
+
+Every new height wakes eframe's resize observer, which puts the browser's buffer back, so after a ratio change (browser zoom, moving the window to another screen) the two take a few frames, about a second in headless Chromium, to settle; then the editor is whole and sharp again. The last frame's factors are exposed to the page as `content_height_css()` and `editor_metrics()` (JSON) for `dpr.cjs` and debugging; the page wraps them as `window.corrosionContentHeight` and `window.corrosionEditorMetrics`.
 
 ### `WebGuiContext` and `EditorBridge`
 
@@ -198,14 +211,15 @@ Measured when the app was built (numbers in its design document): wasm runs 1.3�
 
 | Where | What |
 |---|---|
-| `web/engine/tests/engine.rs` | A note sounds and silence is silent; a parameter change reaches the engine; the engine plays like the offline renderer; factory presets loaded through the engine sound like their offline render. Ignored tables print native block costs. |
+| `web/engine/tests/engine.rs` | A note sounds and silence is silent; a parameter change reaches the engine; the engine plays like the offline renderer; factory presets loaded through the engine sound like their offline render; a loud block's report carries the diode stage's reduction (≥ 6 dB) and a quiet one's stays under 0.1 dB. Ignored tables print native block costs. |
 | `web/engine/tests/bridge.rs` | Every command round-trips; an editor parameter, an editor-keyboard note, a kit edit and a preset load each reach the engine through `EditorBridge` + `WebEngine::apply`; the report carries the diode meter; the page tempo drives the synced echo. |
 | `web/engine/tests/no_alloc.rs` | Blocks and the parameter, MIDI, editor-note, release and tempo commands don't allocate. |
 | `web/scripts/smoke.cjs` | Headless Chromium (Playwright): the editor starts, audio starts, a strip key and a computer key sound, a preset chosen in the editor reaches the engine, the page (not the editor) scrolls, no console error. |
+| `web/scripts/dpr.cjs` | Headless Chromium at device pixel ratios 1, 1.5 and 2 in a 1600 × 1000 window: the canvas is at least as tall as the editor's content, as tall as at ratio 1 (within 2 CSS px), steady over three reads, and its drawing buffer is its CSS size times the ratio (within 1 px). Names the ratio and both numbers when it fails. |
 | `web/scripts/features.cjs` | Session autosave and restore, saving a preset into IndexedDB, opening a preset file, downloading the sound, MIDI reaching the engine, the BPM field, the load meter. |
 | `src/gui/editor.rs` | `web_page_fills_the_width`, `web_page_body_height_is_independent_of_the_canvas` (GUI lane). |
 
-CI's `web` job runs fmt, clippy (native and `wasm32`), `cargo test -p corrosion-web-engine`, the full deploy build, then `site.cjs`, `smoke.cjs` and `features.cjs` against `web/dist` served by `serve.cjs` (see [CI and Releases](CI-and-Releases)).
+CI's `web` job runs fmt, clippy (native and `wasm32`), `cargo test -p corrosion-web-engine`, the full deploy build, then `site.cjs`, `smoke.cjs`, `dpr.cjs` and `features.cjs` against `web/dist` served by `serve.cjs` (see [CI and Releases](CI-and-Releases)).
 
 *History:* [openspec/changes/archive/2026-11-15-add-web-app](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-11-15-add-web-app) (measurements and the reasons behind the two-instance design).
 
@@ -219,6 +233,7 @@ CI's `web` job runs fmt, clippy (native and `wasm32`), `cargo test -p corrosion-
 - [`web/editor`](https://github.com/GerMP21/Corrosion-VST/tree/main/web/editor): the editor wasm (eframe app, wasm-bindgen exports).
 - [`web/www`](https://github.com/GerMP21/Corrosion-VST/tree/main/web/www): `index.html`, `app.js`, `engine-worklet.js`.
 - [`web/nih-plug-public-setters.patch`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/nih-plug-public-setters.patch): makes the two parameter setters public.
+- [`web/scripts/dpr.cjs`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/scripts/dpr.cjs): the canvas check at device pixel ratios 1, 1.5 and 2.
 - [`web/scripts/fetch-nih-plug.sh`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/scripts/fetch-nih-plug.sh): fetches NIH-plug at the pinned revision and applies the patch.
 - [`src/presets/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/browser.rs): the in-memory user preset store on `wasm32`.
 - [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): `WebEditor`, `render_page_body`, `page_scale`, `clock_seed`.

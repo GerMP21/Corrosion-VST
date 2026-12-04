@@ -101,7 +101,7 @@ flowchart TD
     drive --> filt
 
     subgraph post["PostProcessingChain"]
-        filt["<b>WDF filter</b><br/>per channel"]:::plain
+        filt["<b>Ladder filter</b><br/>per channel"]:::plain
         lorenz["<b>Lorenz drive</b><br/>per channel"]:::plain
         body["<b>FEM body</b><br/>on (L+R)/2 · × BODY / 5"]:::plain
         add(("#43;")):::plain
@@ -168,7 +168,7 @@ MIDI Note Event
                                        ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │                       PostProcessingChain                              │
-│  L/R: WDF filter → Lorenz drive (one pair per channel) ─┐             │
+│  L/R: ladder filter → Lorenz drive (one per channel) ───┐             │
 │  FEM body on (L+R)/2, × BODY amount, added to both ─────┤             │
 │  → HRTF spread → Space(Factory|Spring|Echo) →            │             │
 │  OversampledClipper (per channel, half-band IIR 1/4/8/16×)            │
@@ -214,7 +214,8 @@ src/
   dsp/
     mod.rs            Re-exports
     interaction.rs    BidirectionalInteractionBus, InteractionState,
-                      mode_coefficient_1d/2d/circular, fundamental lock, wander
+                      mode_coefficient_1d, sine_harmonics (the moving-position
+                      recurrence), fundamental lock, wander
     transforms.rs     Newtypes: SizeScale, RustAmount, DamageAmount,
                       ThicknessAmount, HeatAmount, SludgeAmount (bounded/sanitized)
     profile.rs        ModalModeSpec + transform methods (scaled_for_size, corroded,
@@ -229,7 +230,7 @@ src/
                       drumstick, wire_brush, metal_pipe, metal_chain, stiff_point,
                       heavy_grinding, corrugated_drag, tension_rise, other_specialty
                       [pneumatic_jet, electromagnetic_hum, tension_snap, particle_rain])
-    post_processing/  wdf_filter, lorenz_drive, fem_body, hrtf_spread, space
+    post_processing/  ladder_filter, lorenz_drive, fem_body, hrtf_spread, space
                       (FactoryReverb/SpringReverb/FactoryEcho), oversampled_clipper
                       (diode stage) + half_band (polyphase IIR), lookahead_limiter,
                       post_chain (PostProcessingChain + PostQualityMode)
@@ -298,6 +299,7 @@ src/
   bin/
     render.rs         CLI: --suite family|rust|damage|all|aliasing
     render_presets.rs CLI: preset batch renderer → stereo WAVs via offline::render_preset
+                      (walks --preset-dir's subfolders: the default renders the whole factory bank)
     seed_presets.rs   Levels and writes the factory bank and levels.rs
     export_guide_data.rs   Writes the guide's parameters.json and models.json
     render_guide_clips.rs  Renders the guide's clips and clips.json
@@ -317,7 +319,7 @@ src/
   - chords: the first six partials within 15 cents of harmonics, ≥ −20 dB at 2 s, flatness < 0.1;
   - drones: the 8th second within 6 dB of the 2nd;
   - percussion: ≤ −30 dB at 1.5 s while held.
-- **Browser.** The editor walks the embedded `include_dir!` tree into entries with a display folder (`["Experimental", "Bow"]`). A pure `menu_tree` turns them into nested `ui.menu_button` submenus. The arrows step within the current preset's folder. The user list is re-read when the menu or the Save folder selector opens, because the editor state outlives the window. **Import…** and **Export…** (`add-preset-import-export`, plugin only: the web app has its own Open preset… and Download preset) open the system file dialog through `gui::file_dialog`, disabled while one is open; Import copies into the Save row's folder and loads the last preset, Export names the preset after the chosen file. A missing dialog (some Linux desktops have no portal or zenity) shows a message pointing to Open folder.
+- **Browser.** The editor walks the embedded `include_dir!` tree into entries with a display folder (`["Experimental", "Bow"]`). A pure `menu_tree` turns them into nested `ui.menu_button` submenus. The arrows step within the current preset's folder. The user list is re-read when the menu or the Save folder selector opens, because the editor state outlives the window. **Import…** and **Export…** (`add-preset-import-export`, plugin only: the web app has its own Open preset… and Download preset) open the system file dialog through `gui::file_dialog`, disabled while one is open; Import copies into the Save row's folder and loads the last preset, Export names the preset after the chosen file. Import and the user-folder scan refuse files over `MAX_PRESET_FILE_BYTES` (4 MB) from their size, before reading them, and count them as skipped (`harden-preset-file-input`, review N11; a full 128-pad kit is about 0.5 MB). A missing dialog (some Linux desktops have no portal or zenity) shows a message pointing to Open folder.
 
 ---
 
@@ -350,7 +352,16 @@ The audio callback guarantees:
 
 Post-chain parameters are applied once per buffer (`apply_post_chain_params`,
 called from `begin_block`); the filter, drive, echo and diode smoothers glide
-between them at audio rate.
+between them at audio rate. The chain's and the output limiters'
+`set_sample_rate` run only when the host rate changes (`post_chain_rate`,
+`limiter_rate`, cleared in `initialize` and `reset`;
+`trim-post-chain-per-sample-work`, review O1). Called every block, they cost
+every stage's `exp()`/`tan()` rebuild and re-primed the Space delay glides,
+so automated Delay Time, Factory Size and Tank Size jumped at the next block
+(14.1× and 4.5× the steady step through `begin_block`, now under 2.5×). The
+filter refreshes its coefficients itself when Component Tolerance changes, so
+back at 0 the exact cutoff applies in that block (the old per-block call ran
+before the new tolerance arrived and left the drifted cutoff one more block).
 
 ---
 
@@ -529,6 +540,24 @@ force-envelope choice:
 | Friction | Bow, StiffPoint, HeavyGrinding, CorrugatedDrag, TensionRise | 6-stage MSEG (loopable) |
 | Specialty | PneumaticJet, ElectromagneticHum, TensionSnap, ParticleRain | ADSR |
 
+Corrugated Drag keeps its contact as a ridge phase in `[0, 1)`, advanced by
+`v_rel · step / spacing` and wrapped, with `1 / spacing` set with the parameters
+(`rate-invariant-spread-and-ridge-wrap`, review R5). It used to accumulate an
+unwrapped `f32` position (about 340 a second), which lost the per-sample step
+within minutes: the ridge rate drifted, then stopped on long drones. The change
+moved the nine Corrugated Drag presets by rounding (re-levelled).
+
+The specialty ADSR is linear. Its Release falls from the level the note had at
+note-off (`adsr_release_from`) to 0 over Env Release, whatever the stage and the
+Sustain level, as the MSEG's Release ramps from its `release_level`
+(`fix-specialty-adsr-release`, review C1). The slope used to come from the
+Sustain level: with Sustain 0 a note released during Attack or Decay never fell
+and its voice never ended, and above a low Sustain the release took
+`Release · level / Sustain`. Notes released in Sustain are bit-identical
+(`a_note_released_in_sustain_is_bit_identical`). The Sustain stage's own
+note-off check, unreachable since `note_off` moves the ADSR to Release, is gone
+(review N6).
+
 The friction MSEG's onset stage rises from 0 to **Onset Level**
 (`mseg_onset_level`, 0–1, default 0.01) over **Onset Time** (`mseg_onset`,
 0.001–1 s). Onset Time used to set the level too, clamped to 0–1; the new
@@ -706,6 +735,14 @@ body are **48 kHz references**. Each is converted to the host rate through
 
 Every conversion is exactly the identity at 48 kHz. Exciters cache their converted
 constants in `set_sample_rate`, which the voice calls when the rate changes.
+One exception was defined in hertz instead: the Bow's roughness ripple used a
+48 kHz phase step (`rate::step`), so at about 45 kHz it folded to a different
+pitch at every rate (942 / 2 959 / 45 041 Hz at 44.1 / 48 / 96 kHz). It is now
+`3150 · bow speed` Hz (`RIPPLE_HZ_PER_SPEED`; 2 956 Hz on the default patch),
+the same at every rate and under Nyquist at the top speed
+(`fix-internals-wiki-findings`, chosen by the maintainer over keeping the
+folded 48 kHz pitch). It moved four bowed leads (re-levelled +4.9 to +14.6 dB
+of Output) and Beam Bow Chorale (bow speed 0.6, by ear).
 The resonator reports velocity in 48 kHz-sample units, which is what the
 exciters' contact laws assume. New per-sample code should follow the same
 rule.
@@ -735,14 +772,25 @@ note.
     sample), so a strike or a bow swell sweeps the contact point and the
     timbre. At 0 the voice never touches the offset, and the output is
     bit-identical to before the routing existed.
-  - **Wander** (`position_wander`) adds a bounded sine drift at **Wander Rate**
+  - **Wander** (`position_wander`, depth = half the value, so 0–1 gives ±0–0.5;
+    until `fix-internals-wiki-findings` the depth was the value clamped at 0.5
+    and the top half was dead; older presets, pads and projects are doubled on
+    load behind a marker, bit-identically; **BREAKING** for its automation)
+    adds a bounded sine drift at **Wander Rate**
     (`position_wander_rate`, 0.1–5 Hz, default 0.1), independent of Position
     Envelope. Presets and saved host state (DAW projects, through
     `Plugin::filter_state`) that predate Wander Rate load the rate their
     Position Envelope used to set (`0.1 + position_envelope · 4.9`), with
     Position Envelope 0.
   - The strike weights are cached on the effective position, so they are
-    recomputed only while it moves.
+    recomputed only while it moves. While it moves (wander, Position
+    Envelope), they come from an `f64` Chebyshev recurrence for `sin(n·θ)`
+    (one `sin` and one `cos` per sample instead of one `sin` per mode),
+    within 3e-8 of exact at 96 modes, where the per-mode `f32` formula drifts
+    to 3.7e-5; the first sample of a move and a still or block-stepped
+    position keep `mode_coefficient_1d`, bit-identical
+    (`trim-post-chain-per-sample-work`, review O4). Wandering output moves
+    −107 dB; `voice_manager_sixteen_voices_wander` 0.946× (median of 5).
 - The resonator reports summed displacement and a first-difference velocity back
   to the exciter each sample.
 
@@ -769,7 +817,7 @@ exciters and envelope velocity response.
 
 ## 9. Post-Processing Chain
 
-`PostProcessingChain` runs, per channel, WDF ladder filter → Lorenz drive. It then adds
+`PostProcessingChain` runs, per channel, ladder filter → Lorenz drive. It then adds
 the FEM body resonance (run once on the mono sum, mixed at BODY / 5) to both channels,
 followed by HRTF spread → Space → oversampled clipper. Chassis Volume only retunes the
 body. Every quality mode runs every stage (C5, `fix-post-chain-body-routing`). These are
@@ -781,7 +829,7 @@ the table below gives the gap per stage.
 > contract. The original-specs files are aspirational design notes; promoting
 > any single stage to its full PDE/FDTD / HRIR description would be a feature
 > proposal, not a finish-the-partial task. The cutoff/drive smoothers added in
-> the P1 sweep live inside `WdfLadderFilter` and `LorenzDrive` and ramp at
+> the P1 sweep live inside `LadderFilter` and `LorenzDrive` and ramp at
 > audio rate (~20 ms tau) with first-call snap so static-config flows are
 > unchanged.
 
@@ -789,14 +837,17 @@ Stage summary (as implemented):
 
 | Stage | Reality |
 |---|---|
-| WDF ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit |
+| Ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit (`LadderFilter` in `ladder_filter.rs`; named `WdfLadderFilter` / `wdf_filter.rs` until `fix-internals-wiki-findings`). With Component Tolerance on and the cutoff and resonance still, the drifted `tan` is refreshed every 4 samples (every 50 ms window within 0.046 dB of a per-sample refresh; 16 moved one window 0.119 dB; `trim-post-chain-per-sample-work`, review O3) |
 | Lorenz drive | real Lorenz attractor state used as a mild gain modulator + soft tube curve. Bias Starvation starves the input gain to 0.3 while the attractor's `z` is above `38 − 22·starvation` (starved about 5 % of the time at 0.1, 87 % at 1, switching at every value), through a 5 ms one-pole follower so it sags rather than clicks; at 0 the stage is bit-identical to no starvation (`m06-m09-smooth-starvation-and-oversample-clipper`) |
-| FEM body | 8 fixed modal resonators — not a finite-element mesh |
-| HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping, plus the undelayed side, then crossfeed — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
-| Factory reverb | 4 comb + 2 allpass (Schroeder) — not 3D FDTD |
-| Spring reverb | one delay line + 1-pole dispersion per channel — not a helical PDE |
+| FEM body | 8 fixed modal resonators — not a finite-element mesh. Per-mode constants precomputed when Material, Volume or the rate change, bit-identical to the old per-sample arithmetic; at BODY 0 (target and smoothed) the body isn't run and its ringing is cleared, so raising BODY starts it from rest (−36 dB difference in the first 50 ms on a held note, inaudible by the maintainer's ear; `trim-post-chain-per-sample-work`, review O2) |
+| HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping (steps 0.2 / 0.5 at 48 kHz, rate-converted with `rate::smoother` since `rate-invariant-spread-and-ridge-wrap`, bit-identical at 48 kHz), plus the undelayed side, then crossfeed — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
+| Factory reverb | 4 comb + 2 allpass (Schroeder) per channel — not 3D FDTD. Stereo tail from the mono sum since `smooth-quality-switch-and-stereo-factory` (review O10, maintainer's choice by ear): the right channel's combs and all-passes run 48 samples (1 ms at 48 kHz) longer, Freeverb style; the left is the old mono room bit for bit. Impulse L/R correlation 0.009 (was 1), wet level within 0.02 dB, right T30 +3 % |
+| Delay-length glides | Echo Delay Time (and the synced division), Factory Size and Spring Tank Size glide instead of jumping (`glide-delay-length-controls`, review O5): a 50 ms one-pole on the delay (or on Size / Tank, for the longest comb or the tank line), capped at one sample per sample, so the read head runs between 0× and 2× real time (tape-like, at most an octave of pitch while moving); read through the echo's Hermite or linear interpolation (combs, spring) while moving, and snapped to the exact whole-sample delay within 1e-3 samples, so static renders are bit-identical (checked at 44.1 / 48 / 96 kHz against a clean tree, and by stored libm-free hashes). Glide state in `f64` (an `f32` one-pole stalls a few samples short). The Factory combs and the Spring line became full-buffer rings read at `write − delay`. Size and Tank's wet gain follows the glide. The first value after `new`/`reset`/a rate change applies at once. (Until `trim-post-chain-per-sample-work` the plugin re-sent the rate every block, which re-primed the glides, so in the plugin they jumped at the next block; fixed there.) Glide vs a 30 ms two-head crossfade judged by ear for the echo: glide (maintainer, 2026-12-02). Post-chain benchmarks within noise (0.99–1.05×). |
+| Space Mode / Space Amount | only the selected processor runs; a mode change crossfades the outgoing and incoming wets linearly over 20 ms, then clears the outgoing processor's buffers, so no tail is cut and none replays when the mode is chosen again; Space Amount goes through BODY's 20 ms one-pole; both snap on their first set after `new`/`reset` (`smooth-space-and-width`, review R1/R2). Clearing the Echo in one go costs about 57 µs in its block. The spread fades from dry to processed over Spread Width 0–0.05 with its delay and filters always running (R3); bit-identical from 0.05 up, and the bank's 214 renders are unchanged |
+| Spring reverb | one delay line + 1-pole dispersion per channel — not a helical PDE; the dispersion step (0.15 / 0.7 / 1.0 at Wire Stiffness 0 / 0.5 / 1, at 48 kHz) is rate-converted once per parameter change (`rate-invariant-spread-and-ridge-wrap`) |
 | Factory echo | modulated stereo delay; Machinery Movement's depth is smoothed (τ 20 ms) so knob changes don't jump the delay; unmodulated reads are whole samples, modulated reads use 4-point Hermite interpolation (no zipper); High Frequency Damping is a one-pole low-pass in the feedback loop (20 kHz bypassed at 0 → 1.5 kHz at 1), so each repeat is darker; wet level fixed at 0.7 (`m07-m08-interpolate-echo-and-tidy-spread`) |
-| Oversampled clipper (diode stage) | per-polarity tanh-knee diode curve (see "Diode stage" below) run at 4/8/16× through cascaded 2× polyphase half-band IIR stages (`half_band.rs`: elliptic design, 9/5/4/4 all-pass coefficients, flat to 22/48 of the host rate, 93–107 dB stop band), up → curve → down → 2 Hz DC blocker; Eco runs the same curve at the host rate. The limit is the ceiling ÷ 1.3 in every mode, so the filters' overshoot stays under the output limiter. The half-bands delay low frequencies by 4–5 samples (not reported as latency) (`m06-m09-smooth-starvation-and-oversample-clipper`, `add-asymmetric-diode-stage`) |
+| Safety clamps (guards) | Several stages clamp silently, and they shape loud signals: the filter's transistor saturator after each of its four stages (linear to ±0.7, then soft, capped at ±1; `ladder_filter.rs`), the Lorenz drive's tube input at ±5 and its wet and output at ±1 (the output clamp acts on the dry share too once Drive Amount is above 0.001; `lorenz_drive.rs`), the FEM body's mode states at ±10 and its output at ±1 (`fem_body.rs`), and the HRTF spread's output at ±1.5 per channel (`hrtf_spread.rs`, both the mono and the stereo path). They are guards against runaway states, not the protection stage: the diode stage below is the designed clipper, the one with a knee, asymmetry and oversampling. A voice mix above ±1 has already been reshaped by these clamps before it reaches it (`tidy-review-nits`, review N10) |
+| Oversampled clipper (diode stage) | per-polarity tanh-knee diode curve (see "Diode stage" below) run at 4/8/16× through cascaded 2× polyphase half-band IIR stages (`half_band.rs`: elliptic design, 9/5/4/4 all-pass coefficients, flat to 22/48 of the host rate, 93–107 dB stop band), up → curve → down → 2 Hz DC blocker; Eco runs the same curve at the host rate. The limit is the ceiling ÷ 1.3 in every mode, so the filters' overshoot stays under the output limiter. The half-bands delay low frequencies by 4–5 samples (not reported as latency) (`m06-m09-smooth-starvation-and-oversample-clipper`, `add-asymmetric-diode-stage`). A Quality change while audio runs crossfades the old and new oversampling over 3 ms (the stages both share keep their memory; the old configuration runs from a preallocated copy) instead of clearing the filters, which clicked up to 6.8× the signal's own step; now within 1.04× (`smooth-quality-switch-and-stereo-factory`, review O9) |
 
 ### Quality modes (`QualityMode` → `PostQualityMode`)
 
@@ -863,7 +914,7 @@ the output ceiling. The diode stage limits at it ÷ 1.3 in every quality
 mode (headroom for the half-bands' overshoot and the DC blocker's tilt), and after output gain
 the selected limiter stops at it: **Hard** (default) is
 `apply_output_limiter(sample, ceiling)`, a clamp to `±ceiling`; **Lookahead**
-uses it as its threshold (`h07-hard-limiter-honors-analog-ceiling`). The Lookahead limiter's delay (`LOOKAHEAD_LIMITER_SAMPLES`) is reported to the host as latency in `initialize`, from the restored Limiter Mode, and again whenever the mode changes (`Corrosion::latency_change`). So no
+uses it as its threshold (`h07-hard-limiter-honors-analog-ceiling`). The Lookahead limiter's delay (`LOOKAHEAD_LIMITER_SAMPLES`) is reported to the host as latency in `initialize`, from the restored Limiter Mode, and again whenever the mode changes (`Corrosion::latency_change`). A mode change crossfades the two paths over the 48-sample delay, and the Lookahead lines are fed while Hard is in use, so a switch neither replays old audio nor drops out (`fix-internals-wiki-findings`; before, the first 48 samples after Hard → Lookahead replayed what the line held when last used). So no
 output sample exceeds the ceiling, whatever the gain or mode
 (`hard_mode_stays_under_a_low_ceiling`,
 `both_limiter_modes_reach_the_same_ceiling`). `LIMITER_THRESHOLD = 0.9661` is
@@ -897,7 +948,10 @@ knee width `w`, the curve is linear below `K = L·(1 − w)` and
   `new()`: error 2.3e-5, monotonic, 0.63× libm's cost, and the same on gnu
   and musl.
 - **Meter:** the clipper tracks its curve's input and output peaks per host
-  block. The plugin publishes the reduction in dB to `DiodeMeter` (an
+  block. `process_block` publishes the reduction in dB at the end of each
+  block, so the plugin and the web engine both feed it (until
+  `fix-internals-wiki-findings` only `Plugin::process` did, and the web app's
+  dot never lit), to `DiodeMeter` (an
   `AtomicU32` holding the maximum since the editor last read it). The editor
   takes it every frame and brightens the Brickwall Limiter panel's red dot
   from 30 % to full `DANGER_RED` over 0.1–6 dB, releasing at 20 dB/s. It
@@ -961,6 +1015,7 @@ The editor draws with its own fonts, and no Corrosion build embeds egui's defaul
 
 **Data.** `src/kit/`.
 - `KitPad { key, tune, level_db, values }` is the stored pad: the plain value of every parameter except `NON_PAD_PARAMS` (post chain, master, quality, sync, UI), keyed by parameter ID. `KitPad::from_params` snapshots the live parameters (modulated values, so the macros' voice-side bias is in the pad); `KitPad::params` rebuilds a `CorrosionParams` by overlaying the values on the default preset.
+- **Untrusted input** (`harden-preset-file-input`, review R7 and N9): `level_db` is clamped to `PAD_LEVEL_DB_RANGE` (−60…+72 dB) on deserialize, in `from_params` and in `build`, so `"level_db": 800` can no longer make an infinite gain (the factory pads span +0.1…+56.7 dB and are unchanged). `KitPad::params` returns a `Result` and skips stored values that aren't finite (a `1e40` in the file loads that parameter at its default); `try_build`/`build` return `Result`/`Option`, and `KitTable::load` leaves the key of a pad the loader rejects empty, logs it, and loads the rest. The editor's load and store paths treat it like an empty key. Before, the loader's failure was an `expect` that panicked in `initialize` or on the GUI thread.
 - `KitState { pads }` is the kit: a `#[persist = "kit"]` field of `CorrosionParams` (`Arc<RwLock<KitState>>`, saved with the project) and the optional `kit` field of a preset file (schema "4"; absent means no pads).
 - `Pad` is the audio-side form, built once per pad by `KitPad::build`: the `NoteSetup` that `note_setup` returns for the pad's parameters, the tune, and the level as a linear gain.
 
@@ -1000,7 +1055,7 @@ The plugin also runs in a browser, with the same engine and editor, as two WebAs
 - **wasm32 in the plugin crate.** NIH-plug's default features (VST3) are off on `wasm32`, and the VST3 and CLAP exports are `cfg(not(target_arch = "wasm32"))`. `Corrosion::prepare` is what `initialize` does without a host context; the web engine calls it too.
 - **Engine.** `src/web/mod.rs::WebEngine` plays the host: `prepare` at the page's rate, parameters by index in `param_map()` order, MIDI through `NoteEvent::from_midi` into a 512-event queue played at the next block's first sample, `process_block` into preallocated 1024-frame buffers, `load_preset`. `web/engine` exports it as C-ABI functions over a `Handle` (inbox, report buffer). The worklet (`web/www/engine-worklet.js`) gets the wasm bytes and compiles them itself: Chromium drops a `WebAssembly.Module` posted to a worklet.
 - **Protocol.** `src/web/protocol.rs`: `[tag u8][len u32 LE][payload]` frames (`Param`, `Midi`, `EditorNoteOn/Off`, `ReleaseEditorNotes`, `Tempo`, `Kit` JSON) and a 24-byte `Report` (diode meter peak, voices, held-note mask). `WebEngine::apply` decodes without allocating; a kit rebuilds the pad table.
-- **Editor side.** `src/web/editor_side.rs`: `WebGuiContext` is NIH-plug's `GuiContext` over the editor's own parameters, queuing what each parameter took; `EditorBridge` batches a frame (parameters, the keyboard's notes from its `EditorNotes` ring, a release-all, the kit when `KitTable::generation()` moves) and applies reports. With `web-gui`, `src/gui/editor.rs` compiles on plain `egui` without baseview, and `WebEditor` draws `render_page_body` in a `CentralPanel`: the panels and the strip with no scroll view, scaled to the page's width (`page_scale`). The page sets the canvas height to `content_height()`, so only the page scrolls. The wheel goes to eframe only over a popup (`wants_wheel`), and `focus()` doesn't scroll the page. The randomizer's seed comes from the page (`SystemTime::now` panics on `wasm32-unknown-unknown`).
+- **Editor side.** `src/web/editor_side.rs`: `WebGuiContext` is NIH-plug's `GuiContext` over the editor's own parameters, queuing what each parameter took; `EditorBridge` batches a frame (parameters, the keyboard's notes from its `EditorNotes` ring, a release-all, the kit when `KitTable::generation()` moves) and applies reports. With `web-gui`, `src/gui/editor.rs` compiles on plain `egui` without baseview, and `WebEditor` draws `render_page_body` in a `CentralPanel`: the panels and the strip with no scroll view, scaled to the page's width (`page_scale`). The page sets the canvas height to `content_height()` in CSS px (points × `pixels_per_point` ÷ `devicePixelRatio`), so only the page scrolls. Every frame the canvas's drawing buffer is set to its CSS size × `devicePixelRatio` when it differs (`fix-web-canvas-dpr`): eframe takes the buffer from `devicePixelContentBoxSize` and egui's scale from `devicePixelRatio`, and headless Chromium's ratio emulation reports them inconsistently, which cut the editor off at 938 / 704 CSS px (ratio 1.5 / 2) in the screenshots; `web/scripts/dpr.cjs` checks ratios 1, 1.5 and 2 in CI's `web` job. The wheel goes to eframe only over a popup (`wants_wheel`), and `focus()` doesn't scroll the page. The randomizer's seed comes from the page (`SystemTime::now` panics on `wasm32-unknown-unknown`).
 - **Presets and session.** On wasm the editor keeps user presets in `presets::browser` (an in-memory store with the folder rules and overwrite confirmation of the user preset folder) instead of a folder; the page loads it from IndexedDB and stores what the editor saves. "Open folder" isn't drawn. The session is the current sound as preset JSON, autosaved to `localStorage`.
 - **Cost.** wasm runs 1.3–2.1× slower than native; the heaviest factory preset with 16 voices takes about 61 % of a 128-frame block in V8 with `simd128` (design.md of `add-web-app`). The worklet reports its load (from `Date.now()`: worklets have no `performance.now()`).
 - **Tests.** `web/engine/tests/`: `engine.rs` (notes, parameters, the offline renderer on seven presets), `bridge.rs` (each command, the report, the synced echo following the page tempo), `no_alloc.rs`. `web/scripts/smoke.cjs` and `features.cjs` drive the built app in headless Chromium; `site.cjs` checks the site shell (below). Each takes the site's base URL.
@@ -1026,8 +1081,8 @@ The plugin also runs in a browser, with the same engine and editor, as two WebAs
 
 | Component | Purpose |
 |---|---|
-| `.github/workflows/ci.yml` | Runs on `dev`, `main`, `web`, fork pull requests and by hand (`extend-ci-windows-linux-macos`). `checks` on Linux (fmt, clippy `-D warnings`, musl tests, gnu GUI lane, `no_alloc`, docs with warnings denied, benchmarks compiled, renderer smoke and WAV check), Windows MSVC and macOS (clippy, tests, GUI lane, renderer smoke, `no_alloc`; on Windows that step turns on nih-plug's `assert_process_allocs`, which `Cargo.toml` leaves off there, and `the_checker_is_armed` proves the checker is installed on every platform). `bundle`: native VST3 and CLAP per platform with `scripts/bundle.sh` (macOS universal, ad-hoc signed), `scripts/check_bundle.sh`, clap-validator and pluginval. `nightly`: replaces the rolling `nightly` pre-release after a fully green run on main. `web`: the web workspace's fmt, clippy (native and wasm), engine/bridge/no_alloc tests, the deploy build script, and the page in headless Chromium. `guide`: the guide's `npm ci`, `npm run check` and build (Node 22.23.4) |
-| `scripts/verify-local.sh` | local mirror of CI |
+| `.github/workflows/ci.yml` | Runs on `dev`, `main`, `web`, fork pull requests and by hand (`extend-ci-windows-linux-macos`). `checks` on Linux (fmt, clippy `-D warnings`, musl tests, gnu GUI lane, `no_alloc`, docs with warnings denied, benchmarks compiled, renderer smoke and WAV check), Windows MSVC and macOS (clippy, tests, GUI lane, renderer smoke, `no_alloc`; on Windows that step turns on nih-plug's `assert_process_allocs`, which `Cargo.toml` leaves off there, and `the_checker_is_armed` proves the checker is installed on every platform). `bundle`: native VST3 and CLAP per platform with `scripts/bundle.sh` (macOS universal, ad-hoc signed), `scripts/check_bundle.sh`, clap-validator and pluginval. `nightly`: replaces the rolling `nightly` pre-release after a fully green run on main (`needs: [bundle, web, guide]` since `fix-test-and-ci-scripts`; it used to wait only for `bundle`). `web`: the web workspace's fmt, clippy (native and wasm), engine/bridge/no_alloc tests, the deploy build script, and the page in headless Chromium. `guide`: the guide's `npm ci`, `npm run check` and build (Node 22.23.4) |
+| `scripts/verify-local.sh` | CI's Linux `checks` job (fmt, clippy, tests, GUI lane, `no_alloc`, docs with warnings denied, bench compile, render smoke) plus notices and a Linux bundle; its header names what it skips (validators, web, guide, Windows/macOS) |
 | `scripts/validate-plugins.sh` | optional `pluginval` + `clap-validator` wrapper |
 | `scripts/check_wav.py` / `analyze_wav.py` / `check_clicks.py` | offline artifact validation |
 | `benches/performance.rs` | Criterion harness (voice, dense excitation, post chain, idle, offline, the plugin's whole output path via `offline::PresetRenderer`) |
@@ -1068,7 +1123,7 @@ and the Linux bundle/validator flow uses `x86_64-unknown-linux-gnu`.
 - **Approximate post DSP.** The post/space/output stages are intentionally
   cheaper than `original-specs/post-processing.md`. Treat that spec as a design
   target, not a description of shipped behavior.
-- **Only the clipper is oversampled.** The Lorenz drive and the WDF filter's
+- **Only the clipper is oversampled.** The Lorenz drive and the ladder filter's
   soft clip run at the host rate, so their aliasing is part of the sound: the
   whole-chain aliasing harness (`render --suite aliasing`: Render, drive 2.5,
   a 9 kHz tone) measures −20.5 dB (2026-11-14), the drive's own figure, while

@@ -586,6 +586,10 @@ pub struct Voice {
     adsr_decay: f32,
     adsr_sustain: f32,
     adsr_release: f32,
+    /// The ADSR's level when the note was released: Release ramps from it
+    /// to 0 over `adsr_release`, whatever the Sustain level
+    /// (`fix-specialty-adsr-release`).
+    adsr_release_from: f32,
     mseg: MSEG,
 
     // MIDI expression state. The voice combines per-channel and per-note
@@ -794,6 +798,7 @@ impl Voice {
             adsr_decay: 0.3,
             adsr_sustain: 0.7,
             adsr_release: 0.5,
+            adsr_release_from: 0.0,
             mseg: MSEG::new(),
 
             pitch_bend_semitones: 0.0,
@@ -835,6 +840,7 @@ impl Voice {
                 self.adsr_decay = controls.env_decay.max(0.001);
                 self.adsr_sustain = controls.env_sustain.clamp(0.0, 1.0);
                 self.adsr_release = controls.env_release.max(0.001);
+                self.adsr_release_from = 0.0;
                 self.one_shot_phase = OneShotEnvelopePhase::Idle;
                 self.mseg = MSEG::new();
             }
@@ -937,14 +943,13 @@ impl Voice {
                         }
                         self.adsr_level
                     }
-                    AdsrPhase::Sustain => {
-                        if !self.active {
-                            self.adsr_phase = AdsrPhase::Release;
-                        }
-                        self.adsr_sustain
-                    }
+                    // `note_off` moves Sustain to Release itself.
+                    AdsrPhase::Sustain => self.adsr_sustain,
                     AdsrPhase::Release => {
-                        let release_rate = self.adsr_sustain / self.adsr_release.max(dt);
+                        // From the level at note-off, so every released note
+                        // reaches 0 in Release. Released in Sustain, that
+                        // level is the Sustain level: the slope is unchanged.
+                        let release_rate = self.adsr_release_from / self.adsr_release.max(dt);
                         self.adsr_level = (self.adsr_level - release_rate * dt).max(0.0);
                         if self.adsr_level <= 0.0 {
                             self.adsr_phase = AdsrPhase::Idle;
@@ -953,10 +958,7 @@ impl Voice {
                     }
                 }
             }
-            ExciterFamily::Friction => {
-                self.mseg.set_sample_rate(self.sample_rate);
-                self.mseg.process_sample()
-            }
+            ExciterFamily::Friction => self.mseg.process_sample(),
         }
     }
 
@@ -972,6 +974,7 @@ impl Voice {
             ExciterFamily::Specialty => {
                 if self.adsr_phase != AdsrPhase::Idle && self.adsr_phase != AdsrPhase::Release {
                     self.adsr_phase = AdsrPhase::Release;
+                    self.adsr_release_from = self.adsr_level;
                 }
             }
             ExciterFamily::Friction => self.mseg.release(),
@@ -1200,7 +1203,6 @@ impl Voice {
                     controls.brush_wire_stiffness,
                     controls.amplitude_randomization,
                 );
-                self.wire_brush.set_sample_rate(self.sample_rate);
                 self.wire_brush.trigger(v_norm);
             }
             7 => {
@@ -1210,7 +1212,6 @@ impl Voice {
                     controls.pipe_pitch,
                     controls.pipe_ring_decay,
                 );
-                self.metal_pipe.set_sample_rate(self.sample_rate);
                 self.metal_pipe.trigger(v_norm);
             }
             8 => {
@@ -1221,7 +1222,6 @@ impl Voice {
                     controls.internal_rattle,
                     controls.rattle_color,
                 );
-                self.metal_chain.set_sample_rate(self.sample_rate);
                 self.metal_chain.trigger(v_norm);
             }
             9 => {
@@ -1550,6 +1550,7 @@ impl Voice {
         self.one_shot_level = 0.0;
         self.adsr_phase = AdsrPhase::Idle;
         self.adsr_level = 0.0;
+        self.adsr_release_from = 0.0;
         self.mseg = MSEG::new();
         self.pitch_bend_semitones = 0.0;
         self.channel_pressure = 0.0;
@@ -1623,6 +1624,9 @@ impl Voice {
             self.electromagnetic_hum.set_sample_rate(sample_rate);
             self.tension_snap.set_sample_rate(sample_rate);
             self.particle_rain.set_sample_rate(sample_rate);
+            // A note-on gives each new friction MSEG the voice's rate; a
+            // rate change while one plays reaches it here.
+            self.mseg.set_sample_rate(sample_rate);
         }
     }
 
@@ -1888,10 +1892,6 @@ impl Voice {
         flushed
     }
 
-    fn process_exciter_stereo(&mut self, _width: f32) -> f32 {
-        self.process_exciter()
-    }
-
     /// Render one stereo sample pair from the voice.
     ///
     /// The current implementation keeps the exciter mono and lets the
@@ -1913,7 +1913,7 @@ impl Voice {
         self.set_rate(sample_rate as f32);
         let velocity_norm = self.velocity / 127.0;
 
-        let excitation = self.process_exciter_stereo(width);
+        let excitation = self.process_exciter();
         let (left, right) = self
             .resonator
             .process_sample_stereo(excitation, sample_rate, width);
@@ -1940,8 +1940,7 @@ impl Voice {
         self.highpass_state = self.rate.highpass_pole * self.highpass_state
             + self.rate.highpass_gain * (mono + rattle);
         let highpass = (mono + rattle) - self.highpass_state;
-        // Exciter ids are 1..=16 (see params::ExciterType). The `0` branch
-        // never fires today, so we keep the unconditional 1.5x boost.
+        // The velocity-scaled high-pass boost, as in the mono path.
         let boost_amount = velocity_norm * HIGHPASS_BOOST;
         let boosted_left = left_with_rattle + (highpass * boost_amount);
         let boosted_right = right_with_rattle + (highpass * boost_amount);
@@ -3931,6 +3930,108 @@ mod tests {
             .collect()
     }
 
+    /// A held Bow note on Pipe C4 in Render quality (the largest bank)
+    /// with `controls`, the weights' recurrence on or off.
+    fn render_quality_voice(controls: VoiceControls, recurrence: bool) -> Voice {
+        let mut voice = Voice::new();
+        voice.note_on_with_controls(
+            60,
+            127.0,
+            ModalProfileId::Pipe,
+            0,
+            1.0,
+            0.0,
+            0.0,
+            1,
+            VoiceControls {
+                mode_count_scale: 2.0,
+                ..controls
+            },
+        );
+        voice.resonator.set_weight_recurrence(recurrence);
+        voice
+    }
+
+    fn wandering() -> VoiceControls {
+        VoiceControls {
+            // The full range: a depth of 0.5.
+            position_wander: 1.0,
+            position_wander_rate: 5.0,
+            ..VoiceControls::default()
+        }
+    }
+
+    /// Spec "Wandering weights stay accurate": every mode's weight within
+    /// 1e-5 of `sin(n·π·p)` in double precision, at every sample of two
+    /// seconds of a 5 Hz wander over the whole string (the fundamental's
+    /// lock minimum applied as the voice applies it).
+    #[test]
+    fn wandering_weights_stay_accurate() {
+        let anchor = wandering().fundamental_anchor;
+        let mut voice = render_quality_voice(wandering(), true);
+        let modes = voice.resonator.strike_weights().len();
+        // Pipe's bank is small (9 modes in Render); the bus test
+        // `moving_weights_are_accurate_at_the_largest_bank` covers 96.
+        assert!(modes >= 9, "Render Pipe holds {modes} modes");
+        let (mut worst, mut low, mut high) = (0.0f64, 1.0f32, 0.0f32);
+        for _ in 0..96_000 {
+            voice.process_sample(48_000);
+            let p = voice.resonator.effective_strike_position();
+            (low, high) = (low.min(p), high.max(p));
+            for (i, &w) in voice.resonator.strike_weights().iter().enumerate() {
+                let mut expected = ((i + 1) as f64 * std::f64::consts::PI * f64::from(p)).sin();
+                if i == 0 && anchor > 0.0 {
+                    expected = expected.max(f64::from(anchor));
+                }
+                worst = worst.max((f64::from(w) - expected).abs());
+            }
+        }
+        assert!(
+            low < 0.05 && high > 0.95,
+            "the wander covered {low}..{high}"
+        );
+        assert!(
+            worst <= 1e-5,
+            "worst weight error {worst:.2e} over {modes} modes"
+        );
+    }
+
+    /// Spec "Still position is unchanged": with no wander and no Position
+    /// Envelope the output is bit-identical to the old weights.
+    #[test]
+    fn still_position_weights_are_bit_identical() {
+        let render = |recurrence: bool| {
+            let mut voice = render_quality_voice(VoiceControls::default(), recurrence);
+            (0..48_000)
+                .map(|_| voice.process_sample(48_000).to_bits())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(render(true), render(false));
+    }
+
+    /// Spec "Wandering output barely moves": against the old weights, the
+    /// difference stays 80 dB under the note.
+    #[test]
+    fn wandering_output_barely_moves() {
+        let render = |recurrence: bool| {
+            let mut voice = render_quality_voice(wandering(), recurrence);
+            (0..96_000)
+                .map(|_| voice.process_sample(48_000))
+                .collect::<Vec<_>>()
+        };
+        let (new, old) = (render(true), render(false));
+        let rms = |xs: &mut dyn Iterator<Item = f32>| {
+            let (sum, n) = xs.fold((0.0f64, 0usize), |(s, n), x| {
+                (s + f64::from(x).powi(2), n + 1)
+            });
+            (sum / n as f64).sqrt()
+        };
+        let level = rms(&mut old.iter().copied());
+        let diff = rms(&mut new.iter().zip(&old).map(|(a, b)| a - b));
+        let db = 20.0 * (diff.max(1e-30) / level).log10();
+        assert!(db <= -80.0, "difference {db:.1} dB under the note");
+    }
+
     #[test]
     fn force_envelope_moves_the_strike_position() {
         let track = strike_track(
@@ -4403,6 +4504,212 @@ mod adsr_release_tests {
             long - short > 3.0,
             "release 0.01 s: {short:.1} dB, 2 s: {long:.1} dB"
         );
+    }
+}
+
+/// `fix-specialty-adsr-release` (C1, N6): the specialty ADSR's Release ramps
+/// from the level at note-off, so every released note ends.
+#[cfg(test)]
+mod specialty_envelope_tests {
+    use super::*;
+
+    const RATE: f32 = 48_000.0;
+    /// The specialty exciters: Pneumatic Jet, Electromagnetic Hum, Tension
+    /// Snap and Particle Rain.
+    const SPECIALTY: [i32; 4] = [13, 14, 15, 16];
+
+    /// The review's envelope: Attack 0.05 s, Decay 0.3 s, Release 0.5 s.
+    fn controls(env_sustain: f32) -> VoiceControls {
+        VoiceControls {
+            env_attack: 0.05,
+            env_decay: 0.3,
+            env_sustain,
+            env_release: 0.5,
+            ..VoiceControls::default()
+        }
+    }
+
+    /// A held voice whose specialty ADSR was just triggered at 48 kHz.
+    fn triggered(exciter: i32, env_sustain: f32) -> Voice {
+        let mut voice = Voice::new();
+        voice.set_rate(RATE);
+        voice.active = true;
+        voice.configure_envelope(exciter, 0.8, controls(env_sustain));
+        voice
+    }
+
+    /// Runs the envelope for `hold_s`, releases the note, and returns the
+    /// samples from note-off until the envelope went Idle (`None` if it was
+    /// still running after 30 s).
+    fn release_samples(exciter: i32, env_sustain: f32, hold_s: f32) -> Option<usize> {
+        let mut voice = triggered(exciter, env_sustain);
+        for _ in 0..(hold_s * RATE).round() as usize {
+            let _ = voice.process_force_envelope();
+        }
+        voice.note_off();
+        (1..=(30.0 * RATE) as usize).find(|_| {
+            let level = voice.process_force_envelope();
+            level <= 0.0 && voice.adsr_phase == AdsrPhase::Idle
+        })
+    }
+
+    #[test]
+    fn sustain_zero_released_in_decay_reaches_silence_in_release() {
+        let limit = ((0.5 + 0.010) * RATE) as usize;
+        for exciter in SPECIALTY {
+            let samples = release_samples(exciter, 0.0, 0.1);
+            assert!(
+                samples.is_some_and(|n| n <= limit),
+                "exciter {exciter}: envelope silent after {samples:?} samples, limit {limit}"
+            );
+        }
+    }
+
+    #[test]
+    fn release_from_above_a_low_sustain_lasts_the_release_time() {
+        let samples = release_samples(13, 0.1, 0.1).map(|n| n as f32 / RATE);
+        assert!(
+            samples.is_some_and(|s| (0.45..=0.55).contains(&s)),
+            "Sustain 0.1, released in Decay: silent after {samples:?} s, Release 0.5 s"
+        );
+    }
+
+    /// The ADSR as it was before this change, for the bit-identity check:
+    /// the release slope comes from the Sustain level.
+    struct OldAdsr {
+        phase: AdsrPhase,
+        level: f32,
+    }
+
+    impl OldAdsr {
+        fn step(&mut self, voice_active: bool) -> f32 {
+            let (attack, decay, sustain, release) = (0.05f32, 0.3f32, 0.7f32, 0.5f32);
+            let dt = 1.0 / RATE.max(1.0);
+            match self.phase {
+                AdsrPhase::Idle => 0.0,
+                AdsrPhase::Attack => {
+                    self.level = (self.level + dt / attack).min(1.0);
+                    if self.level >= 1.0 {
+                        self.phase = AdsrPhase::Decay;
+                    }
+                    self.level
+                }
+                AdsrPhase::Decay => {
+                    let decay_rate = (1.0 - sustain) / decay.max(dt);
+                    self.level = (self.level - decay_rate * dt).max(sustain);
+                    if self.level <= sustain {
+                        self.phase = AdsrPhase::Sustain;
+                    }
+                    self.level
+                }
+                AdsrPhase::Sustain => {
+                    if !voice_active {
+                        self.phase = AdsrPhase::Release;
+                    }
+                    sustain
+                }
+                AdsrPhase::Release => {
+                    let release_rate = sustain / release.max(dt);
+                    self.level = (self.level - release_rate * dt).max(0.0);
+                    if self.level <= 0.0 {
+                        self.phase = AdsrPhase::Idle;
+                    }
+                    self.level
+                }
+            }
+        }
+    }
+
+    /// A note released in Sustain follows the old envelope bit for bit, so
+    /// its render (which reads nothing else of the ADSR) is unchanged.
+    #[test]
+    fn a_note_released_in_sustain_is_bit_identical() {
+        for exciter in SPECIALTY {
+            let mut voice = triggered(exciter, 0.7);
+            let mut old = OldAdsr {
+                phase: AdsrPhase::Attack,
+                level: 0.0,
+            };
+            let mut active = true;
+            for i in 0..(3.0 * RATE) as usize {
+                if i == RATE as usize {
+                    assert_eq!(voice.adsr_phase, AdsrPhase::Sustain);
+                    voice.note_off();
+                    // The old note-off moved Sustain to Release too.
+                    old.phase = AdsrPhase::Release;
+                    active = false;
+                }
+                let (new, reference) = (voice.process_force_envelope(), old.step(active));
+                assert_eq!(
+                    new.to_bits(),
+                    reference.to_bits(),
+                    "exciter {exciter}, sample {i}: {new} vs {reference}"
+                );
+            }
+            assert_eq!(voice.adsr_phase, AdsrPhase::Idle);
+        }
+    }
+
+    #[test]
+    fn a_note_released_in_sustain_is_in_release_on_the_next_sample() {
+        let mut voice = triggered(13, 0.7);
+        for _ in 0..RATE as usize {
+            let _ = voice.process_force_envelope();
+        }
+        assert_eq!(voice.adsr_phase, AdsrPhase::Sustain);
+        voice.note_off();
+        let level = voice.process_force_envelope();
+        assert_eq!(voice.adsr_phase, AdsrPhase::Release);
+        assert!(level < 0.7, "level {level} on the sample after note-off");
+    }
+
+    /// Voice-manager output RMS between 19 and 20 s after note-off of a
+    /// Pipe C4 note held for `hold_s` with Sustain 0, and how many voices
+    /// are still sounding then.
+    fn tail_after_20_s(exciter: i32, hold_s: f32) -> (f64, usize) {
+        let mut manager = VoiceManager::new();
+        manager.note_on_with_controls(
+            60,
+            100.0,
+            ModalProfileId::Pipe,
+            1.0,
+            0.0,
+            0.0,
+            exciter,
+            controls(0.0),
+        );
+        let rate = RATE as u32;
+        for _ in 0..(hold_s * RATE).round() as usize {
+            manager.process_sample(rate);
+        }
+        manager.note_off(60);
+        for _ in 0..(19.0 * RATE) as usize {
+            manager.process_sample(rate);
+        }
+        let energy: f64 = (0..rate)
+            .map(|_| f64::from(manager.process_sample(rate)).powi(2))
+            .sum();
+        (
+            (energy / f64::from(rate)).sqrt(),
+            manager.sounding_notes().count(),
+        )
+    }
+
+    #[test]
+    fn sustain_zero_notes_end_after_release() {
+        let mut stuck = Vec::new();
+        for exciter in [13, 14, 16] {
+            for hold_s in [0.1, 1.0] {
+                let (rms, sounding) = tail_after_20_s(exciter, hold_s);
+                if rms != 0.0 || sounding != 0 {
+                    stuck.push(format!(
+                        "exciter {exciter}, held {hold_s} s: RMS {rms:.4} at 19-20 s, \
+                         {sounding} voices sounding"
+                    ));
+                }
+            }
+        }
+        assert!(stuck.is_empty(), "{}", stuck.join("\n"));
     }
 }
 

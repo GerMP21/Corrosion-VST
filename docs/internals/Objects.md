@@ -78,7 +78,7 @@ Where each generator lives:
 | Sheet Metal | `SheetMetalResonator` | `sheet_metal.rs` | yes: buckling warp |
 | Industrial Cog | `IndustrialCogResonator` | `industrial_cog.rs` | no |
 
-The five dedicated modules hold nothing but the generator (and, for the cable and the sheet, the pitch-factor function the resonator calls every sample). Their doc comments and `basic.rs`'s header describe richer physics ("Gaussian Orthogonal Ensemble", "dispersive phase offsets", "comb-filter pickup structure") than the code implements; the formulas below are what runs.
+The five dedicated modules hold nothing but the generator (and, for the cable and the sheet, the pitch-factor function the resonator calls every sample). The doc comments name the physics each formula is modelled on (Timoshenko beam, stiff string, Kirchhoff plate); the formulas below are what runs, and `basic.rs`'s header lists the four shared ones the same way.
 
 ### Size and pitch
 

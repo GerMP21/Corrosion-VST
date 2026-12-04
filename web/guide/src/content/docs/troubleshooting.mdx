@@ -44,7 +44,7 @@ Some people love it. To tame it:
 
 ## Old projects sound different
 
-- **Output or Softness automation** recorded with an older version plays back at different values. Output is now in dB, and Diode Softness now shapes a real knee. Re-record those lanes. See [DAW projects](/wiki/presets/daw-projects/#automation-changes).
+- **Output, Softness or Pos Wander automation** recorded with an older version plays back at different values. Output is now in dB, Diode Softness now shapes a real knee, and Pos Wander's drift at a given value is half what it was (its whole range acts now). Re-record those lanes. See [DAW projects](/wiki/presets/daw-projects/#automation-changes).
 - **An old Kit preset or project now plays as Tonal.** The old Kit mode, which mapped keys to objects, is gone; those presets and projects load in **Tonal**. Build a new kit with [Assign](/wiki/note-modes/kit/#assign-and-clear).
 
 Presets and projects themselves are converted when they load, so they keep their sound; only recorded automation can't be.
@@ -53,6 +53,7 @@ Presets and projects themselves are converted when they load, so they keep their
 
 - **Your user presets** are in your preset folder: **Open folder** in the **PRESET BANK** box shows it. A preset copied into a subfolder appears in the matching submenu under **User**.
 - **A preset you copied in doesn't show up.** Check three things. The file must end in `.corrosion-preset`: some browsers and mail programs add `.json` or `.txt`, so rename it. It must be in your preset folder or one of its subfolders, not next to it. And it must be a preset: if a file can't be read, the editor says how many under the **PRESET BANK** box ("1 user preset file(s) couldn't be read"). The menu looks at the folder each time you open it, so there's no need to restart. Or skip the copying: **Import…** puts files in the right place for you.
+- **Import says a file was skipped (not a preset).** Either the file isn't a preset at all, or it's bigger than 4 MB. Corrosion won't even open a file that size: real presets are tiny (the biggest factory one is about 50 KB, and a kit with a pad on every one of the 128 keys is about half a megabyte), so a 4 MB file is almost always something picked by mistake, and reading a huge one would freeze the editor. The same rule keeps such a file out of the browser if you copy it into your preset folder.
 - **Import or Export says there's no file dialog.** On Linux, the dialogs come from the desktop portal (`xdg-desktop-portal`), with `zenity` as a fallback; a minimal desktop may have neither. Install your desktop's portal package, or copy files by hand through **Open folder**.
 - **In the web app,** presets live in the browser you saved them in, on that computer. Clearing the site's data deletes them.
 - **Presets from the old preview address.** Browser presets and sessions saved at `preview.corrosion-vst.org` stay with that address. It now redirects to `corrosion-vst.org/play/`, but the browser can't move their storage. If you still have them, open them there and **Download preset** before it's too late, then **Open preset…** at the new address.

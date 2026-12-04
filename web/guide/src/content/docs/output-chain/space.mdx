@@ -16,13 +16,15 @@ import Data from '../../../components/Data.astro';
 
 **Mode** picks the effect: **Off** (dry), **Factory**, **Spring** or **Echo**. **Amount** is the mix, from <Data param="space_amount" field="min" /> (dry) to <Data param="space_amount" field="max" />; higher sounds wetter. At the default Amount of 0 nothing is added, whatever the mode, so if you pick a mode and hear no difference, check Amount first.
 
+Switching **Mode** while something is sounding is safe. The old effect fades out over a fiftieth of a second while the new one fades in, so a ringing spring doesn't get chopped off mid-boing. The mode you leave is also emptied, so coming back to it later starts in a clean room instead of replaying whatever tail it was holding when you left. **Amount** glides the same way, so automating it sweeps smoothly instead of stepping.
+
 <Clips param="space_amount" />
 
 One quirk worth knowing: every mode adds faint low partials of its own, around 100–145 Hz. Under most sounds they're invisible, but under a quiet, sustained plate they can show up as a low hum. That's why the factory plate chords are dry. If a reverb seems to muddy a delicate patch, that's the reason; a little less Amount usually fixes it.
 
 ## Factory
 
-A large factory hall: hard surfaces, lots of space, plenty of junk lying around.
+A large factory hall: hard surfaces, lots of space, plenty of junk lying around. The hall is in stereo: the left and right walls answer at slightly different times, so the tail spreads across the speakers even when the note itself sits dead centre. Pop on headphones and the room opens up around you.
 
 - **Factory Size:** the size of the room. Bigger means a longer, larger reverb.
 - **Machinery:** how cluttered the room is. More clutter means busier, denser reflections.
@@ -63,3 +65,5 @@ A stereo echo, free-running or locked to your host's tempo, with a bit of tape-s
 <Clips param="high_frequency_damping" />
 
 **Tip:** a synced 1/8 echo at a low Amount is a great way to make a simple percussive pattern feel busier without playing more notes.
+
+Turn **Delay Time** while the repeats are ringing, or change **Sync**, and the delay slides to its new length instead of jumping, the way a tape echo does when you push its speed: the repeats bend in pitch on the way (never more than an octave) and land on the new time without a click. That makes it worth automating. Sweep **Delay Time** up over a bar and the repeats sag downwards like a tape slowing to a stop; sweep it down and they rise. **Factory Size** and **Tank Size** glide the same way, so you can grow or shrink the room or the tank while a tail rings.

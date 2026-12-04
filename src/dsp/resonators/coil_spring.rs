@@ -1,6 +1,8 @@
-//! Heavy Coil Spring resonator model using Highly Dispersive Helical Waveguide.
+//! Heavy Coil Spring resonator: a dispersive helix's compressed, inharmonic
+//! mode series (a closed formula, not a waveguide).
 //!
-//! Frequency formula: f_n = f_1 * (n^alpha + Jitter_n), with comb-filter pickup structure
+//! Frequency formula: f_n = f_1 * (n^alpha + Jitter_n), with a cosine gain comb
+//! over the modes (Dispersion Chirp) rather than a time chirp
 
 use crate::dsp::resonators::ResonatorAlgorithm;
 use crate::dsp::ModalModeSpec;

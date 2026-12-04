@@ -13,7 +13,7 @@ use crate::dsp::utils::rate;
 pub struct WireBrush {
     wire_density: u32,
     spread_duration_ms: f32,
-    wire_stiffness: f32, // Normalized 0-1, maps to filter cutoff
+    wire_stiffness: f32, // Normalized 0-1: each strike's force (see `process_sample`)
     amplitude_randomization: f32,
 
     // State
@@ -163,8 +163,14 @@ impl WireBrush {
             0.0
         };
 
-        // Apply high-pass filter based on wire_stiffness
-        // Higher stiffness = higher cutoff = brighter, sharper sound
+        // Wire Stiffness sets each strike's force. The filter below has a
+        // high-pass's form but the low-pass coefficient `dt/(RC + dt)`: with
+        // so small a coefficient it passes each impulse scaled by it and the
+        // rectifier then drops the negative tail, so raising the cutoff
+        // mostly raises the level (about 19 dB on a Plate C3 from 0 to 1),
+        // and brightens only a little. Kept as a level control by choice
+        // (maintainer, `fix-internals-wiki-findings`): a true high-pass is
+        // inert here, because the rectifier removes what it would take away.
         let cutoff = 100.0 + self.wire_stiffness * 4000.0;
         let rc = 1.0 / (2.0 * std::f32::consts::PI * cutoff);
         // The filter and the one-sample impulses are tuned per 48 kHz sample:
@@ -225,5 +231,52 @@ mod tests {
 
         assert!(saw_non_zero, "wire brush should emit impulse energy");
         assert!(!brush.is_active(), "wire brush should eventually settle");
+    }
+}
+
+#[cfg(test)]
+mod stiffness_tests {
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::presets::Preset;
+
+    /// A Wire Brush note on Plate, C3 at velocity 100, at `stiffness`: its
+    /// RMS in dB and a brightness proxy: the mean squared first difference
+    /// over the mean square (it grows with the share of high frequencies).
+    fn brush_note(stiffness: f32) -> (f32, f32) {
+        let mut p = Preset::from_params("Brush", &crate::CorrosionParams::default());
+        p.exciter = 6;
+        p.object = crate::params::Object::Plate;
+        p.extra.brush_wire_stiffness = stiffness;
+        let notes = [
+            OfflineNote::on(0, 48, 100.0 / 127.0),
+            OfflineNote::off(48_000, 48),
+        ];
+        let left: Vec<f64> = PresetRenderer::new(&p)
+            .render(&notes, 48_000, 96_000)
+            .output
+            .iter()
+            .map(|f| f64::from(f.0))
+            .collect();
+        let power = left.iter().map(|x| x * x).sum::<f64>() / left.len() as f64;
+        let slope = left.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum::<f64>() / left.len() as f64;
+        ((10.0 * power.log10()) as f32, (slope / power) as f32)
+    }
+
+    /// Wire Stiffness is the brush's force, as its help and the Wiki say
+    /// (`fix-internals-wiki-findings`: kept as a level control by choice):
+    /// higher is louder at every step, by more than 10 dB across the range,
+    /// and no darker.
+    #[test]
+    fn wire_stiffness_sets_the_strikes_force() {
+        let notes: Vec<(f32, f32)> = [0.0, 0.3, 0.6, 1.0]
+            .iter()
+            .map(|&s| brush_note(s))
+            .collect();
+        for pair in notes.windows(2) {
+            assert!(pair[1].0 > pair[0].0, "not louder: {notes:?}");
+            assert!(pair[1].1 >= pair[0].1 * 0.99, "darker: {notes:?}");
+        }
+        let span = notes[3].0 - notes[0].0;
+        assert!(span > 10.0, "level span {span:.1} dB");
     }
 }

@@ -106,7 +106,7 @@ pub fn context(id: &str) -> Context {
         }
         // The strike point only matters while the exciter touches the
         // object: a strike lands once, a bow keeps touching.
-        "position_wander_rate" => vec![bow, ("position_wander", 0.5)],
+        "position_wander_rate" => vec![bow, ("position_wander", 1.0)],
         // The anchor only lifts the fundamental near one of its nodes.
         "fundamental_anchor" => vec![("strike_position", 0.02)],
         _ => Vec::new(),

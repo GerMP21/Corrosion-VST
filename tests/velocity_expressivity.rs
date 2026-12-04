@@ -38,7 +38,7 @@ fn different_velocities_produce_different_roughness() {
 }
 
 #[test]
-fn high_velocity_has_faster_decay() {
+fn high_velocity_keeps_at_least_half_the_low_velocity_energy() {
     let sample_rate = 48_000u32;
 
     let mut low_vel_voice = Voice::new();
