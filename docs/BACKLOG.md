@@ -92,10 +92,6 @@ mark it FIXED there and remove it here.
 
 ## Left open by the 2026-07-07 review
 
-- [ ] **[VERIFY] M14. Quality changes don't reach held notes.** The clipper's
-  oversampling changes at once, but a voice keeps the mode count it started
-  with (documented). *Accept:* rebuild held notes on a Quality change without a
-  click, or keep it documented by choice.
 - [ ] **[VERIFY] M17. The damage rattle is shared mono white noise.**
   High-passing or decorrelating it was left undone because it changes the sound
   (`src/voice/mod.rs`, `rattle_noise`). *Accept:* decided by ear.

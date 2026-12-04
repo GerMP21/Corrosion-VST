@@ -855,8 +855,13 @@ Stage summary (as implemented):
 clipper's oversampling changes at once; each voice's mode count is taken at
 note-on (`VoiceControls.mode_count_scale`), so sounding notes keep theirs until
 they end. Switching Eco ↔ Render mid-note therefore changes the clipper
-immediately and the modal density only for new notes. Rebuilding held notes'
-banks on a mode change is a possible later change, not done.
+immediately and the modal density only for new notes. This is kept by choice
+(maintainer, 2026-12-04, `m14-quality-reaches-held-notes`): a prototype that
+faded a held note's extra modes out on a downward switch cut a 16-voice drone's
+render time from 0.301 s to 0.188 s per 2 s, but changed Chain's timbre (−16 dB
+difference) while Pipe and I-Beam didn't change audibly (−50 to −54 dB); it was
+removed. `held_notes_keep_their_mode_count_on_a_quality_change` pins the
+behaviour.
 
 | Mode | Clipper | Clips from | Alias, 5 kHz at 2× ceiling | Delay at 1 kHz |
 |---|---|---|---|---|

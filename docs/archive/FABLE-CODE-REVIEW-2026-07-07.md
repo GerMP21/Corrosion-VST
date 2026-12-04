@@ -1,4 +1,4 @@
-> **Archived (2026-11-14).** Every finding here is closed. It was superseded by [`FABLE-CODE-REVIEW-2026-11-14.md`](../../FABLE-CODE-REVIEW-2026-11-14.md). Three items it left open on purpose (M14, M17, and the HRTF spread's mono remix under C5) are tracked in [`docs/BACKLOG.md`](../BACKLOG.md).
+> **Archived (2026-11-14).** Every finding here is closed. It was superseded by [`FABLE-CODE-REVIEW-2026-11-14.md`](../../FABLE-CODE-REVIEW-2026-11-14.md). Three items it left open on purpose (M14, M17, and the HRTF spread's mono remix under C5) were tracked in [`docs/BACKLOG.md`](../BACKLOG.md); M14 was decided on 2026-12-04 (kept by choice).
 
 # Corrosion — Full Codebase Review (Signal Flow, Bugs, Inconsistencies, Missing Features)
 
@@ -481,7 +481,7 @@ above the block. Minor, but the doc and tests promise symmetric behavior.
 - ~~**M14. Quality mode affects voices only at note-on** (`mode_count_scale`
   captured into the bank), but the post chain switches instantly — flipping
   Eco↔Render mid-note changes the space topology immediately while held notes
-  keep their old modal density. Mixed semantics, worth documenting or unifying.~~ — DOCUMENTED (2026-11-10, [`m10-m18-tidy-dead-code-and-docs`](../../openspec/changes/archive/2026-11-10-m10-m18-tidy-dead-code-and-docs/proposal.md)): the README, `docs/ARCHITECTURE.md` (Quality modes) and the parameter's doc say the clipper's oversampling changes at once while a voice's mode count is fixed at note-on. Rebuilding held notes on a mode change is left as a possible later change.
+  keep their old modal density. Mixed semantics, worth documenting or unifying.~~ — DOCUMENTED (2026-11-10, [`m10-m18-tidy-dead-code-and-docs`](../../openspec/changes/archive/2026-11-10-m10-m18-tidy-dead-code-and-docs/proposal.md)): the README, `docs/ARCHITECTURE.md` (Quality modes) and the parameter's doc say the clipper's oversampling changes at once while a voice's mode count is fixed at note-on. Rebuilding held notes on a mode change is left as a possible later change. **Decided (2026-12-04, [`m14-quality-reaches-held-notes`](../../openspec/changes/m14-quality-reaches-held-notes/proposal.md)):** kept by choice. A prototype that faded a held note's extra modes out on a downward switch was auditioned and declined by the maintainer; `held_notes_keep_their_mode_count_on_a_quality_change` pins the behaviour, and the Wiki's Quality page says Eco lightens only the notes played after the switch.
 - ~~**M15. Preset `apply_to`/`into_params` rebuild params without their display
   metadata** — e.g. `ui_scale` loses its "50 %…150 %" strings after
   `Preset::into_params` (presets/mod.rs:555-557 uses a bare `int_param`), and

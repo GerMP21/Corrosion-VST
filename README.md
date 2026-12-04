@@ -98,7 +98,7 @@ Each object is an algorithmic modal resonator generator with curated **character
 - **Rust, Damage, Heat**: Rust (0–5) dulls and shortens the high partials first while the low thud keeps ringing; Damage (0–10) cracks the object into beating, detuned mode pairs without losing the note; Heat (0–1) lowers the pitch slightly, darkens, and adds a slow thermal warble. None of them silences a note: across each range the level stays within about 3 dB.
 - **Macros** (neutral at 0.5): `Mass`, `Corrosion`, `Violence`, `Brightness`. Each biases a cluster of destinations: Mass the exciter's mass controls and the object's size; Corrosion damping and rust; Violence drive, chaos and damage; Brightness the post-chain filter and resonator brightness.
 - **Note Mode** (the header's NOTE MODE selector): `Tonal` (default: the key sets the pitch; friction notes follow the envelope and fade even while held), `Kit` (each key plays its own pad, see [Kit mode](#kit-mode); keys without a pad are silent), `Drone` (the friction envelope loops Decay and Sustain, so friction notes ring until release; struck notes still decay).
-- **Quality**: `Eco` / `Normal` / `High` / `Render`. Controls the final clipper's oversampling (1×/4×/8×/16×, half-band IIR filters) **and** per-voice modal density (0.5×/1.0×/1.5×/2.0× the object's base mode count). Every mode runs the full post chain and the same diode curve, so modes trade fidelity and CPU, not effects. **The two parts change at different times:** the clipper's oversampling switches at once, but a note's mode count is fixed when it starts, so held notes and their tails keep their density until the next note-on.
+- **Quality**: `Eco` / `Normal` / `High` / `Render`. Controls the final clipper's oversampling (1×/4×/8×/16×, half-band IIR filters) **and** per-voice modal density (0.5×/1.0×/1.5×/2.0× the object's base mode count). Every mode runs the full post chain and the same diode curve, so modes trade fidelity and CPU, not effects. **The two parts change at different times:** the clipper's oversampling switches at once, but a note's mode count is fixed when it starts, so held notes and their tails keep their density (and their CPU cost) until they end, by choice: dropping to Eco lightens only the notes played after the switch.
 - **Limiter**: `Hard` (default, zero-latency hard clamp at ≈−0.3 dBFS) or `Lookahead` (48-sample window, instant attack, 50 ms release; reports its 1 ms latency to the host).
 - **Diode stage** (the final clipper, in the Brickwall Limiter panel): a soft-knee diode curve that sounds good driven hot.
   - **Diode Softness** (0–1, default 0.5) sets the knee: 0 is a hard clip, 1 starts bending about 14 dB under the limit.
@@ -305,7 +305,7 @@ Active design and implementation references:
 - `docs/BACKLOG.md`: open work only (sound and behaviour items, deferred features, testing and release infrastructure), each with an acceptance check.
 - `openspec/specs/`: the behaviour contract, one spec per capability; `openspec/changes/archive/` holds every change's proposal, design, measurements and tasks.
 - `FABLE-CODE-REVIEW-2026-11-14.md`: the current code review of the plugin; its open findings are in `docs/BACKLOG.md` and under Roadmap below.
-- `docs/archive/FABLE-CODE-REVIEW-2026-07-07.md`: the previous code review, closed; each fixed finding names its OpenSpec change, and the three items it left open are in the backlog. The earlier review (2026-05-27) is in `docs/archive/CODE-REVIEW-2026-05-27.md`, superseded.
+- `docs/archive/FABLE-CODE-REVIEW-2026-07-07.md`: the previous code review, closed; each fixed finding names its OpenSpec change, and the two items it left open (M17, the HRTF spread's mono remix) are in the backlog; M14 was decided (held notes keep their density). The earlier review (2026-05-27) is in `docs/archive/CODE-REVIEW-2026-05-27.md`, superseded.
 - `docs/PRD.md`: product requirements (see §0 for current-state reconciliation).
 - `docs/original-specs/`: DSP design notes (each file carries an implementation-status banner; treat them as design targets, not descriptions of shipped behaviour; see ARCHITECTURE.md §9).
 
@@ -330,7 +330,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **Left open by the 2026-07-07 review:**
 
-- **Quality and held notes** (M14): changing Quality changes the clipper's oversampling at once, but a held note keeps the mode count it started with; rebuilding held notes is a possible later change.
 - **The damage rattle** (M17) is shared mono white noise; high-passing or decorrelating it would change the sound, so it was left as is.
 - **HRTF spread's mono remix** (noted under C5): the spread rebuilds its output from a filtered mid plus a scaled side, so it narrows the voices' stereo image as Width rises.
 

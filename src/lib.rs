@@ -1249,12 +1249,6 @@ impl Corrosion {
             (self.params.res_damping.value() + bias.res_damping_offset).clamp(0.0, 1.0);
         let live_brightness =
             (self.params.res_brightness.value() + bias.res_brightness_offset).clamp(0.0, 1.0);
-        // A lowered quality thins the sounding notes too, so dropping to Eco
-        // relieves the CPU at once (`m14-quality-reaches-held-notes`).
-        self.voice_manager
-            .set_quality_scale(quality_mode_count_scale(QualityMode::from_int(
-                self.params.quality_mode.value(),
-            )));
         self.voice_manager.update_live_controls(
             live_damping,
             live_brightness,
@@ -5025,150 +5019,64 @@ mod position_wander_rescale_tests {
     }
 }
 
-/// The option A/B audition of `m14-quality-reaches-held-notes` (task 1.2):
-/// a held Render drone chord and a struck default-patch note, switched to
-/// Eco, with sounding notes thinned (A) and left alone (today, B). Writes
-/// WAVs to `$CORROSION_AUDITION_DIR` and prints the voices' computed modes
-/// and render times. Removed after the decision.
+/// `m14-quality-reaches-held-notes`: Quality's mode count is a note-on
+/// choice. A sounding note keeps its bank when the quality changes, either
+/// way, and the next note gets the new count (the maintainer chose to keep
+/// this, 2026-12-04).
 #[cfg(test)]
-mod quality_thinning_audition {
+mod quality_and_held_notes_tests {
     use crate::offline::{OfflineNote, PresetRenderer};
-    use crate::params::quality_mode_param;
-    use crate::presets::Preset;
+    use crate::params::{quality_mode_param, CorrosionParams};
     use std::sync::Arc;
 
     const SR: u32 = 48_000;
 
-    fn write_stereo(path: &std::path::Path, frames: &[(f32, f32)]) {
-        let data: Vec<u8> = frames
-            .iter()
-            .flat_map(|&(l, r)| [l, r])
-            .flat_map(|x| ((x.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes())
-            .collect();
-        let mut wav = Vec::new();
-        wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
-        wav.extend_from_slice(b"WAVEfmt ");
-        wav.extend_from_slice(&16u32.to_le_bytes());
-        for v in [1u16, 2] {
-            wav.extend_from_slice(&v.to_le_bytes());
+    fn params_at(quality: i32) -> CorrosionParams {
+        CorrosionParams {
+            quality_mode: quality_mode_param(quality),
+            ..CorrosionParams::default()
         }
-        wav.extend_from_slice(&SR.to_le_bytes());
-        wav.extend_from_slice(&(SR * 4).to_le_bytes());
-        for v in [4u16, 16] {
-            wav.extend_from_slice(&v.to_le_bytes());
-        }
-        wav.extend_from_slice(b"data");
-        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        wav.extend_from_slice(&data);
-        std::fs::write(path, wav).unwrap();
     }
 
-    fn set_quality(renderer: &mut PresetRenderer, mode: i32) {
-        Arc::get_mut(&mut renderer.plugin_mut().params)
-            .expect("unique params")
-            .quality_mode = quality_mode_param(mode);
-    }
-
-    fn computed_modes(renderer: &mut PresetRenderer) -> usize {
+    fn mode_count_of(renderer: &mut PresetRenderer, note: u8) -> usize {
         renderer
             .plugin_mut()
             .voice_manager
             .voices_for_test()
             .iter()
-            .filter(|v| v.is_rendering())
-            .map(|v| v.resonator_for_test().computed_mode_count())
-            .sum()
+            .find(|v| v.is_rendering() && v.note() == note)
+            .map(|v| v.resonator_for_test().modes.len())
+            .expect("the note is sounding")
     }
 
-    /// Play `notes` at Render, switch to Eco after `before` frames, render
-    /// `after` more; returns the frames, the computed modes before and after,
-    /// and the seconds the post-switch render took.
-    fn run(
-        preset: &Preset,
-        notes: &[OfflineNote],
-        before: usize,
-        after: usize,
-        thin: bool,
-    ) -> (Vec<(f32, f32)>, usize, usize, f64) {
-        let mut preset = preset.clone();
-        preset.quality_mode = 3;
-        let mut renderer = PresetRenderer::new(&preset);
-        renderer.plugin_mut().voice_manager.quality_thinning_enabled = thin;
-        let mut out = renderer.render(notes, SR, before).output;
-        let modes_before = computed_modes(&mut renderer);
-        set_quality(&mut renderer, 0);
-        let start = std::time::Instant::now();
-        out.extend(renderer.render(&[], SR, after).output);
-        let seconds = start.elapsed().as_secs_f64();
-        (out, modes_before, computed_modes(&mut renderer), seconds)
+    /// A fresh note's mode count at `quality`.
+    fn fresh_count(quality: i32, note: u8) -> usize {
+        let mut renderer = PresetRenderer::from_params(params_at(quality));
+        renderer.render(&[OfflineNote::on(0, note, 0.8)], SR, 512);
+        mode_count_of(&mut renderer, note)
     }
 
     #[test]
-    #[ignore = "audition; run with --release -- --ignored --nocapture"]
-    fn render_quality_thinning_auditions() {
-        let dir = std::env::var_os("CORROSION_AUDITION_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("presets/factory");
-        let drone = Preset::load(root.join("drones/bowed_beam_drone.corrosion-preset")).unwrap();
-        let default = Preset::from_params("Default", &crate::params::CorrosionParams::default());
-        let chain = Preset::load(root.join("drones/chain_drag_drone.corrosion-preset")).unwrap();
-        let chord = [
-            OfflineNote::on(0, 48, 0.8),
-            OfflineNote::on(0, 55, 0.8),
-            OfflineNote::on(0, 60, 0.8),
-        ];
-        let strike = [OfflineNote::on(0, 48, 0.8)];
-        for (name, preset, notes, before, after) in [
-            (
-                "chain",
-                &chain,
-                &strike[..],
-                3 * SR as usize,
-                3 * SR as usize,
-            ),
-            (
-                "drone",
-                &drone,
-                &chord[..],
-                3 * SR as usize,
-                3 * SR as usize,
-            ),
-            (
-                "strike",
-                &default,
-                &strike[..],
-                SR as usize / 5,
-                3 * SR as usize,
-            ),
-        ] {
-            for (label, thin) in [("A_thinned", true), ("B_today", false)] {
-                let (frames, before_modes, after_modes, _) =
-                    run(preset, notes, before, after, thin);
-                write_stereo(&dir.join(format!("m14_{name}_{label}.wav")), &frames);
-                println!("{name} {label}: computed modes {before_modes} -> {after_modes}");
-            }
-        }
-        // CPU: sixteen held drone notes at Render, then 2 s after a switch to
-        // Eco, each way; medians of 5 interleaved runs.
-        let sixteen: Vec<OfflineNote> = (0..16)
-            .map(|i| OfflineNote::on(0, 40 + 2 * i, 0.8))
-            .collect();
-        let mut times = [Vec::new(), Vec::new()];
-        let mut modes = [(0, 0); 2];
-        for _ in 0..5 {
-            for (k, thin) in [true, false].into_iter().enumerate() {
-                let (_, b, a, s) = run(&drone, &sixteen, SR as usize, 2 * SR as usize, thin);
-                times[k].push(s);
-                modes[k] = (b, a);
-            }
-        }
-        for (k, label) in ["A_thinned", "B_today"].into_iter().enumerate() {
-            times[k].sort_by(f64::total_cmp);
-            println!(
-                "16 drone voices {label}: modes {} -> {}, 2 s after the switch in {:.3} s (median of 5)",
-                modes[k].0, modes[k].1, times[k][2]
+    fn held_notes_keep_their_mode_count_on_a_quality_change() {
+        let (eco, render) = (0, 3);
+        assert!(fresh_count(eco, 48) < fresh_count(render, 48));
+        for (from, to) in [(render, eco), (eco, render)] {
+            let mut renderer = PresetRenderer::from_params(params_at(from));
+            renderer.render(&[OfflineNote::on(0, 48, 0.8)], SR, 4_800);
+            let held = mode_count_of(&mut renderer, 48);
+            Arc::get_mut(&mut renderer.plugin_mut().params)
+                .expect("unique params")
+                .quality_mode = quality_mode_param(to);
+            renderer.render(&[OfflineNote::on(0, 60, 0.8)], SR, 9_600);
+            assert_eq!(
+                mode_count_of(&mut renderer, 48),
+                held,
+                "quality {from} -> {to} changed the held note's bank"
+            );
+            assert_eq!(
+                mode_count_of(&mut renderer, 60),
+                fresh_count(to, 60),
+                "the note after the switch doesn't have quality {to}'s count"
             );
         }
     }

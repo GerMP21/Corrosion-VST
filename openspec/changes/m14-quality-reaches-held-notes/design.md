@@ -48,7 +48,7 @@ None. No parameter, preset or project format changes.
 
 ### Which modes go (task 1.1)
 
-`print_quality_prefix_table` (ignored, `src/dsp/resonators/core.rs`): for each object at C2/C4/C6 and Damage 0/1, the Eco bank (scale 0.5) against the Render bank (scale 2), and the level of a struck Render bank over 0.2–0.7 s when the modes beyond the Eco count are silenced at 0.2 s, by three rules: keep the first `n` (prefix), keep the `n` lowest frequencies, or keep the shortest run from the first mode that holds the `n` lowest (span).
+`print_quality_prefix_table` (an ignored test, removed with the prototype after the choice; the table is what it printed): for each object at C2/C4/C6 and Damage 0/1, the Eco bank (scale 0.5) against the Render bank (scale 2), and the level of a struck Render bank over 0.2–0.7 s when the modes beyond the Eco count are silenced at 0.2 s, by three rules: keep the first `n` (prefix), keep the `n` lowest frequencies, or keep the shortest run from the first mode that holds the `n` lowest (span).
 
 | Object | Note | Damage | Eco | Render | Prefix | Prefix rule dB | Lowest-n rule dB | Span | Span dB |
 |---|---|---|---|---|---|---|---|---|---|
@@ -111,3 +111,19 @@ None. No parameter, preset or project format changes.
 - Prefix rule: Plate C6 loses 18.7 dB (it drops the low modes that sit late in the grid). Lowest-n rule: at most 0.31 dB everywhere except Chain (−2.0 to −4.7 dB) and Coil Spring (up to −1.5 dB), whose energy really is in their upper modes.
 - Span rule: same levels as the lowest-n rule within 0.4 dB, keeping a contiguous run, so modes keep their index and with it their strike weight (the interaction bus weights modes by index) and stereo pan. It keeps more modes than an Eco note only for Plate (6 of 16 instead of 4; 12 of 32 with Damage) and Chain (6 instead of 5; 12 instead of 10).
 
+
+### The audition and the choice (task 1.2)
+
+A prototype of option A was built to hear it: a held note kept the shortest run of modes, from the first, that holds the `n` lowest of the bank (`n` = a fresh note's count at the new quality, counted by rerunning the note-on generator in the scratch buffers), faded the rest over 20 ms, then cut them, with the pan positions still spread over the note-on count. Rendered through the plugin, Render switched to Eco, with and without it:
+
+| Clip | Modes computed after the switch (A / today) | A against today, 1 s after the switch | Largest step, 50 ms after ÷ before (A / today) |
+|---|---|---|---|
+| Bowed Beam Drone, C3–G3–C4 held, switch at 3 s | 12 / 48 | −54.4 dB | 0.974 / 0.974 |
+| Chain Drag Drone, C3 held, switch at 3 s | 5 / 20 | −16.0 dB (level −12.28 against −12.37 dB) | 0.605 / 0.603 |
+| Default patch, C3 struck, switch at 0.2 s | 3 / 9 | −50.0 dB | 0.971 / 0.979 |
+
+Sixteen held Bowed Beam Drone notes: 256 modes at Render; after the switch A computed 64, and the plugin rendered the next 2 s in 0.188 s against 0.301 s today (median of 5 interleaved runs, whole plugin path).
+
+**Choice (maintainer, 2026-12-04): B.** Held notes keep the bank they started with; the next notes get the new count. The prototype was removed. The maintainer also accepted, for the record, the span rule over an exact Eco count, but it isn't needed under B.
+
+*As built (B):* no engine change. `held_notes_keep_their_mode_count_on_a_quality_change` (`src/lib.rs`, plugin level) holds a note at Render, switches to Eco, and checks the held note's bank is unchanged and the next note has a fresh Eco note's count; then the same from Eco to Render. It passes on the current code. The spec delta is B's requirement ("A held note keeps its mode count until it ends"); the MODIFIED requirement is dropped. Group 3 doesn't apply. The docs say it as a deliberate choice, and the Wiki's CPU tips say that Eco relieves only the notes played after the switch.
