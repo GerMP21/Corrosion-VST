@@ -77,11 +77,6 @@ mark it FIXED there and remove it here.
   defaults (`src/lib.rs:716`, `src/dsp/envelopes/mod.rs:309`). *Accept:*
   decided by ear (smooth restart, ramp, or no forced loop), bank tests and Wiki
   Drone page updated.
-- [ ] **[VERIFY] R8. The Lorenz drive's saturator is non-monotonic.** Above 1.5
-  in, more input gives less output (1.0 at 1.5, 0.71 at 5)
-  (`src/dsp/post_processing/lorenz_drive.rs:193`). *Accept:* kept as a
-  documented foldback (ARCHITECTURE, Wiki Drive page), or made monotonic with
-  bank tests and a reseed.
 - [ ] **[CHORE] O6. Split the largest files.** `editor.rs`, `voice/mod.rs`,
   `lib.rs`, `params.rs` and `core.rs` are 2 700–6 900 lines; move test modules
   to sibling files and split the editor by panel. *Accept:* no behaviour

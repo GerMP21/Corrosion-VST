@@ -38,7 +38,7 @@ Every finding that changes how the plugin sounds or behaves must update the Wiki
 | R5 | Required | Corrugated Drag | Ridge position accumulates in `f32` without wrapping, so long held notes lose ridge-rate precision |
 | R6 | Required (decide) | Envelopes / Drone | Drone mode's forced Decay→Sustain loop restarts Decay at peak, a periodic step in the force envelope |
 | R7 | Required | Kits / input | A pad's `level_db` from a file is unclamped (+800 dB gives an infinite gain) |
-| R8 | Required (decide) | Lorenz drive | The tube saturator is non-monotonic (louder in gives quieter out above 1.5) |
+| ~~R8~~ | Required (decide) | Lorenz drive | The tube saturator is non-monotonic (louder in gives quieter out above 1.5). **Fixed** 2026-12-04: kept as a documented foldback |
 | O1–O10 | Optional | Performance and architecture | Per-block recomputation, per-sample divisions and `tan`/`sin`, delay-time zipper, giant files, mono/stereo duplication, enum mapping |
 | N1–N10 | Nit | Tidiness | Dead match, misleading state, test-only public API, stale comments, empty URL/EMAIL, `expect` on data |
 | F1–F7 | FYI | Context | Seqlock caveat, input-independent chaos, filter not transparent, limiter window, ruled-out suspicions |
@@ -186,7 +186,8 @@ Either way it changes Drone-mode sound and presets, so it needs a listen first, 
 
 **Fix:** clamp `level_db` on load, for example to −60…+72 dB (the factory pads use −40…+56.7 dB). Cover it in `kit/tests.rs`.
 
-### R8. The Lorenz drive's saturator is non-monotonic (decide by ear)
+### ~~R8. The Lorenz drive's saturator is non-monotonic (decide by ear)~~ — FIXED (decided: kept as a foldback)
+> **Status: FIXED** (2026-12-04) — OpenSpec change [`decide-lorenz-foldback`](openspec/changes/decide-lorenz-foldback/proposal.md). Decided by ear: the maintainer heard A/B clips of today's curve against a monotonic `0.5 + 0.5·tanh(2·(|x| − 0.5))` shoulder and **kept the fold** as intended. `tube_saturate`'s doc comment, `docs/ARCHITECTURE.md`, the Internals page Filter and Drive and the Wiki's Overdrive page (EN + ES) now say so, and say it aliases. The code is unchanged. Measured on the way: no factory preset drives the curve past 1.5 with a single note (bank peak 1.12); at velocity 127, 206 of 214 render bit-identically with either curve. Chords at Drive 5 reach it (curve input 2.6–2.7). Test: `lorenz_drive::tests::tube_curve_folds_back_as_documented` (1.0 at 1.5, 0.845 ± 0.001 at 3, 0.712 ± 0.001 at 5, linear below 0.5, odd).
 
 `src/dsp/post_processing/lorenz_drive.rs:193-201`
 

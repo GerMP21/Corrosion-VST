@@ -18,58 +18,6 @@ const CHAOS_SPREAD: f32 = 0.1;
 /// The gain swing at full Chaos Depth: the drive's gain goes 1 ± this.
 const CHAOS_SWING: f32 = 0.9;
 
-#[cfg(test)]
-thread_local! {
-    /// Test-only: the curve drives created on this thread start with.
-    /// `true` is today's folding curve; `false` the monotonic candidate
-    /// (`decide-lorenz-foldback`). Lets a whole plugin render switch curves.
-    pub(crate) static FOLD_BACK_DEFAULT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-    /// Test-only: what the curve saw on this thread, across every drive.
-    pub(crate) static TUBE_INPUT_STATS: std::cell::Cell<TubeInputStats> =
-        const { std::cell::Cell::new(TubeInputStats::ZERO) };
-}
-
-/// Test-only record of the curve's inputs: how hard a render drives it.
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TubeInputStats {
-    /// Largest input magnitude.
-    pub peak: f32,
-    /// Samples above the knee (0.5), where the curves differ.
-    pub above_knee: u64,
-    /// Samples above 1.5, where today's curve folds back.
-    pub above_fold: u64,
-    /// Samples the curve saw.
-    pub samples: u64,
-}
-
-#[cfg(test)]
-impl TubeInputStats {
-    pub const ZERO: Self = Self {
-        peak: 0.0,
-        above_knee: 0,
-        above_fold: 0,
-        samples: 0,
-    };
-
-    /// Returns this thread's record and clears it.
-    pub fn take() -> Self {
-        TUBE_INPUT_STATS.with(|s| s.replace(Self::ZERO))
-    }
-
-    fn record(x: f32) {
-        TUBE_INPUT_STATS.with(|s| {
-            let mut st = s.get();
-            let a = x.abs();
-            st.peak = st.peak.max(a);
-            st.above_knee += u64::from(a >= 0.5);
-            st.above_fold += u64::from(a > 1.5);
-            st.samples += 1;
-            s.set(st);
-        });
-    }
-}
-
 /// Chaotic drive processor with Lorenz modulation and tube saturation.
 pub struct LorenzDrive {
     /// Smoothed drive amount; lags `target_drive_amount` to kill zipper noise.
@@ -97,10 +45,6 @@ pub struct LorenzDrive {
     /// reference for "starvation 0 is bit-identical to no starvation".
     #[cfg(test)]
     starvation_stage_enabled: bool,
-    /// Test-only switch: `true` (the default) is today's folding curve,
-    /// `false` the monotonic candidate; the A/B of `decide-lorenz-foldback`.
-    #[cfg(test)]
-    fold_back: bool,
 }
 
 impl LorenzDrive {
@@ -137,8 +81,6 @@ impl LorenzDrive {
             smoothing_primed: false,
             #[cfg(test)]
             starvation_stage_enabled: true,
-            #[cfg(test)]
-            fold_back: FOLD_BACK_DEFAULT.with(|f| f.get()),
         };
         drive.recompute_smoothing_coeff();
         drive
@@ -236,7 +178,7 @@ impl LorenzDrive {
     /// Saturates the tube input and crossfades it with the dry input.
     #[inline(always)]
     fn mix(&self, input: f32, tube_in: f32) -> f32 {
-        let saturated = self.saturate(tube_in);
+        let saturated = Self::tube_saturate(tube_in);
 
         let wet = saturated.clamp(-1.0, 1.0);
         // A crossfade: the wet share runs from 0 to 1 across the 0–5 amount,
@@ -248,30 +190,13 @@ impl LorenzDrive {
         dry_wet.clamp(-1.0, 1.0)
     }
 
-    /// The curve this drive uses: today's, or under test the candidate.
-    #[inline(always)]
-    fn saturate(&self, x: f32) -> f32 {
-        #[cfg(test)]
-        {
-            TubeInputStats::record(x);
-            if !self.fold_back {
-                return Self::tube_saturate_monotonic(x);
-            }
-        }
-        Self::tube_saturate(x)
-    }
-
-    /// The monotonic candidate: linear below 0.5, then
-    /// `0.5 + 0.5·tanh(2·(|x| − 0.5))`, slope 1 at the knee, approaching 1.
-    #[cfg(test)]
-    fn tube_saturate_monotonic(x: f32) -> f32 {
-        if x.abs() < 0.5 {
-            x
-        } else {
-            x.signum() * (0.5 + 0.5 * (2.0 * (x.abs() - 0.5)).tanh())
-        }
-    }
-
+    /// The tube curve: linear below 0.5, then `0.5 + u/(1 + u²)` with
+    /// `u = |x| − 0.5`. It peaks at 1.0 for an input of 1.5 and then folds
+    /// back on purpose (0.845 at 3, 0.712 at the ±5 clamp): hotter peaks come
+    /// out quieter, with a grittier edge. The fold adds upper harmonics and
+    /// the drive runs at the host rate, so they alias. Kept by ear over a
+    /// monotonic `tanh` shoulder (`decide-lorenz-foldback`, 2026-12-04); no
+    /// factory preset drives the curve past 1.5 with a single note.
     fn tube_saturate(x: f32) -> f32 {
         if x.abs() < 0.5 {
             x
@@ -606,43 +531,36 @@ mod tests {
         );
     }
 
-    /// Today's curve, copied before `decide-lorenz-foldback`: the reference
-    /// the switch's default position must reproduce bit for bit.
-    fn old_tube_saturate(x: f32) -> f32 {
-        if x.abs() < 0.5 {
-            x
-        } else {
-            let sign = x.signum();
-            let abs_x = x.abs();
-            sign * (0.5 + (abs_x - 0.5) / (1.0 + (abs_x - 0.5).powi(2)))
-        }
-    }
-
+    /// `decide-lorenz-foldback`: the curve folds back above 1.5, as the
+    /// `post-chain-drive` spec states.
     #[test]
-    fn lorenz_fold_switch_default_is_todays_curve() {
-        let drive = LorenzDrive::new();
-        assert!(drive.fold_back, "drives start on today's curve");
-        for i in -600..=600 {
-            let x = i as f32 * 0.01;
-            assert_eq!(
-                drive.saturate(x).to_bits(),
-                old_tube_saturate(x).to_bits(),
-                "x = {x}"
+    fn tube_curve_folds_back_as_documented() {
+        // Linear below the knee.
+        for i in -499..=499 {
+            let x = i as f32 * 0.001;
+            assert_eq!(LorenzDrive::tube_saturate(x), x, "x = {x}");
+        }
+        // Peak 1.0 at 1.5, and nothing larger from 0 to 5.
+        assert_eq!(LorenzDrive::tube_saturate(1.5), 1.0);
+        let max = (0..=500)
+            .map(|i| LorenzDrive::tube_saturate(i as f32 * 0.01))
+            .fold(0.0_f32, f32::max);
+        assert!(max <= 1.0, "max {max}");
+        // Hot inputs fold back.
+        for (x, expected) in [(3.0, 0.845), (5.0, 0.712)] {
+            let y = LorenzDrive::tube_saturate(x);
+            assert!(
+                (y - expected).abs() <= 0.001,
+                "{x} → {y}, expected {expected}"
             );
         }
-        // `mix` calls `saturate`, so the sweep above covers `process` too.
-        // The other position must actually change a hot sine at Drive 5.
-        let mut a = LorenzDrive::new();
-        let mut b = LorenzDrive::new();
-        b.fold_back = false;
-        a.set_parameters(5.0, 0.0, 0.0);
-        b.set_parameters(5.0, 0.0, 0.0);
-        let differ = (0..4_800)
-            .filter(|&n| {
-                let x = 1.2 * (n as f32 * 0.013).sin();
-                a.process(x) != b.process(x)
-            })
-            .count();
-        assert!(differ > 0, "the two positions must differ on a hot sine");
+        // Odd symmetry.
+        for i in 0..=500 {
+            let x = i as f32 * 0.01;
+            assert_eq!(
+                LorenzDrive::tube_saturate(-x),
+                -LorenzDrive::tube_saturate(x)
+            );
+        }
     }
 }

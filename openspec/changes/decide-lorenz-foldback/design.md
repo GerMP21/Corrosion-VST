@@ -65,6 +65,12 @@ No migration: no parameter changes meaning, and presets and projects store param
 
 ## Measurements
 
+### Decision (2026-12-04): A, keep the foldback
+
+The maintainer listened to the A/B clips and chose **A**: today's curve stays, documented as a feature. The spec delta is "Hot inputs fold back", from Decision 3. B-only tasks are not needed: 2.3 (benchmark), 2.4 (reseed) and 3.3 (guide clips).
+
+*As built:* the test-only switch, the candidate curve and the two A/B tests were removed once the choice was made, as `m14-quality-reaches-held-notes` removed its prototype. The tables below are their record. The tests are in the commit "Render the drive curve's A/B for the foldback decision (R8), in progress", if the decision is ever reopened. `tube_saturate` is unchanged. Its doc comment now calls the fold intended, and `tube_curve_folds_back_as_documented` pins the spec's values.
+
 ### A/B material (task group 1, 2026-12-04)
 
 Rendered by `lorenz_fold_ab::render_drive_fold_ab` (ignored; `src/lib.rs`) from one build through the test-only switch (`FOLD_BACK_DEFAULT`, `LorenzDrive::fold_back`). A is today's folding curve, B the monotonic candidate. Clips are in `clips/` as `<name>-A.opus` / `<name>-B.opus`, at 48 kbps Opus, the guide clips' bitrate. The sine clips are lowered 6 dB in both versions, because they are at full scale. The table is measured before encoding, on the plugin's limited output. B−A diff is the RMS of the difference relative to A's RMS. Curve input is what the curve saw: its peak, and the share of samples above the knee (0.5) and above the fold (1.5). The sines run through the drive alone at Drive Amount 5 (gain ×3.5), with chaos and starvation off. The other clips are full plugin renders of note 60, held 1.5 s, 3 s long. The chords are notes 48–72, six of them, held 2 s, 4 s long, at velocity 127.

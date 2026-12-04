@@ -1,23 +1,19 @@
 ## ADDED Requirements
 
-### Requirement: The saturation curve never folds back
-The post-chain drive's saturation curve SHALL be linear for input magnitudes below 0.5, and above that its output magnitude SHALL never decrease as the input magnitude increases, up to the ±5 input clamp. It SHALL approach, and never exceed, an output magnitude of 1. Below an input magnitude of 1.5 it SHALL stay within 0.03 of the previous curve, `0.5 + u/(1 + u²)` with `u = |x| − 0.5`, so moderate drive settings keep their tone.
-
-#### Scenario: Louder in is never quieter out
-- **WHEN** the saturation curve is evaluated at input magnitudes from 0 to 5 in steps of 0.01
-- **THEN** each output magnitude is greater than or equal to the previous one, and none exceeds 1
+### Requirement: Hot inputs fold back
+The post-chain drive's saturation curve SHALL be linear for input magnitudes below 0.5, and above that SHALL follow `0.5 + u/(1 + u²)` with `u = |x| − 0.5`: it rises to an output magnitude of 1.0 at an input magnitude of 1.5 and then folds back, so hotter inputs come out quieter, up to the ±5 input clamp. The fold is intended (a grittier edge on hot peaks) and runs at the host rate, so its extra harmonics alias.
 
 #### Scenario: Linear below the knee
 - **WHEN** the curve is evaluated at inputs between −0.5 and 0.5
 - **THEN** each output equals its input exactly
 
-#### Scenario: Moderate inputs keep their tone
-- **WHEN** the curve is evaluated at input magnitudes from 0.5 to 1.5
-- **THEN** each output is within 0.03 of the previous curve's output at the same input
+#### Scenario: Peak at 1.5
+- **WHEN** the curve is evaluated at an input magnitude of 1.5
+- **THEN** the output magnitude is 1.0, and no input from 0 to 5 gives a larger one
 
-#### Scenario: Hot inputs hold near full scale
+#### Scenario: Hot inputs fold back
 - **WHEN** the curve is evaluated at input magnitudes 3 and 5
-- **THEN** both outputs are at least 0.99, where the previous curve gave 0.845 and 0.712
+- **THEN** the outputs are 0.845 ± 0.001 and 0.712 ± 0.001
 
 #### Scenario: Odd symmetry
 - **WHEN** the curve is evaluated at an input and at its negation
