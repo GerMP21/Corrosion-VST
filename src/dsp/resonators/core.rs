@@ -1759,7 +1759,7 @@ impl ModalResonator {
         let Some(setup) = self.setup else {
             return;
         };
-        if !(mode_count_scale < setup.mode_count_scale) {
+        if mode_count_scale.partial_cmp(&setup.mode_count_scale) != Some(std::cmp::Ordering::Less) {
             return;
         }
         if self.thinning.remaining > 0 {

@@ -5111,9 +5111,9 @@ mod quality_thinning_audition {
             .map(std::path::PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("presets/factory");
-        let drone = Preset::load(&root.join("drones/bowed_beam_drone.corrosion-preset")).unwrap();
+        let drone = Preset::load(root.join("drones/bowed_beam_drone.corrosion-preset")).unwrap();
         let default = Preset::from_params("Default", &crate::params::CorrosionParams::default());
-        let chain = Preset::load(&root.join("drones/chain_drag_drone.corrosion-preset")).unwrap();
+        let chain = Preset::load(root.join("drones/chain_drag_drone.corrosion-preset")).unwrap();
         let chord = [
             OfflineNote::on(0, 48, 0.8),
             OfflineNote::on(0, 55, 0.8),
