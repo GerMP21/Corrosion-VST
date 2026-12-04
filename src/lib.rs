@@ -5081,3 +5081,334 @@ mod quality_and_held_notes_tests {
         }
     }
 }
+
+/// `decide-lorenz-foldback`: renders today's folding drive curve (A) and the
+/// monotonic candidate (B) from one build, through the test-only
+/// `FOLD_BACK_DEFAULT` switch, for the maintainer to choose by ear.
+#[cfg(test)]
+mod lorenz_fold_ab {
+    use crate::dsp::post_processing::lorenz_drive::{TubeInputStats, FOLD_BACK_DEFAULT};
+    use crate::dsp::LorenzDrive;
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::presets::Preset;
+    use std::path::{Path, PathBuf};
+
+    const SR: u32 = 48_000;
+
+    /// Runs `f` with drives created on today's curve (`fold`) or the candidate.
+    fn with_curve<T>(fold: bool, f: impl FnOnce() -> T) -> T {
+        let before = FOLD_BACK_DEFAULT.with(|c| c.replace(fold));
+        let out = f();
+        FOLD_BACK_DEFAULT.with(|c| c.set(before));
+        out
+    }
+
+    /// One RBJ high-pass biquad section.
+    struct HighPass {
+        b: [f64; 3],
+        a: [f64; 2],
+        z: [f64; 2],
+    }
+
+    impl HighPass {
+        fn new(freq: f64, q: f64) -> Self {
+            let w = 2.0 * std::f64::consts::PI * freq / f64::from(SR);
+            let alpha = w.sin() / (2.0 * q);
+            let a0 = 1.0 + alpha;
+            let c = w.cos();
+            Self {
+                b: [(1.0 + c) / 2.0 / a0, -(1.0 + c) / a0, (1.0 + c) / 2.0 / a0],
+                a: [-2.0 * c / a0, (1.0 - alpha) / a0],
+                z: [0.0; 2],
+            }
+        }
+
+        fn process(&mut self, x: f64) -> f64 {
+            let y = self.b[0] * x + self.z[0];
+            self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+            self.z[1] = self.b[2] * x - self.a[1] * y;
+            y
+        }
+    }
+
+    /// Peak, RMS (dBFS) and the energy above 10 kHz relative to the whole
+    /// (dB; 4th-order Butterworth high-pass), over both channels.
+    fn clip_stats(frames: &[(f32, f32)]) -> (f32, f32, f32) {
+        let mut peak = 0.0_f32;
+        let (mut total, mut high) = (0.0_f64, 0.0_f64);
+        for ch in 0..2 {
+            let mut hp = [
+                HighPass::new(10_000.0, 0.541_196),
+                HighPass::new(10_000.0, 1.306_563),
+            ];
+            for &(l, r) in frames {
+                let x = if ch == 0 { l } else { r };
+                peak = peak.max(x.abs());
+                total += f64::from(x) * f64::from(x);
+                let first = hp[0].process(f64::from(x));
+                let h = hp[1].process(first);
+                high += h * h;
+            }
+        }
+        let rms = (total / (2 * frames.len()) as f64).sqrt();
+        (
+            peak,
+            (20.0 * rms.max(1e-12).log10()) as f32,
+            (10.0 * (high / total.max(1e-30)).max(1e-15).log10()) as f32,
+        )
+    }
+
+    fn write_wav(path: &Path, frames: &[(f32, f32)]) {
+        let mut data = Vec::with_capacity(frames.len() * 8);
+        for &(l, r) in frames {
+            data.extend_from_slice(&l.to_le_bytes());
+            data.extend_from_slice(&r.to_le_bytes());
+        }
+        let mut wav = Vec::with_capacity(44 + data.len());
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&SR.to_le_bytes());
+        wav.extend_from_slice(&(SR * 8).to_le_bytes());
+        wav.extend_from_slice(&8u16.to_le_bytes());
+        wav.extend_from_slice(&32u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&data);
+        std::fs::write(path, wav).unwrap();
+    }
+
+    fn out_dir() -> PathBuf {
+        let dir = std::env::var_os("CORROSION_FOLD_AB_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("corrosion-fold-ab"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn factory_path(rel: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("presets/factory")
+            .join(rel)
+    }
+
+    /// Note 60 at `velocity`, released at `off` seconds, `total` seconds long.
+    fn render_note(preset: &Preset, velocity: f32, off: f32, total: f32) -> Vec<(f32, f32)> {
+        let notes = [
+            OfflineNote::on(0, 60, velocity),
+            OfflineNote::off((off * SR as f32) as usize, 60),
+        ];
+        PresetRenderer::new(preset)
+            .render(&notes, SR, (total * SR as f32) as usize)
+            .output
+    }
+
+    /// A sine through the drive alone at Drive Amount 5, chaos and
+    /// starvation off, 2 s.
+    fn drive_sine(fold: bool, freq: f32, peak: f32) -> Vec<(f32, f32)> {
+        with_curve(fold, || {
+            let mut drive = LorenzDrive::new();
+            drive.set_sample_rate(SR as f32);
+            drive.set_parameters(5.0, 0.0, 0.0);
+            (0..2 * SR as usize)
+                .map(|n| {
+                    let x = peak * (2.0 * std::f32::consts::PI * freq * n as f32 / SR as f32).sin();
+                    let y = drive.process(x);
+                    (y, y)
+                })
+                .collect()
+        })
+    }
+
+    fn print_pair(name: &str, a: &[(f32, f32)], b: &[(f32, f32)], stats: &str) {
+        let (pa, ra, ha) = clip_stats(a);
+        let (pb, rb, hb) = clip_stats(b);
+        let diff: Vec<(f32, f32)> = a
+            .iter()
+            .zip(b)
+            .map(|(&(al, ar), &(bl, br))| (al - bl, ar - br))
+            .collect();
+        let (_, rd, _) = clip_stats(&diff);
+        println!(
+            "| {name} | {pa:.3} | {pb:.3} | {ra:.2} | {rb:.2} | {ha:.1} | {hb:.1} | {:.1} | {stats} |",
+            rd - ra
+        );
+    }
+
+    /// The A/B material of design.md: sines into the drive alone, the
+    /// highest-Drive factory presets at velocity 100 and 127, and the default
+    /// patch at Drive 5 and Chaos 1. WAVs go to `CORROSION_FOLD_AB_DIR`
+    /// (default: the temp dir), `<name>-A.wav` (today's fold) and
+    /// `<name>-B.wav` (monotonic).
+    #[test]
+    #[ignore]
+    fn render_drive_fold_ab() {
+        let dir = out_dir();
+        println!("WAVs in {}", dir.display());
+        println!("| clip | peak A | peak B | RMS A dBFS | RMS B dBFS | >10 kHz A dB | >10 kHz B dB | B−A diff dB | curve input (peak, % > 0.5, % > 1.5) |");
+        println!("|---|---|---|---|---|---|---|---|---|");
+        let write = |name: &str, a: &[(f32, f32)], b: &[(f32, f32)], stats: &str| {
+            write_wav(&dir.join(format!("{name}-A.wav")), a);
+            write_wav(&dir.join(format!("{name}-B.wav")), b);
+            print_pair(name, a, b, stats);
+        };
+        let describe = |st: TubeInputStats| {
+            let pct = |n: u64| 100.0 * n as f64 / st.samples.max(1) as f64;
+            format!(
+                "{:.2}, {:.1} %, {:.1} %",
+                st.peak,
+                pct(st.above_knee),
+                pct(st.above_fold)
+            )
+        };
+
+        for freq in [100.0, 1_000.0] {
+            for peak in [0.5, 1.0, 2.0, 4.0] {
+                TubeInputStats::take();
+                let a = drive_sine(true, freq, peak);
+                let st = TubeInputStats::take();
+                let b = drive_sine(false, freq, peak);
+                TubeInputStats::take();
+                write(&format!("sine-{freq}hz-peak{peak}"), &a, &b, &describe(st));
+            }
+        }
+
+        let presets = [
+            "lead/driven_pipe_lead",
+            "experimental/hard_mallet/plate",
+            "experimental/drumstick/chain",
+            "experimental/electromagnetic_hum/taut_cable",
+            "experimental/pneumatic_jet/coil_spring",
+            "experimental/tension_snap/pipe",
+            "experimental/hand_strike/industrial_cog",
+        ];
+        for rel in presets {
+            let preset = Preset::load(factory_path(&format!("{rel}.corrosion-preset")))
+                .expect("load preset");
+            for (vel_name, vel) in [("v100", 100.0 / 127.0), ("v127", 1.0)] {
+                TubeInputStats::take();
+                let a = with_curve(true, || render_note(&preset, vel, 1.5, 3.0));
+                let st = TubeInputStats::take();
+                let b = with_curve(false, || render_note(&preset, vel, 1.5, 3.0));
+                TubeInputStats::take();
+                let name = format!("{}-{vel_name}", rel.rsplit_once('/').map_or(rel, |p| p.1));
+                let name = if rel.starts_with("experimental/") {
+                    format!("{}-{name}", rel.split('/').nth(1).unwrap())
+                } else {
+                    name
+                };
+                write(&name, &a, &b, &describe(st));
+            }
+        }
+
+        let mut params = crate::params::CorrosionParams::default();
+        params.drive_amount = crate::params::float_param_for_test("Drive Amount", 5.0, 0.0, 5.0);
+        params.chaos_depth = crate::params::float_param_for_test("Chaos Depth", 1.0, 0.0, 1.0);
+        let preset = Preset::from_params("Default Drive 5 Chaos 1", &params);
+        for (vel_name, vel) in [("v100", 100.0 / 127.0), ("v127", 1.0)] {
+            TubeInputStats::take();
+            let a = with_curve(true, || render_note(&preset, vel, 1.5, 3.0));
+            let st = TubeInputStats::take();
+            let b = with_curve(false, || render_note(&preset, vel, 1.5, 3.0));
+            TubeInputStats::take();
+            write(
+                &format!("default-drive5-chaos1-{vel_name}"),
+                &a,
+                &b,
+                &describe(st),
+            );
+        }
+
+        // Single notes never reach the fold (`scan_bank_tube_inputs`): a
+        // six-note chord sums the voices before the post chain. Held 2 s,
+        // 4 s long, velocity 127.
+        let chord = |preset: &Preset| {
+            let keys = [48u8, 55, 60, 64, 67, 72];
+            let mut notes: Vec<OfflineNote> =
+                keys.iter().map(|&k| OfflineNote::on(0, k, 1.0)).collect();
+            notes.extend(keys.iter().map(|&k| OfflineNote::off(2 * SR as usize, k)));
+            PresetRenderer::new(preset)
+                .render(&notes, SR, 4 * SR as usize)
+                .output
+        };
+        let hottest = Preset::load(factory_path(
+            "experimental/metal_chain/industrial_cog.corrosion-preset",
+        ))
+        .expect("load preset");
+        let mut hottest_drive5 = hottest.clone();
+        hottest_drive5.extra.drive_amount = 5.0;
+        for (name, preset) in [
+            ("chord-default-drive5-chaos1", &preset),
+            ("chord-metal_chain-industrial_cog", &hottest),
+            ("chord-metal_chain-industrial_cog-drive5", &hottest_drive5),
+        ] {
+            TubeInputStats::take();
+            let a = with_curve(true, || chord(preset));
+            let st = TubeInputStats::take();
+            let b = with_curve(false, || chord(preset));
+            TubeInputStats::take();
+            write(name, &a, &b, &describe(st));
+        }
+    }
+
+    /// Every factory preset at velocity 127 (note 60, off at 1 s, 2 s): how
+    /// hard it drives the curve, and how far B moves it from A. Prints the
+    /// presets whose curve input passes the knee, worst first.
+    #[test]
+    #[ignore]
+    fn scan_bank_tube_inputs() {
+        let mut rows = Vec::new();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("presets/factory");
+        let mut paths = Vec::new();
+        let mut stack = vec![root.clone()];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(d).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "corrosion-preset") {
+                    paths.push(p);
+                }
+            }
+        }
+        paths.sort();
+        for path in &paths {
+            let preset = Preset::load(path).expect("load preset");
+            TubeInputStats::take();
+            let a = with_curve(true, || render_note(&preset, 1.0, 1.0, 2.0));
+            let st = TubeInputStats::take();
+            let b = with_curve(false, || render_note(&preset, 1.0, 1.0, 2.0));
+            TubeInputStats::take();
+            let (_, ra, _) = clip_stats(&a);
+            let (_, rb, _) = clip_stats(&b);
+            let rel = path.strip_prefix(&root).unwrap().display().to_string();
+            rows.push((st, rb - ra, a != b, rel));
+        }
+        let identical = rows.iter().filter(|r| !r.2).count();
+        println!(
+            "{} presets, {identical} bit-identical between A and B",
+            rows.len()
+        );
+        rows.sort_by(|x, y| {
+            y.0.above_fold
+                .cmp(&x.0.above_fold)
+                .then(y.0.peak.total_cmp(&x.0.peak))
+        });
+        println!("| preset | curve peak | % > 0.5 | % > 1.5 | RMS B − A dB |");
+        println!("|---|---|---|---|---|");
+        for (st, d, differ, rel) in &rows {
+            if *differ {
+                let pct = |n: u64| 100.0 * n as f64 / st.samples.max(1) as f64;
+                println!(
+                    "| {rel} | {:.2} | {:.2} | {:.3} | {d:+.3} |",
+                    st.peak,
+                    pct(st.above_knee),
+                    pct(st.above_fold)
+                );
+            }
+        }
+    }
+}
