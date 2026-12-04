@@ -24,6 +24,13 @@ pub struct VoiceManager {
     pitch_bend_semitones: f32,
     channel_pressure: f32,
     mod_wheel: f32,
+    /// The quality's mode-count scale last passed to `set_quality_scale`,
+    /// `None` until the first (`m14-quality-reaches-held-notes`).
+    quality_scale: Option<f32>,
+    /// Test-only switch: `false` leaves sounding notes alone on a lowered
+    /// quality, the behaviour before `m14-quality-reaches-held-notes`.
+    #[cfg(test)]
+    pub(crate) quality_thinning_enabled: bool,
     /// Sustain pedal (CC64) down: key-ups mark voices pedal-held instead of
     /// releasing them (`m13-sustain-pedal-and-panic`).
     sustain_down: bool,
@@ -69,6 +76,9 @@ impl VoiceManager {
             pitch_bend_semitones: 0.0,
             channel_pressure: 0.0,
             mod_wheel: 0.0,
+            quality_scale: None,
+            #[cfg(test)]
+            quality_thinning_enabled: true,
             sustain_down: false,
         }
     }
@@ -93,6 +103,7 @@ impl VoiceManager {
         self.pitch_bend_semitones = 0.0;
         self.channel_pressure = 0.0;
         self.mod_wheel = 0.0;
+        self.quality_scale = None;
         self.sustain_down = false;
     }
 
@@ -499,6 +510,25 @@ impl VoiceManager {
                     exciter_pressure,
                     sample_rate,
                 );
+            }
+        }
+    }
+
+    /// Pass the live quality's mode-count scale, once per block. When it
+    /// drops, every sounding voice, held or releasing, thins its bank to the
+    /// new count (`Voice::lower_quality`); when it rises, sounding voices are
+    /// left alone and the next notes get the richer bank at note-on
+    /// (`m14-quality-reaches-held-notes`). Allocation-free.
+    pub fn set_quality_scale(&mut self, scale: f32) {
+        let lowered = self.quality_scale.is_some_and(|previous| scale < previous);
+        #[cfg(test)]
+        let lowered = lowered && self.quality_thinning_enabled;
+        self.quality_scale = Some(scale);
+        if lowered {
+            for voice in &mut self.voices {
+                if voice.is_rendering() {
+                    voice.lower_quality(scale);
+                }
             }
         }
     }

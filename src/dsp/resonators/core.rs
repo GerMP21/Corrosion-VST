@@ -108,7 +108,7 @@ const MAX_RAW_MODES: usize = MAX_BASE_MODE_COUNT * MAX_MODE_COUNT_SCALE_INT;
 /// this much up front so note-on never allocates (review C3).
 pub const MAX_MODES: usize = MAX_RAW_MODES * 2;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct AlgorithmTransformControls {
     rust_amount: crate::dsp::RustAmount,
     damage_amount: crate::dsp::DamageAmount,
@@ -666,6 +666,55 @@ pub struct ModalResonator {
     /// damping and brightness), so its radii and input gains must be
     /// recomputed; the angles are still valid.
     retune_radii_stale: bool,
+    /// What the bank was last built from, so a lowered quality can count
+    /// the modes a fresh note would get (`m14-quality-reaches-held-notes`).
+    setup: Option<BankSetup>,
+    /// A lowered quality's thinning, while the modes it drops fade out.
+    thinning: Thinning,
+    /// The mode count the stereo pan positions are spread over: the count at
+    /// note-on, kept when a lowered quality drops modes so the modes that
+    /// stay don't move. 0 means `modes.len()`.
+    pan_count: usize,
+}
+
+/// The arguments a bank was built from (`rebuild_in_place`).
+#[derive(Clone, Copy, Debug)]
+struct BankSetup {
+    profile_id: crate::dsp::ModalProfileId,
+    size_scale: crate::dsp::SizeScale,
+    transforms: AlgorithmTransformControls,
+    target_frequency_hz: f32,
+    character: CharacterParams,
+    mode_count_scale: f32,
+}
+
+/// How long the modes a lowered quality drops take to fade out.
+const THIN_FADE_SECONDS: f32 = 0.02;
+
+/// A lowered quality's fade (`m14-quality-reaches-held-notes`): the modes
+/// from `keep` on fade out linearly, then the bank is cut to `keep`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Thinning {
+    /// The modes kept; `usize::MAX` when no fade runs.
+    keep: usize,
+    /// The fading modes' gain this sample, and its step per sample.
+    gain: f32,
+    step: f32,
+    /// Samples left in the fade.
+    remaining: u32,
+    /// A further lowered scale that arrived during the fade, applied when it
+    /// ends.
+    pending_scale: Option<f32>,
+}
+
+impl Thinning {
+    const IDLE: Self = Self {
+        keep: usize::MAX,
+        gain: 1.0,
+        step: 0.0,
+        remaining: 0,
+        pending_scale: None,
+    };
 }
 /// Heat's thermal warble at Heat 1: a pitch depth of about ±8 cents, from
 /// two LFOs at incommensurate rates (`fix-rust-damage-heat-response`).
@@ -796,6 +845,9 @@ impl ModalResonator {
             retune_cache: Vec::with_capacity(MAX_MODES),
             retune_cache_rate: 0,
             retune_radii_stale: false,
+            setup: None,
+            thinning: Thinning::IDLE,
+            pan_count: 0,
         }
     }
 
@@ -996,6 +1048,9 @@ impl ModalResonator {
             retune_cache: Vec::with_capacity(MAX_MODES),
             retune_cache_rate: 0,
             retune_radii_stale: false,
+            setup: None,
+            thinning: Thinning::IDLE,
+            pan_count: 0,
         }
     }
 
@@ -1174,15 +1229,16 @@ impl ModalResonator {
             "{profile_id:?} generated {} raw modes > {MAX_RAW_MODES}",
             self.raw_specs.len()
         );
+        let transforms = AlgorithmTransformControls {
+            rust_amount,
+            damage_amount,
+            thickness_amount,
+            heat_amount,
+            sludge_amount,
+        };
         Self::transform_algorithm_modes_into(
             &self.raw_specs,
-            AlgorithmTransformControls {
-                rust_amount,
-                damage_amount,
-                thickness_amount,
-                heat_amount,
-                sludge_amount,
-            },
+            transforms,
             &mut self.transformed_specs,
         );
         // Drop the modes that can never sound, in place, keeping each kept
@@ -1211,6 +1267,16 @@ impl ModalResonator {
         );
 
         self.profile = profile_id;
+        self.setup = Some(BankSetup {
+            profile_id,
+            size_scale,
+            transforms,
+            target_frequency_hz,
+            character,
+            mode_count_scale,
+        });
+        self.thinning = Thinning::IDLE;
+        self.pan_count = 0;
         self.interaction_bus.reset(self.modes.len());
         // The modes start at rest.
         self.ring = RingTracking::default();
@@ -1667,6 +1733,188 @@ impl ModalResonator {
     }
 }
 
+/// What the fading modes add to one sample (`ModalResonator::process_fading_modes`).
+#[derive(Default)]
+struct FadeSums {
+    left: f32,
+    right: f32,
+    interaction: f32,
+    amp: f32,
+    lf: f32,
+    level: f32,
+    per_force: f32,
+}
+
+impl ModalResonator {
+    /// Lower this note's quality to `mode_count_scale` while it sounds
+    /// (`m14-quality-reaches-held-notes`). A fresh note at that scale would
+    /// get `n` modes; the bank keeps its shortest run of modes, from the
+    /// first, that holds its `n` lowest ones, and fades the rest out over
+    /// `THIN_FADE_SECONDS` before dropping them, so CPU falls without a
+    /// click. Kept modes stay where they are: their strike weights and pan
+    /// positions follow the mode index. A raised scale does nothing (new
+    /// modes can't join a ringing note without an attack of their own).
+    /// Allocation-free: the count reuses the note-on scratch buffers.
+    pub fn lower_quality(&mut self, mode_count_scale: f32, sample_rate: u32) {
+        let Some(setup) = self.setup else {
+            return;
+        };
+        if !(mode_count_scale < setup.mode_count_scale) {
+            return;
+        }
+        if self.thinning.remaining > 0 {
+            self.thinning.pending_scale = Some(mode_count_scale);
+            return;
+        }
+        let _ = Self::generate_algorithm_modes_into(
+            setup.profile_id,
+            setup.size_scale,
+            setup.target_frequency_hz,
+            setup.character,
+            mode_count_scale,
+            &mut self.raw_specs,
+        );
+        Self::transform_algorithm_modes_into(
+            &self.raw_specs,
+            setup.transforms,
+            &mut self.transformed_specs,
+        );
+        let prune = self.prune_enabled;
+        let fresh = self
+            .transformed_specs
+            .iter()
+            .filter(|spec| !prune || mode_can_sound(spec))
+            .count()
+            .max(1);
+        self.setup = Some(BankSetup {
+            mode_count_scale,
+            ..setup
+        });
+        let keep = self.span_holding_lowest(fresh);
+        if keep >= self.modes.len() {
+            return;
+        }
+        let length = ((THIN_FADE_SECONDS * sample_rate.max(1) as f32).round() as u32).max(1);
+        let step = 1.0 / length as f32;
+        self.thinning = Thinning {
+            keep,
+            gain: 1.0 - step,
+            step,
+            remaining: length,
+            pending_scale: None,
+        };
+    }
+
+    /// The shortest run of modes, from the first, that holds the `n`
+    /// lowest (by note-on frequency; ties go to the lower index).
+    fn span_holding_lowest(&self, n: usize) -> usize {
+        let mut span = 0;
+        for (i, mode) in self.modes.iter().enumerate() {
+            let f = mode.base_frequency_hz;
+            let rank = self
+                .modes
+                .iter()
+                .enumerate()
+                .filter(|&(j, other)| {
+                    other.base_frequency_hz < f || (other.base_frequency_hz == f && j < i)
+                })
+                .count();
+            if rank < n {
+                span = i + 1;
+            }
+        }
+        span
+    }
+
+    /// Process the modes a lowered quality is fading out, scaled by the
+    /// fade's gain, and advance the fade; at its end, cut the bank to the
+    /// kept modes. Out of the per-sample loop: it runs for 20 ms after a
+    /// quality change, never otherwise.
+    #[cold]
+    #[inline(never)]
+    fn process_fading_modes(
+        &mut self,
+        excitation: f32,
+        sample_rate: u32,
+        coupling: f32,
+        width: Option<f32>,
+        track: bool,
+        boost: f32,
+    ) -> FadeSums {
+        let keep = self.thinning.keep;
+        let gain = self.thinning.gain.max(0.0);
+        let pan_count = self.pan_count.max(self.modes.len()).max(1);
+        let mut sums = FadeSums::default();
+        for index in keep..self.modes.len() {
+            let coeff = self
+                .interaction_bus
+                .mode_coefficients
+                .get(index)
+                .copied()
+                .unwrap_or(1.0);
+            let blended_force = excitation * (1.0 - coupling) + excitation * coeff * coupling;
+            let mode = &mut self.modes[index];
+            let sample = mode.process(blended_force, sample_rate) * gain;
+            if track {
+                let c = &mode.coefficients;
+                let w = c.fade * (1.0 + boost * c.highpass_response);
+                sums.level += w * (mode.z_re * mode.z_re + mode.z_im * mode.z_im).sqrt();
+                sums.per_force += w * c.gain_norm * ((1.0 - coupling) + coeff * coupling).abs();
+            }
+            match width {
+                Some(width) => {
+                    let direction = if index.is_multiple_of(2) { 1.0 } else { -1.0 };
+                    let pan =
+                        (width * index as f32 / pan_count as f32 * direction).clamp(-1.0, 1.0);
+                    sums.left += sample * 0.5 * (1.0 - pan);
+                    sums.right += sample * 0.5 * (1.0 + pan);
+                }
+                None => sums.left += sample,
+            }
+            sums.interaction += sample * coeff;
+            sums.amp += sample.abs();
+            if index < 3 {
+                sums.lf += sample;
+            }
+        }
+        self.thinning.gain -= self.thinning.step;
+        self.thinning.remaining -= 1;
+        if self.thinning.remaining == 0 {
+            self.finish_thinning(sample_rate);
+        }
+        sums
+    }
+
+    /// Cut the bank to the kept modes at the end of a fade, keeping the pan
+    /// spread, then start any further lowering that arrived meanwhile.
+    fn finish_thinning(&mut self, sample_rate: u32) {
+        let keep = self.thinning.keep;
+        if self.pan_count == 0 {
+            self.pan_count = self.modes.len();
+        }
+        self.modes.truncate(keep);
+        self.mode_weights.truncate(keep);
+        self.retune_cache.truncate(keep);
+        self.interaction_bus.mode_coefficients.truncate(keep);
+        let pending = self.thinning.pending_scale;
+        self.thinning = Thinning::IDLE;
+        if let Some(scale) = pending {
+            self.lower_quality(scale, sample_rate);
+        }
+    }
+
+    /// How many modes this note computes (the bank, less the modes a
+    /// lowered quality has cut).
+    pub fn computed_mode_count(&self) -> usize {
+        self.modes.len()
+    }
+
+    /// Whether a lowered quality's fade is running.
+    pub fn is_thinning(&self) -> bool {
+        self.thinning.remaining > 0
+    }
+}
+
 impl ResonatorCore for ModalResonator {
     fn process_sample(&mut self, excitation: f32, sample_rate: u32) -> f32 {
         let dynamic = self.has_dynamics();
@@ -1687,8 +1935,9 @@ impl ResonatorCore for ModalResonator {
         let mut interaction_displacement = 0.0f32;
         let mut amp_sum = 0.0f32;
         let mut lf_sum = 0.0f32;
+        let active = self.thinning.keep.min(self.modes.len());
 
-        for (index, mode) in self.modes.iter_mut().enumerate() {
+        for (index, mode) in self.modes[..active].iter_mut().enumerate() {
             let coeff = self
                 .interaction_bus
                 .mode_coefficients
@@ -1712,6 +1961,16 @@ impl ResonatorCore for ModalResonator {
                     lf_sum += mode_output;
                 }
             }
+        }
+        if active < self.modes.len() {
+            let fade =
+                self.process_fading_modes(excitation, sample_rate, coupling, None, track, boost);
+            mode_sum += fade.left;
+            interaction_displacement += fade.interaction;
+            amp_sum += fade.amp;
+            lf_sum += fade.lf;
+            level += fade.level;
+            per_force += fade.per_force;
         }
 
         if track {
@@ -1766,8 +2025,12 @@ impl ResonatorCore for ModalResonator {
         let mut interaction_displacement = 0.0f32;
         let mut amp_sum = 0.0f32;
         let mut lf_sum = 0.0f32;
+        let active = self.thinning.keep.min(mode_count);
+        // The pan positions stay spread over the note-on count when a lowered
+        // quality has cut the bank (`m14-quality-reaches-held-notes`).
+        let pan_count = self.pan_count.max(mode_count);
 
-        for (index, mode) in self.modes.iter_mut().enumerate() {
+        for (index, mode) in self.modes[..active].iter_mut().enumerate() {
             let coeff = self
                 .interaction_bus
                 .mode_coefficients
@@ -1783,7 +2046,7 @@ impl ResonatorCore for ModalResonator {
                 level += w * (mode.z_re * mode.z_re + mode.z_im * mode.z_im).sqrt();
                 per_force += w * c.gain_norm * ((1.0 - coupling) + coeff * coupling).abs();
             }
-            let mode_position = index as f32 / mode_count.max(1) as f32;
+            let mode_position = index as f32 / pan_count.max(1) as f32;
             let pan_spread = width * mode_position;
             let pan_direction = if index.is_multiple_of(2) { 1.0 } else { -1.0 };
             let pan = (pan_spread * pan_direction).clamp(-1.0, 1.0);
@@ -1799,6 +2062,23 @@ impl ResonatorCore for ModalResonator {
                     lf_sum += sample;
                 }
             }
+        }
+        if active < mode_count {
+            let fade = self.process_fading_modes(
+                excitation,
+                sample_rate,
+                coupling,
+                Some(width),
+                track,
+                boost,
+            );
+            left_sum += fade.left;
+            right_sum += fade.right;
+            interaction_displacement += fade.interaction;
+            amp_sum += fade.amp;
+            lf_sum += fade.lf;
+            level += fade.level;
+            per_force += fade.per_force;
         }
 
         if track {
@@ -2645,6 +2925,99 @@ mod tests {
                 moved > 1_000,
                 "{profile:?}: the factor only moved {moved} times"
             );
+        }
+    }
+
+    // --- Quality and held notes (m14-quality-reaches-held-notes) ---
+
+    /// A C-pitched bank of `profile` at `damage` and quality scale `scale`.
+    fn quality_bank(profile: ModalProfileId, hz: f32, damage: f32, scale: f32) -> ModalResonator {
+        ModalResonator::with_algorithm_controls_and_note(
+            profile,
+            crate::dsp::SizeScale::new(1.0),
+            crate::dsp::RustAmount::new(0.0),
+            crate::dsp::DamageAmount::new(damage),
+            crate::dsp::ThicknessAmount::new(0.0),
+            crate::dsp::HeatAmount::new(0.0),
+            crate::dsp::SludgeAmount::new(0.0),
+            hz,
+            0.5,
+            0.5,
+            CharacterParams::default(),
+            scale,
+        )
+    }
+
+    /// RMS of `bank` over 0.2–0.7 s after a 1 ms pulse, with the modes
+    /// `keep` rejects silenced at 0.2 s (a held note thinned at once).
+    fn thinned_rms(mut bank: ModalResonator, keep: impl Fn(usize, f32) -> bool) -> f64 {
+        let sr = 48_000u32;
+        let (pulse, switch, end) = (48usize, 9_600usize, 33_600usize);
+        let mut sum = 0.0f64;
+        for i in 0..end {
+            if i == switch {
+                for (index, mode) in bank.modes.iter_mut().enumerate() {
+                    if !keep(index, mode.spec.frequency_hz) {
+                        mode.z_re = 0.0;
+                        mode.z_im = 0.0;
+                    }
+                }
+            }
+            let y = bank.process_sample(if i < pulse { 1.0 } else { 0.0 }, sr) as f64;
+            if i >= switch {
+                sum += y * y;
+            }
+        }
+        (sum / (end - switch) as f64).sqrt()
+    }
+
+    /// Per object, C2/C4/C6 and Damage 0/1: whether the Eco bank's
+    /// frequencies are the first modes of the Render bank's (prefix), or at
+    /// least among them (subset), and the level change of a ringing Render
+    /// note thinned to the Eco count, keeping the first modes (prefix rule)
+    /// or the lowest frequencies (frequency rule).
+    #[test]
+    #[ignore = "measurement; run with --ignored --nocapture"]
+    fn print_quality_prefix_table() {
+        println!(
+            "object         note  dmg  eco render prefix subset  prefix-rule dB  freq-rule dB"
+        );
+        for profile in PROFILES {
+            for (note, hz) in [("C2", 65.406f32), ("C4", 261.63), ("C6", 1046.5)] {
+                for damage in [0.0f32, 1.0] {
+                    let eco = quality_bank(profile, hz, damage, 0.5);
+                    let render = quality_bank(profile, hz, damage, 2.0);
+                    let ef: Vec<f32> = eco.modes.iter().map(|m| m.spec.frequency_hz).collect();
+                    let rf: Vec<f32> = render.modes.iter().map(|m| m.spec.frequency_hz).collect();
+                    let close = |a: f32, b: f32| (a - b).abs() <= 1e-4 * a.abs().max(1.0);
+                    let prefix =
+                        ef.len() <= rf.len() && ef.iter().zip(&rf).all(|(a, b)| close(*a, *b));
+                    let subset = ef.iter().all(|a| rf.iter().any(|b| close(*a, *b)));
+                    let n = ef.len();
+                    let mut sorted = rf.clone();
+                    sorted.sort_by(f32::total_cmp);
+                    let cutoff = sorted.get(n.saturating_sub(1)).copied().unwrap_or(0.0);
+                    let full = thinned_rms(render.clone(), |_, _| true);
+                    let by_index = thinned_rms(render.clone(), |i, _| i < n);
+                    let by_freq = thinned_rms(render.clone(), |_, f| f <= cutoff);
+                    // The shortest prefix holding the n lowest modes.
+                    let span = rf.iter().rposition(|&f| f <= cutoff).map_or(0, |i| i + 1);
+                    let by_span = thinned_rms(render.clone(), |i, _| i < span);
+                    let db = |x: f64| 20.0 * (x / full).log10();
+                    println!(
+                        "{:<14} {note:<4} {damage:>3.0} {:>4} {:>6} {:>6} {:>6} {:>15.2} {:>13.2} {:>5} {:>8.2}",
+                        format!("{profile:?}"),
+                        n,
+                        rf.len(),
+                        prefix,
+                        subset,
+                        db(by_index),
+                        db(by_freq),
+                        span,
+                        db(by_span),
+                    );
+                }
+            }
         }
     }
 }

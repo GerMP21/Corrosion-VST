@@ -2,7 +2,7 @@
 
 ## 1. Demonstrate and decide
 
-- [ ] 1.1 Add an ignored test that prints, per object (C2/C4/C6, Damage 0 and 1), whether the Eco bank's frequencies are a prefix of the Render bank's, and the RMS change of a held note whose top modes are dropped; record the table in design.md Measurements
+- [x] 1.1 Add an ignored test that prints, per object (C2/C4/C6, Damage 0 and 1), whether the Eco bank's frequencies are a prefix of the Render bank's, and the RMS change of a held note whose top modes are dropped; record the table in design.md Measurements
 - [ ] 1.2 Render two clips for the maintainer (a held Render drone switched to Eco: today's behaviour, and a prototype of option A) with CPU figures from `print_` timing or the benchmark; record the choice (A or B) in design.md
 
 ## 2. Tests first

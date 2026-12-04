@@ -1517,6 +1517,13 @@ impl Voice {
         }
     }
 
+    /// Thin this voice's bank to the mode count of `mode_count_scale`, if
+    /// that is lower than the note's (`ModalResonator::lower_quality`).
+    pub fn lower_quality(&mut self, mode_count_scale: f32) {
+        self.resonator
+            .lower_quality(mode_count_scale, self.sample_rate as u32);
+    }
+
     /// Report whether the voice's note is held (not yet released).
     ///
     /// `note_off` clears this at once; the voice can keep sounding afterwards
