@@ -23,8 +23,8 @@
 
 ## 4. Close out
 
-- [ ] 4.1 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets --no-default-features -- -D warnings`, `cargo test --workspace --no-default-features`, `cargo test --no-default-features --test no_alloc` and the internals_wiki test; verify all pass
-- [ ] 4.2 Update CLAUDE.md "Current state" (date, R8's outcome, what is next) and commit and push to `dev`; verify `git log origin/dev -1` shows the close-out
+- [x] 4.1 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets --no-default-features -- -D warnings`, `cargo test --workspace --no-default-features`, `cargo test --no-default-features --test no_alloc` and the internals_wiki test; verify all pass
+- [x] 4.2 Update CLAUDE.md "Current state" (date, R8's outcome, what is next) and commit and push to `dev`; verify `git log origin/dev -1` shows the close-out
 
 ## Workflow follow-up
 
