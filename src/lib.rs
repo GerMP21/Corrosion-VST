@@ -5140,3 +5140,127 @@ mod quality_and_held_notes_tests {
         }
     }
 }
+
+/// `mseg-pingpong-loop`: renders Ping-Pong as today (the fixed Forward
+/// Decay → Sustain loop) and as the prototype (forward then backward
+/// between Loop Start and Loop End) from one build, for the maintainer to
+/// choose by ear.
+#[cfg(test)]
+mod pingpong_ab {
+    use crate::dsp::envelopes::LEGACY_PINGPONG;
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::params::CorrosionParams;
+    use crate::presets::Preset;
+    use std::path::{Path, PathBuf};
+
+    const SR: u32 = 48_000;
+
+    fn write_wav(path: &Path, frames: &[(f32, f32)]) {
+        let mut data = Vec::with_capacity(frames.len() * 8);
+        for &(l, r) in frames {
+            data.extend_from_slice(&l.to_le_bytes());
+            data.extend_from_slice(&r.to_le_bytes());
+        }
+        let mut wav = Vec::with_capacity(44 + data.len());
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&3u16.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&SR.to_le_bytes());
+        wav.extend_from_slice(&(SR * 8).to_le_bytes());
+        wav.extend_from_slice(&8u16.to_le_bytes());
+        wav.extend_from_slice(&32u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&data);
+        std::fs::write(path, wav).unwrap();
+    }
+
+    fn factory(rel: &str) -> Preset {
+        Preset::load(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("presets/factory")
+                .join(format!("{rel}.corrosion-preset")),
+        )
+        .expect("load preset")
+    }
+
+    fn default_bow(start: i32, end: i32) -> Preset {
+        let mut p = Preset::from_params("default bow", &CorrosionParams::default());
+        p.exciter = 1;
+        p.extra.loop_mode = 2;
+        p.extra.loop_start_stage = start;
+        p.extra.loop_end_stage = end;
+        p
+    }
+
+    /// RMS in dBFS and the largest one-sample change of the output's
+    /// 10 ms RMS envelope (a click or jump shows as a large change), over
+    /// the held part after 0.5 s.
+    fn stats(out: &[(f32, f32)]) -> (f64, f64) {
+        let mono: Vec<f64> = out.iter().map(|&(l, r)| f64::from(l + r) * 0.5).collect();
+        let rms = 10.0 * (mono.iter().map(|x| x * x).sum::<f64>() / mono.len() as f64).log10();
+        let win = 480;
+        let held = &mono[SR as usize / 2..(6 * SR) as usize];
+        let env: Vec<f64> = held
+            .chunks(win)
+            .map(|c| (c.iter().map(|x| x * x).sum::<f64>() / c.len() as f64).sqrt())
+            .collect();
+        let swing = env
+            .windows(2)
+            .map(|w| 20.0 * ((w[1] + 1e-9) / (w[0] + 1e-9)).log10().abs())
+            .fold(0.0, f64::max);
+        (rms, swing)
+    }
+
+    #[test]
+    #[ignore = "writes A/B WAVs; run with --ignored --nocapture"]
+    fn render_pingpong_ab() {
+        let dir = std::env::var_os("CORROSION_PINGPONG_AB_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("corrosion-pingpong-ab"));
+        std::fs::create_dir_all(&dir).unwrap();
+        println!("WAVs in {}", dir.display());
+        println!("| clip | option | out RMS dBFS | largest 10 ms level change dB |");
+        println!("|---|---|---|---|");
+        let mut cases: Vec<(String, Preset)> = [
+            "experimental/bow/tank",
+            "experimental/corrugated_drag/pipe",
+            "experimental/corrugated_drag/plate",
+            "experimental/heavy_grinding/chain",
+            "experimental/heavy_grinding/plate",
+            "experimental/heavy_grinding/tank",
+            "experimental/stiff_point_scrape/chain",
+            "experimental/stiff_point_scrape/industrial_cog",
+            "experimental/tension_rise/sheet_metal",
+        ]
+        .iter()
+        .map(|rel| {
+            (
+                rel.replace("experimental/", "").replace('/', "-"),
+                factory(rel),
+            )
+        })
+        .collect();
+        cases.push(("default-bow-pingpong-3-4".into(), default_bow(3, 4)));
+        cases.push(("default-bow-pingpong-1-3".into(), default_bow(1, 3)));
+        for (name, preset) in &cases {
+            for (label, legacy) in [("today", true), ("pingpong", false)] {
+                let prev = LEGACY_PINGPONG.with(|c| c.replace(legacy));
+                let notes = [
+                    OfflineNote::on(0, 60, 100.0 / 127.0),
+                    OfflineNote::off(6 * SR as usize, 60),
+                ];
+                let out = PresetRenderer::new(preset)
+                    .render(&notes, SR, 7 * SR as usize)
+                    .output;
+                LEGACY_PINGPONG.with(|c| c.set(prev));
+                let (rms, swing) = stats(&out);
+                write_wav(&dir.join(format!("{name}-{label}.wav")), &out);
+                println!("| {name} | {label} | {rms:.1} | {swing:.1} |");
+            }
+        }
+    }
+}

@@ -62,6 +62,8 @@ pub struct MSEG {
     glide_len: u32,
     glide_from: f32,
     glide_to: f32,
+    /// Ping-Pong: the loop region is playing backward.
+    loop_backward: bool,
 
     /// Most stage transitions resolved in a single sample since creation.
     #[cfg(test)]
@@ -74,6 +76,25 @@ pub struct MSEG {
 /// the pulse (chosen by ear, `decide-drone-loop-step`). A duration, so the
 /// same in seconds at every rate.
 pub(crate) const LOOP_RESTART_GLIDE: f32 = 0.002;
+
+#[cfg(test)]
+thread_local! {
+    /// Test-only (`mseg-pingpong-loop` A/B): `true` plays Ping-Pong as the
+    /// old fixed Forward Decay → Sustain loop (today's sound, the default
+    /// until the maintainer chooses).
+    pub(crate) static LEGACY_PINGPONG: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+fn legacy_pingpong() -> bool {
+    #[cfg(test)]
+    {
+        LEGACY_PINGPONG.with(|l| l.get())
+    }
+    #[cfg(not(test))]
+    {
+        true
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Individual envelope stages.
@@ -136,6 +157,7 @@ impl MSEG {
             glide_len: 0,
             glide_from: 0.0,
             glide_to: 0.0,
+            loop_backward: false,
             #[cfg(test)]
             peak_transitions: 0,
         }
@@ -255,12 +277,14 @@ impl MSEG {
         self.velocity_scale = 0.5 + velocity * 0.5;
         self.current_level = 0.0;
         self.glide_left = 0;
+        self.loop_backward = false;
     }
 
     /// Enter the release stage if the envelope is active.
     pub fn release(&mut self) {
         self.gate = false;
         self.glide_left = 0;
+        self.loop_backward = false;
         if self.stage != Stage::Idle && self.stage != Stage::Release {
             self.release_level = self.current_level;
             self.stage = Stage::Release;
@@ -340,7 +364,12 @@ impl MSEG {
             Stage::Release => (self.l_end, self.t_release, self.c_release),
         };
 
-        let progress = (self.stage_time / stage_duration).clamp(0.0, 1.0);
+        let mut progress = (self.stage_time / stage_duration).clamp(0.0, 1.0);
+        if self.loop_backward {
+            // Ping-Pong's way back: the stage mirrored in time, from its end
+            // level to its start level.
+            progress = 1.0 - progress;
+        }
         let curved_progress = Self::apply_curve(progress, curve);
 
         let start_level = match self.stage {
@@ -404,6 +433,25 @@ impl MSEG {
 
     fn advance_stage(&mut self) {
         self.stage_time = 0.0;
+        if self.loop_mode == LoopMode::PingPong && self.gate && !legacy_pingpong() {
+            if let Some((start, end)) = self.loop_region() {
+                if self.loop_backward {
+                    // Walk back to the start stage, then turn forward and
+                    // play it again; each turn meets the level it left.
+                    if self.stage == start {
+                        self.loop_backward = false;
+                    } else {
+                        self.stage = Self::previous_stage(self.stage);
+                    }
+                    return;
+                }
+                if Self::next_stage(self.stage) == end {
+                    // Reaching the end stage turns back into the last stage.
+                    self.loop_backward = true;
+                    return;
+                }
+            }
+        }
         let next = match self.stage {
             Stage::Onset => Stage::Attack,
             Stage::Attack => Stage::Hold,
@@ -444,14 +492,36 @@ impl MSEG {
     fn loop_region(&self) -> Option<(Stage, Stage)> {
         let (start, end) = match self.loop_mode {
             LoopMode::Off => return None,
-            // PingPong is still partial: it always loops Decay → Sustain.
-            LoopMode::PingPong => (3, 4),
-            LoopMode::Forward => (
+            LoopMode::PingPong if legacy_pingpong() => (3, 4),
+            LoopMode::Forward | LoopMode::PingPong => (
                 self.loop_start_stage.clamp(1, 4),
                 self.loop_end_stage.clamp(1, 4),
             ),
         };
         (start < end).then(|| (Self::loop_stage(start), Self::loop_stage(end)))
+    }
+
+    /// The stage after `stage` while the gate is held (Decay hands over to
+    /// Sustain).
+    fn next_stage(stage: Stage) -> Stage {
+        match stage {
+            Stage::Onset => Stage::Attack,
+            Stage::Attack => Stage::Hold,
+            Stage::Hold => Stage::Decay,
+            Stage::Decay | Stage::Sustain => Stage::Sustain,
+            Stage::Release | Stage::Idle => Stage::Idle,
+        }
+    }
+
+    /// The stage before `stage` inside a loop region (Attack is the first
+    /// stage a region can hold).
+    fn previous_stage(stage: Stage) -> Stage {
+        match stage {
+            Stage::Hold => Stage::Attack,
+            Stage::Decay => Stage::Hold,
+            Stage::Sustain => Stage::Decay,
+            other => other,
+        }
     }
 
     fn loop_stage(index: u8) -> Stage {
