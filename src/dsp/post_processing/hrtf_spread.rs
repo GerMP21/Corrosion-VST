@@ -18,6 +18,20 @@ const LPF_TAKE_48K: f32 = 0.2;
 /// The proximity high-pass's one-pole step at 48 kHz.
 const HPF_TAKE_48K: f32 = 0.5;
 
+#[cfg(test)]
+thread_local! {
+    /// Test-only: the remix spreads created on this thread start with.
+    /// `false` is today's focusing remix; `true` the widening candidate of
+    /// `widen-hrtf-spread` (option A). Lets a whole plugin render switch.
+    pub(crate) static WIDEN_DEFAULT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Low-frequency gain of today's proximity mix at the default proximity
+/// (`0.5 + 0.3·0.5`); the widening candidate divides by it so Spread keeps
+/// the mono level.
+#[cfg(test)]
+const PROXIMITY_LF_GAIN_AT_DEFAULT: f32 = 0.65;
+
 /// Stereo spreader: delayed, proximity-shaped mid plus side and crossfeed.
 pub struct HrtfSpread {
     spread_width: f32,
@@ -42,6 +56,11 @@ pub struct HrtfSpread {
     hpf_keep: f32,
 
     sample_rate: f32,
+
+    /// Test-only switch: `false` (the default) is today's focusing remix,
+    /// `true` the widening candidate; the A/B of `widen-hrtf-spread`.
+    #[cfg(test)]
+    widen: bool,
 }
 
 impl HrtfSpread {
@@ -61,6 +80,8 @@ impl HrtfSpread {
             hpf_take: HPF_TAKE_48K,
             hpf_keep: 1.0 - HPF_TAKE_48K,
             sample_rate: 48000.0,
+            #[cfg(test)]
+            widen: WIDEN_DEFAULT.with(|w| w.get()),
         }
     }
 
@@ -137,6 +158,11 @@ impl HrtfSpread {
         self.right_hpf =
             self.right_hpf * self.hpf_keep + (delayed_right - self.right_lpf) * self.hpf_take;
 
+        #[cfg(test)]
+        if self.widen {
+            return self.widen_remix(stereo_diff, proximity_factor);
+        }
+
         // Mix based on proximity
         let left_out = self.left_lpf * (0.5 + proximity_factor * 0.3)
             + self.left_hpf * (0.3 + proximity_factor * 0.2)
@@ -152,6 +178,21 @@ impl HrtfSpread {
         let final_right = right_out * (1.0 - crossfeed) + left_out * crossfeed;
 
         (final_left.clamp(-1.5, 1.5), final_right.clamp(-1.5, 1.5))
+    }
+
+    /// The widening candidate (`widen-hrtf-spread`, option A): the
+    /// proximity-shaped delayed mid, levelled to unity at low frequencies at
+    /// the default proximity, plus the side scaled by `1 + w`, no crossfeed.
+    /// The dry mid is not mixed back in: added to its own delayed copy it
+    /// would comb-filter the mono signal (notches every `1/delay`). The fade
+    /// below `WIDTH_FADE` keeps Spread 0 the dry input.
+    #[cfg(test)]
+    fn widen_remix(&self, side: f32, proximity: f32) -> (f32, f32) {
+        let mid = (self.left_lpf * (0.5 + proximity * 0.3)
+            + self.left_hpf * (0.3 + proximity * 0.2))
+            / PROXIMITY_LF_GAIN_AT_DEFAULT;
+        let side = side * (1.0 + self.spread_width);
+        ((mid + side).clamp(-1.5, 1.5), (mid - side).clamp(-1.5, 1.5))
     }
 
     /// Clears delay and filter state.
@@ -174,6 +215,12 @@ impl Default for HrtfSpread {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn widen_switch_starts_on_todays_remix() {
+        // `widen-hrtf-spread`'s A/B switch must leave plugin renders alone.
+        assert!(!HrtfSpread::new().widen);
+    }
 
     #[test]
     fn zero_width_preserves_stereo() {

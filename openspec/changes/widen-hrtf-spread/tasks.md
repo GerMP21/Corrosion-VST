@@ -3,7 +3,7 @@
 ## 1. Listen and decide
 
 - [ ] 1.1 Prototype option A behind a test-only switch on `HrtfSpread` and render A/B clips (today vs A) of the default patch, a curated chord preset with Spread 0.8 and an experimental preset, with side-to-mid ratio and mono level per clip; give them to the maintainer and record the choice (A or B) in design.md
-- [ ] 1.2 Confirm `rate-invariant-spread-and-ridge-wrap` and `smooth-space-and-width` are applied (or record why not), so this change builds on them; verify their spread tests pass on the current tree
+- [x] 1.2 Confirm `rate-invariant-spread-and-ridge-wrap` and `smooth-space-and-width` are applied (or record why not), so this change builds on them; verify their spread tests pass on the current tree (both archived 2026-12-03; the 9 `hrtf_spread` tests, including `width_is_continuous_from_zero` and `proximity_tone_does_not_depend_on_the_sample_rate`, pass)
 
 ## 2. Tests first
 

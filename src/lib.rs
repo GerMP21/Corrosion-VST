@@ -5081,3 +5081,210 @@ mod quality_and_held_notes_tests {
         }
     }
 }
+
+/// `widen-hrtf-spread`: renders today's focusing Spread (`today`) and the
+/// widening candidate (`A`) from one build, through the test-only
+/// `WIDEN_DEFAULT` switch, for the maintainer to choose by ear.
+#[cfg(test)]
+mod widen_spread_ab {
+    use crate::dsp::post_processing::hrtf_spread::{HrtfSpread, WIDEN_DEFAULT};
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::presets::Preset;
+    use std::path::{Path, PathBuf};
+
+    const SR: u32 = 48_000;
+
+    /// Runs `f` with spreads created on today's remix or the candidate.
+    fn with_remix<T>(widen: bool, f: impl FnOnce() -> T) -> T {
+        let before = WIDEN_DEFAULT.with(|c| c.replace(widen));
+        let out = f();
+        WIDEN_DEFAULT.with(|c| c.set(before));
+        out
+    }
+
+    /// Side-to-mid energy ratio (dB) and mid RMS (dBFS).
+    fn image_stats(frames: &[(f32, f32)]) -> (f32, f32) {
+        let (mut mid, mut side) = (0.0_f64, 0.0_f64);
+        for &(l, r) in frames {
+            let m = f64::from(l + r) * 0.5;
+            let s = f64::from(l - r) * 0.5;
+            mid += m * m;
+            side += s * s;
+        }
+        let ratio = 10.0 * (side.max(1e-30) / mid.max(1e-30)).log10();
+        let mid_rms = 10.0 * (mid / frames.len().max(1) as f64).max(1e-24).log10();
+        (ratio as f32, mid_rms as f32)
+    }
+
+    fn peak(frames: &[(f32, f32)]) -> f32 {
+        frames
+            .iter()
+            .fold(0.0_f32, |p, &(l, r)| p.max(l.abs()).max(r.abs()))
+    }
+
+    fn write_wav(path: &Path, frames: &[(f32, f32)]) {
+        let mut data = Vec::with_capacity(frames.len() * 8);
+        for &(l, r) in frames {
+            data.extend_from_slice(&l.to_le_bytes());
+            data.extend_from_slice(&r.to_le_bytes());
+        }
+        let mut wav = Vec::with_capacity(44 + data.len());
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&SR.to_le_bytes());
+        wav.extend_from_slice(&(SR * 8).to_le_bytes());
+        wav.extend_from_slice(&8u16.to_le_bytes());
+        wav.extend_from_slice(&32u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&data);
+        std::fs::write(path, wav).unwrap();
+    }
+
+    fn out_dir() -> PathBuf {
+        let dir = std::env::var_os("CORROSION_WIDEN_AB_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("corrosion-widen-ab"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn factory(rel: &str) -> Preset {
+        Preset::load(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("presets/factory")
+                .join(format!("{rel}.corrosion-preset")),
+        )
+        .expect("load preset")
+    }
+
+    /// A deterministic white-noise source in [-1, 1].
+    fn noise(seed: &mut u32) -> f32 {
+        *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (*seed >> 8) as f32 / (1u32 << 23) as f32 - 1.0
+    }
+
+    /// The spread stage alone: stereo noise with a −6 dB side and a 100 Hz
+    /// mono sine, per Spread Width, today vs A. The spec's numbers.
+    #[test]
+    #[ignore]
+    fn print_spread_stage_sweep() {
+        println!("| Spread | side/mid today dB | side/mid A dB | 100 Hz mono today dB | 100 Hz mono A dB | mono L−R max A |");
+        println!("|---|---|---|---|---|---|");
+        for w in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
+            let run = |widen: bool| {
+                with_remix(widen, || {
+                    let mut st = HrtfSpread::new();
+                    st.set_sample_rate(SR as f32);
+                    st.set_parameters(w, 0.5);
+                    let mut seed = 1u32;
+                    let stereo: Vec<(f32, f32)> = (0..SR as usize)
+                        .map(|_| {
+                            let m = 0.3 * noise(&mut seed);
+                            let s = 0.15 * noise(&mut seed);
+                            st.process(m + s, m - s)
+                        })
+                        .collect();
+                    let mut st = HrtfSpread::new();
+                    st.set_sample_rate(SR as f32);
+                    st.set_parameters(w, 0.5);
+                    let mono: Vec<(f32, f32)> = (0..SR as usize)
+                        .map(|n| {
+                            let x = 0.5
+                                * (2.0 * std::f32::consts::PI * 100.0 * n as f32 / SR as f32).sin();
+                            st.process(x, x)
+                        })
+                        .collect();
+                    let lr = mono.iter().fold(0.0f32, |p, &(l, r)| p.max((l - r).abs()));
+                    (
+                        image_stats(&stereo[4_800..]).0,
+                        image_stats(&mono[4_800..]).1,
+                        lr,
+                    )
+                })
+            };
+            let (ra, ma, _) = run(false);
+            let (rb, mb, lr) = run(true);
+            println!("| {w} | {ra:.2} | {rb:.2} | {ma:.2} | {mb:.2} | {lr:.1e} |");
+        }
+    }
+
+    /// The A/B clips of design.md task 1.1: the default patch, a curated
+    /// chord preset with Spread 0.8 and experimental presets, as a single
+    /// note and a chord. WAVs go to `CORROSION_WIDEN_AB_DIR` (default: the
+    /// temp dir) as `<name>-today.wav` and `<name>-A.wav`.
+    #[test]
+    #[ignore]
+    fn render_widen_spread_ab() {
+        let dir = out_dir();
+        println!("WAVs in {}", dir.display());
+        println!("| clip | Spread | side/mid today dB | side/mid A dB | mid today dBFS | mid A dBFS | peak today | peak A |");
+        println!("|---|---|---|---|---|---|---|---|");
+        let single = |p: &Preset| {
+            let notes = [
+                OfflineNote::on(0, 60, 100.0 / 127.0),
+                OfflineNote::off(2 * SR as usize, 60),
+            ];
+            PresetRenderer::new(p)
+                .render(&notes, SR, 4 * SR as usize)
+                .output
+        };
+        let chord = |p: &Preset| {
+            let keys = [48u8, 55, 60, 64, 67];
+            let mut notes: Vec<OfflineNote> = keys
+                .iter()
+                .map(|&k| OfflineNote::on(0, k, 100.0 / 127.0))
+                .collect();
+            notes.extend(keys.iter().map(|&k| OfflineNote::off(3 * SR as usize, k)));
+            PresetRenderer::new(p)
+                .render(&notes, SR, 5 * SR as usize)
+                .output
+        };
+        let params = crate::params::CorrosionParams::default();
+        let default_patch = Preset::from_params("Default", &params);
+        let cases: Vec<(&str, Preset)> = vec![
+            ("default", default_patch),
+            (
+                "chords-beam_bow_chorale",
+                factory("chords/beam_bow_chorale"),
+            ),
+            (
+                "chords-glass_cable_choir",
+                factory("chords/glass_cable_choir"),
+            ),
+            (
+                "hard_mallet-plate",
+                factory("experimental/hard_mallet/plate"),
+            ),
+            ("bow-plate", factory("experimental/bow/plate")),
+        ];
+        for (name, preset) in &cases {
+            for (kind, render) in [
+                ("note", &single as &dyn Fn(&Preset) -> Vec<(f32, f32)>),
+                ("chord", &chord),
+            ] {
+                let a = with_remix(false, || render(preset));
+                let b = with_remix(true, || render(preset));
+                let clip = format!("{name}-{kind}");
+                write_wav(&dir.join(format!("{clip}-today.wav")), &a);
+                let (ra, ma) = image_stats(&a);
+                let (rb, mb) = image_stats(&b);
+                // A is written level-matched to today (same mid RMS), as the
+                // reseed would re-level it; the table keeps the raw levels.
+                let g = 10f32.powf((ma - mb) / 20.0);
+                let b_matched: Vec<(f32, f32)> = b.iter().map(|&(l, r)| (l * g, r * g)).collect();
+                write_wav(&dir.join(format!("{clip}-A.wav")), &b_matched);
+                println!(
+                    "| {clip} | {} | {ra:.1} | {rb:.1} | {ma:.1} | {mb:.1} | {:.3} | {:.3} |",
+                    preset.extra.spread_width,
+                    peak(&a),
+                    peak(&b)
+                );
+            }
+        }
+    }
+}
