@@ -3,6 +3,8 @@
 
 use super::StoredLevel;
 
+// A measured level can look like a named constant (0.318 ≈ 1/π).
+#[allow(clippy::approx_constant)]
 const LEVELS: &[(&str, u32, f32)] = &[
     ("bass/felt_cable_upright.corrosion-preset", 0, 2.006),
     ("bass/palm_pipe_thump.corrosion-preset", 0, 0.2505),
@@ -323,12 +325,12 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/heavy_grinding/plate.corrosion-preset",
         0,
-        2.624,
+        2.653,
     ),
     (
         "experimental/heavy_grinding/tank.corrosion-preset",
         0,
-        0.3181,
+        0.318,
     ),
     (
         "experimental/heavy_grinding/chain.corrosion-preset",

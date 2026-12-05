@@ -77,25 +77,6 @@ pub struct MSEG {
 /// same in seconds at every rate.
 pub(crate) const LOOP_RESTART_GLIDE: f32 = 0.002;
 
-#[cfg(test)]
-thread_local! {
-    /// Test-only (`mseg-pingpong-loop` A/B): `true` plays Ping-Pong as the
-    /// old fixed Forward Decay → Sustain loop (today's sound, the default
-    /// until the maintainer chooses).
-    pub(crate) static LEGACY_PINGPONG: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-}
-
-fn legacy_pingpong() -> bool {
-    #[cfg(test)]
-    {
-        LEGACY_PINGPONG.with(|l| l.get())
-    }
-    #[cfg(not(test))]
-    {
-        true
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Individual envelope stages.
 pub enum Stage {
@@ -433,7 +414,7 @@ impl MSEG {
 
     fn advance_stage(&mut self) {
         self.stage_time = 0.0;
-        if self.loop_mode == LoopMode::PingPong && self.gate && !legacy_pingpong() {
+        if self.loop_mode == LoopMode::PingPong && self.gate {
             if let Some((start, end)) = self.loop_region() {
                 if self.loop_backward {
                     // Walk back to the start stage, then turn forward and
@@ -492,7 +473,6 @@ impl MSEG {
     fn loop_region(&self) -> Option<(Stage, Stage)> {
         let (start, end) = match self.loop_mode {
             LoopMode::Off => return None,
-            LoopMode::PingPong if legacy_pingpong() => (3, 4),
             LoopMode::Forward | LoopMode::PingPong => (
                 self.loop_start_stage.clamp(1, 4),
                 self.loop_end_stage.clamp(1, 4),
@@ -616,7 +596,10 @@ mod tests {
     /// hash. Re-captured for `decide-drone-loop-step`, when a loop restart
     /// started gliding to the peak over `LOOP_RESTART_GLIDE` (2 ms) instead
     /// of jumping: every looping case changed (the scrape envelope loops
-    /// too); loop Off kept its hash.
+    /// too); loop Off kept its hash. Re-captured for `mseg-pingpong-loop`,
+    /// when Ping-Pong started playing its region forward and backward: only
+    /// the `pingpong` row changed (the Off, Forward and scrape rows prove the
+    /// other modes are untouched).
     ///
     /// Linux only: `powf` comes from the platform's libm, and Windows and
     /// macOS round it differently (`extend-ci-windows-linux-macos`, CI
@@ -643,7 +626,7 @@ mod tests {
             0xabbc_8e4a_20c9_eaa9,
             0xbfd9_63fc_3663_580e,
             0x46e6_69a5_9149_01a0,
-            0xabbc_8e4a_20c9_eaa9,
+            0xd8d3_a371_45de_7846,
         ];
         for ((name, mseg, velocity), expected) in cases.into_iter().zip(golden) {
             assert_eq!(
@@ -1070,6 +1053,161 @@ mod tests {
             output_hash(flat(), 0.8, 3.0, 1.0),
             output_hash(jump, 0.8, 3.0, 1.0)
         );
+    }
+
+    /// Largest one-sample change of `mseg` from sample `from` to `to`.
+    fn largest_step(mseg: &mut MSEG, from: usize, to: usize) -> f32 {
+        let mut prev = 0.0f32;
+        let mut step = 0.0f32;
+        for i in 0..to {
+            let x = mseg.process_sample();
+            if i > from {
+                step = step.max((x - prev).abs());
+            }
+            prev = x;
+        }
+        step
+    }
+
+    /// Ping-Pong 3 → 4 with peak 1, sustain 0.5 and a linear 0.3 s Decay.
+    fn linear_pingpong(start: u8, end: u8) -> MSEG {
+        let mut m = configured(LoopMode::PingPong, start, end);
+        m.set_stage_levels(0.1, 1.0, 0.5, 0.0);
+        m.set_curves(0.0, 0.0, 0.0, 0.0);
+        m.set_sample_rate(48_000.0);
+        m
+    }
+
+    /// "Default Ping-Pong is a triangle": after the first Decay the level
+    /// rises 0.5 → 1 over 0.3 s and falls back over 0.3 s, never stepping
+    /// more than one sample's slope.
+    #[test]
+    fn default_pingpong_is_a_triangle() {
+        let mut m = linear_pingpong(3, 4);
+        m.trigger(1.0);
+        let sr = 48_000.0f32;
+        // Onset 10 ms, Attack 50 ms, Hold 20 ms: the first Decay starts at
+        // 80 ms and ends at 380 ms.
+        let env: Vec<f32> = (0..(2.0 * sr) as usize)
+            .map(|_| m.process_sample())
+            .collect();
+        let slope = 0.5 / (0.3 * sr);
+        let from = (0.081 * sr) as usize;
+        let step = env[from..]
+            .windows(2)
+            .fold(0.0f32, |a, w| a.max((w[1] - w[0]).abs()));
+        assert!(
+            step <= slope * 1.01,
+            "largest step {step} (one sample's slope {slope})"
+        );
+        let at = |t: f32| env[(t * sr) as usize];
+        for (t, want) in [
+            (0.38, 0.5),
+            (0.53, 0.75),
+            (0.68, 1.0),
+            (0.83, 0.75),
+            (0.98, 0.5),
+            (1.28, 1.0),
+            (1.58, 0.5),
+        ] {
+            assert!(
+                (at(t) - want).abs() < 0.01,
+                "at {t} s: {} (want {want})",
+                at(t)
+            );
+        }
+    }
+
+    /// "Start and End are honoured": 1 → 3 plays Attack, Hold, Hold
+    /// backward, Attack backward, Attack, … and never enters Decay or
+    /// Sustain while held.
+    #[test]
+    fn pingpong_honours_start_and_end() {
+        let mut m = linear_pingpong(1, 3);
+        m.trigger(1.0);
+        let mut seen: Vec<(Stage, bool)> = Vec::new();
+        for _ in 0..96_000 {
+            m.process_sample();
+            let now = (m.stage(), m.loop_backward);
+            assert!(
+                !matches!(now.0, Stage::Decay | Stage::Sustain),
+                "entered {:?} while held",
+                now.0
+            );
+            if seen.last() != Some(&now) {
+                seen.push(now);
+            }
+        }
+        let expected = [
+            (Stage::Onset, false),
+            (Stage::Attack, false),
+            (Stage::Hold, false),
+            (Stage::Hold, true),
+            (Stage::Attack, true),
+            (Stage::Attack, false),
+            (Stage::Hold, false),
+            (Stage::Hold, true),
+        ];
+        assert_eq!(&seen[..expected.len()], &expected, "stage order");
+    }
+
+    /// "Ping-Pong differs from Forward": only Forward returns to the peak
+    /// through the restart glide.
+    #[test]
+    fn pingpong_differs_from_forward() {
+        let held = 0.8;
+        let pingpong = output_hash(configured(LoopMode::PingPong, 3, 4), held, 2.0, 0.5);
+        let forward = output_hash(configured(LoopMode::Forward, 3, 4), held, 2.0, 0.5);
+        assert_ne!(pingpong, forward);
+        let mut p = linear_pingpong(3, 4);
+        p.trigger(1.0);
+        let mut f = linear_pingpong(3, 4);
+        f.set_loop(LoopMode::Forward, 3, 4);
+        f.trigger(1.0);
+        let (ps, fs) = (
+            largest_step(&mut p, 3_900, 96_000),
+            largest_step(&mut f, 3_900, 96_000),
+        );
+        assert!(fs > 20.0 * ps, "Forward {fs} vs Ping-Pong {ps}");
+    }
+
+    /// "Degenerate Ping-Pong region": start after end is loop Off.
+    #[test]
+    fn degenerate_pingpong_matches_loop_off() {
+        assert_eq!(
+            output_hash(configured(LoopMode::PingPong, 3, 1), 0.8, 2.0, 0.5),
+            output_hash(configured(LoopMode::Off, 3, 1), 0.8, 2.0, 0.5)
+        );
+    }
+
+    /// "Release from a backward stage": Release starts from the current
+    /// level and ends on time.
+    #[test]
+    fn pingpong_releases_from_a_backward_stage() {
+        let mut m = linear_pingpong(3, 4);
+        m.trigger(1.0);
+        let mut prev = 0.0;
+        let mut guard = 0;
+        // Into the way back, then 0.1 s further.
+        while !m.loop_backward {
+            prev = m.process_sample();
+            guard += 1;
+            assert!(guard < 96_000, "never turned back");
+        }
+        for _ in 0..4_800 {
+            prev = m.process_sample();
+        }
+        assert!(m.loop_backward && m.stage() == Stage::Decay);
+        m.release();
+        let after = m.process_sample();
+        assert!(
+            (after - prev).abs() < 0.01,
+            "release stepped from {prev} to {after}"
+        );
+        for _ in 0..(4_800 + 512) {
+            m.process_sample();
+        }
+        assert!(!m.is_active(), "still {:?}", m.stage());
     }
 
     #[test]

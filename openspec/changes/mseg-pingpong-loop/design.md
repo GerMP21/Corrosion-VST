@@ -75,3 +75,23 @@ None for the recommended branch: same parameter, same range, same values. Saved 
 - **The default Bow patch with Ping-Pong 3 → 4 drops 17 dB** (−11.4 → −28.6 dBFS) and pulses hard (25 dB swings): the triangle never kicks the bow back to the peak, so the bow stalls on the slow way up, like Drone without its forced loop (`decide-drone-loop-step` option C, −29.5 dB). With 1 → 3 (Attack, Hold and back) it is 1.8 dB louder than today and swells (17 dB).
 - Removing Ping-Pong instead maps it to Forward 3 → 4: every "today" clip, bit for bit.
 
+### Choice (2026-12-05)
+
+**Implement** (maintainer, after the clips), as design decisions 2–5 describe. The spec delta now carries `decide-drone-loop-step`'s restart glide in the Forward requirement, and "Ping-Pong differs from Forward" compares the largest one-sample change (Forward's 2 ms glide back to the peak) instead of "a step".
+
+*As built:* `loop_backward` on `MSEG` (cleared by `trigger` and `release`); a backward stage uses `1 − progress`; `advance_stage` handles Ping-Pong first while the gate is held: going forward, reaching the end stage turns back into the same stage; going backward, it walks to the previous stage (`previous_stage`) and, at the start stage, turns forward into it again. `loop_region` clamps Ping-Pong's Start and End like Forward's. Ping-Pong never restarts, so it never takes the restart glide. The A/B switch and render module are removed.
+
+### Tests
+
+Red on the old Ping-Pong, green now: `default_pingpong_is_a_triangle` (0.5 → 1 → 0.5 at 0.38 / 0.68 / 0.98 s, largest step ≤ one sample's slope), `pingpong_honours_start_and_end` (Onset, Attack, Hold, Hold←, Attack←, Attack, Hold, Hold←; never Decay or Sustain), `pingpong_differs_from_forward` (Forward's largest step > 20× Ping-Pong's), `degenerate_pingpong_matches_loop_off`, `pingpong_releases_from_a_backward_stage`. `loop_output_matches_golden`: only the `pingpong` row re-pinned (gnu and musl agree); Off, Forward and scrape unchanged. `every_loop_configuration_is_bounded`, `default_and_drone_loops_never_hit_transition_cap`, `mseg_loop_safety` and `no_alloc` pass.
+
+### Presets and clips
+
+Reseeded at committed tries, base vs change on musl: only `heavy_grinding/plate` (+0.10 dB of Output) and `heavy_grinding/tank` (0.00 dB, 0.3181 → 0.318) moved. The other four Tonal friction presets that store Ping-Pong turn after the leveller's window (Decays 1–2.5 s), so their stored level holds. One guide clip differs between base and change and was re-encoded: `params/loop_mode/max`. The fingerprint is unchanged.
+
+*Found:* the new level 0.318 tripped clippy's `approx_constant` (≈ 1/π) in the generated `levels.rs`; the seeder now writes `#[allow(clippy::approx_constant)]` above `LEVELS`.
+
+### Help
+
+Ping-Pong's ⓘ text describes the new loop; Forward's says it swings back in 2 ms (it said "jumps", stale since `decide-drone-loop-step`); End's says "back toward Start". Guide data exported, Spanish entries updated.
+

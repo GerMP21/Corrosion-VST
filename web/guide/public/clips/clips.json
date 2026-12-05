@@ -624,10 +624,10 @@
     {
       "file": "params/loop_mode/max.opus",
       "gain_db": -2.6,
-      "peak_db": -7.8,
+      "peak_db": -9.9,
       "ref": "param:loop_mode:max",
-      "rms_db": -17.7,
-      "seconds": 3.7,
+      "rms_db": -28.4,
+      "seconds": 2.8,
       "set": "param:loop_mode",
       "source": "loop_mode = 2"
     },

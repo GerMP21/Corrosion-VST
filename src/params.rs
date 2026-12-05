@@ -33,7 +33,7 @@
 //!
 //! MSEG (Multistage Envelope) for friction exciters:
 //! - **Onset, Attack, Hold, Decay, Sustain, Release** - 6-stage envelope
-//! - **Loop Mode** - Off, Forward, PingPong (partial)
+//! - **Loop Mode** - Off, Forward, PingPong
 //!
 //! ### Post-Processing Chain
 //! - **Filter** (filter_cutoff, filter_resonance) - Lowpass resonant filter
@@ -248,8 +248,10 @@ pub struct CorrosionParams {
 
     /// Loop mode for MSEG (0=Off, 1=Forward, 2=PingPong).
     ///
-    /// PingPong is partial: it ignores the start/end stages and always loops
-    /// Decay → Sustain, like Forward 3 → 4.
+    /// Forward restarts the start stage each time the end stage is reached
+    /// (gliding back to its level over 2 ms); PingPong plays the stages from
+    /// start up to the one before end, then the same stages backward, then
+    /// forward again, turning where the levels meet, so it never jumps.
     #[id = "loop_mode"]
     pub loop_mode: IntParam,
 
@@ -258,8 +260,9 @@ pub struct CorrosionParams {
     /// Stages: 0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release.
     /// Onset and Release are never looped, so 0 acts as 1 and 5 as 4. With
     /// Forward looping and the note held, reaching the end stage restarts the
-    /// start stage; if start ≥ end the loop is empty and the envelope holds
-    /// sustain as if looping were off.
+    /// start stage; PingPong turns back there instead (see `loop_mode`). If
+    /// start ≥ end the loop is empty and the envelope holds sustain as if
+    /// looping were off.
     #[id = "loop_start_stage"]
     pub loop_start_stage: IntParam,
 

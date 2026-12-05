@@ -1150,12 +1150,14 @@ pub(crate) fn selector_help(label: &str, selected: &str) -> &'static str {
             "Turns peaks down smoothly ahead of time. Adds about 1 ms of latency."
         }
         ("loop", "Off") => "The envelope plays once.",
-        ("loop", "Forward") => "The envelope jumps back to the Start stage each time it reaches the End stage.",
+        ("loop", "Forward") => {
+            "Each time the envelope reaches the End stage it swings back to the Start stage in 2 ms and plays on."
+        }
         ("loop", "Ping-Pong") => {
-            "For now the same as Forward from stage 3 to 4, whatever Start and End say."
+            "The envelope plays from Start up to End, then backward down to Start, and again, with no jump."
         }
         ("start", _) => "The stage where the envelope loop begins.",
-        ("end", _) => "Reaching this stage sends the loop back to Start.",
+        ("end", _) => "Reaching this stage sends the loop back toward Start.",
         ("scale", _) => "Size of the editor window.",
         _ => "",
     }

@@ -289,13 +289,13 @@
     "help": "Lo cerca que está el oyente. Más alto suena más cercano y más lleno."
   },
   "loop_end_stage": {
-    "help": "Al llegar a esta etapa, el bucle vuelve a Start."
+    "help": "Al llegar a esta etapa, el bucle vuelve hacia Start."
   },
   "loop_mode": {
     "options": {
-      "Forward": "La envolvente vuelve a la etapa Start cada vez que llega a la etapa End.",
+      "Forward": "Cada vez que la envolvente llega a la etapa End, vuelve a la etapa Start en 2 ms y sigue.",
       "Off": "La envolvente se reproduce una vez.",
-      "Ping-Pong": "Por ahora igual que Forward de la etapa 3 a la 4, digan lo que digan Start y End."
+      "Ping-Pong": "La envolvente va de Start hasta End, vuelve hacia atrás hasta Start y repite, sin saltos."
     }
   },
   "loop_start_stage": {
