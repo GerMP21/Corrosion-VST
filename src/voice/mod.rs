@@ -497,14 +497,12 @@ enum AdsrPhase {
 }
 
 /// Test-only: the stereo path's rattle, independent per channel (the
-/// default), shared (the old mono rattle) or off
-/// (`m17-decorrelate-damage-rattle`).
+/// default) or shared (the old mono rattle) (`m17-decorrelate-damage-rattle`).
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RattleMode {
     Independent,
     Shared,
-    Off,
 }
 
 #[cfg(test)]
@@ -1707,7 +1705,6 @@ impl Voice {
                 let rattle = self.rattle_noise(signal_level);
                 return (rattle, rattle);
             }
-            RattleMode::Off => return (0.0, 0.0),
         }
         let gain = self.rattle_gain(signal_level);
         if gain == 0.0 {
