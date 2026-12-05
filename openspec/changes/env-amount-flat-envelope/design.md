@@ -49,3 +49,35 @@ The 45 experimental friction presets below 1 change level and shape. The seeder 
 ## Migration Plan
 
 No parameter changes range or default; no migration. User state below Env Amount 1 sounds different (called out). Rollback is reverting the change and reseeding.
+
+## Measurements
+
+### A/B renders (2026-12-05)
+
+`render_env_amount_ab` (ignored, prototype in a scratch worktree; the code lands with the choice): each case through the full post chain, C4 held 2 s at velocity 100, then 1 s of tail, at 48 kHz. "gain" is today's law (output · Env Amount), "blend" the prototype of Decision 1 (`a · level + (1 − a) · g`, `g` rising with Onset, the shaped level stored at note-off). The default patch is `CorrosionParams::default()` with the exciter and object set; the two experimental presets play at their stored Env Amount. Clips in `clips/` (Opus 48 kbps).
+
+| clip | Env Amount | law | held RMS dBFS | after note-off RMS dBFS |
+|---|---|---|---|---|
+| bow-plate | 1.00 | gain | -42.9 | -34.9 |
+| bow-plate | 1.00 | blend | -42.9 | -34.9 |
+| bow-plate | 0.50 | gain | -48.9 | -40.9 |
+| bow-plate | 0.50 | blend | -39.7 | -31.4 |
+| bow-plate | 0.00 | gain | -200.0 | -200.0 |
+| bow-plate | 0.00 | blend | -33.5 | -28.9 |
+| corrugated_drag-pipe | 1.00 | gain | -30.0 | -26.2 |
+| corrugated_drag-pipe | 1.00 | blend | -30.0 | -26.2 |
+| corrugated_drag-pipe | 0.50 | gain | -36.1 | -32.3 |
+| corrugated_drag-pipe | 0.50 | blend | -22.9 | -23.0 |
+| corrugated_drag-pipe | 0.00 | gain | -200.0 | -200.0 |
+| corrugated_drag-pipe | 0.00 | blend | -16.4 | -20.0 |
+| bow-tank | 0.53 | gain | -17.5 | -19.5 |
+| bow-tank | 0.53 | blend | -9.2 | -8.7 |
+| stiff_point_scrape-sheet_metal | 0.56 | gain | -17.5 | -16.6 |
+| stiff_point_scrape-sheet_metal | 0.56 | blend | -17.6 | -16.5 |
+
+- At Env Amount 1 the two laws render the same (bit-identity is proved separately once implemented).
+- Today's 0 is silence (−200 dB is the meter's floor); the blend's 0 plays, and **louder than 1**: Bow · Plate +9.4 dB, Corrugated Drag · Pipe +13.6 dB. The flat gate sits at 1 while the default envelope settles at its Sustain (0.5), so a steady push drives the object harder; the spec's "within 12 dB of Env Amount 1" holds for Bow, not for Corrugated Drag (+13.6 dB).
+- At 0.5: today −6 dB from 1 (a gain); the blend +3.2 / +7.1 dB.
+- `bow/tank` (0.53) +8.3 dB under the blend; `stiff_point_scrape/sheet_metal` (0.56) within 0.1 dB. The seeder would re-level the 45 experimental friction presets below 1 to the target.
+- The default patch's note-off tail is louder than its held part under both laws: that is the Release snap (`add-release-snap`), not this change.
+
