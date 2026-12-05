@@ -28,28 +28,28 @@ const LEVELS: &[(&str, u32, f32)] = &[
     ("lead/bowed_spring_lead.corrosion-preset", 0, 3.646),
     ("lead/metal_pipe_pluck.corrosion-preset", 0, 1.423),
     ("lead/bowed_beam_lead.corrosion-preset", 0, 2.001),
-    ("chords/bowed_cable_pad.corrosion-preset", 0, 2.366),
-    ("chords/glass_cable_choir.corrosion-preset", 0, 3.021),
-    ("chords/plate_bow_pad.corrosion-preset", 0, 13.62),
-    ("chords/sheet_bow_organ.corrosion-preset", 0, 0.5459),
-    ("chords/warm_cable_strings.corrosion-preset", 0, 2.333),
-    ("chords/soft_plate_strings.corrosion-preset", 0, 13.8),
-    ("chords/sheet_bow_shimmer.corrosion-preset", 0, 0.5062),
-    ("chords/cable_echo_pad.corrosion-preset", 0, 2.823),
-    ("chords/rosin_cable_ensemble.corrosion-preset", 0, 3.063),
-    ("chords/beam_bow_chorale.corrosion-preset", 0, 9.994),
-    ("chords/cable_spring_pad.corrosion-preset", 0, 2.454),
-    ("chords/sheet_spring_organ.corrosion-preset", 0, 0.5737),
+    ("chords/bowed_cable_pad.corrosion-preset", 0, 2.984),
+    ("chords/glass_cable_choir.corrosion-preset", 0, 5.012),
+    ("chords/plate_bow_pad.corrosion-preset", 0, 21.42),
+    ("chords/sheet_bow_organ.corrosion-preset", 0, 0.5492),
+    ("chords/warm_cable_strings.corrosion-preset", 0, 2.929),
+    ("chords/soft_plate_strings.corrosion-preset", 0, 21.6),
+    ("chords/sheet_bow_shimmer.corrosion-preset", 0, 0.5055),
+    ("chords/cable_echo_pad.corrosion-preset", 0, 3.721),
+    ("chords/rosin_cable_ensemble.corrosion-preset", 0, 5.11),
+    ("chords/beam_bow_chorale.corrosion-preset", 0, 17.38),
+    ("chords/cable_spring_pad.corrosion-preset", 0, 3.07),
+    ("chords/sheet_spring_organ.corrosion-preset", 0, 0.5707),
     ("drones/smokestack_hum.corrosion-preset", 0, 0.2499),
-    ("drones/grinding_beam.corrosion-preset", 0, 0.2272),
+    ("drones/grinding_beam.corrosion-preset", 0, 0.2271),
     ("drones/tank_breath.corrosion-preset", 0, 0.2689),
-    ("drones/bowed_beam_drone.corrosion-preset", 0, 0.2983),
-    ("drones/spring_bow_drone.corrosion-preset", 0, 0.3214),
+    ("drones/bowed_beam_drone.corrosion-preset", 0, 0.2787),
+    ("drones/spring_bow_drone.corrosion-preset", 0, 0.3102),
     ("drones/cog_hum_drone.corrosion-preset", 0, 0.2217),
-    ("drones/chain_drag_drone.corrosion-preset", 0, 0.6985),
+    ("drones/chain_drag_drone.corrosion-preset", 0, 1.213),
     ("drones/plate_tension_swell.corrosion-preset", 0, 0.2606),
-    ("drones/sheet_bow_drone.corrosion-preset", 0, 0.2719),
-    ("drones/cable_scrape_drone.corrosion-preset", 0, 0.2232),
+    ("drones/sheet_bow_drone.corrosion-preset", 0, 0.2725),
+    ("drones/cable_scrape_drone.corrosion-preset", 0, 0.2234),
     ("drones/particle_rain_tank.corrosion-preset", 0, 0.251),
     ("drones/pipe_wind_drone.corrosion-preset", 0, 0.238),
     ("percussion/plate_snare_crack.corrosion-preset", 0, 0.8937),
@@ -78,7 +78,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     ("experimental/bow/plate.corrosion-preset", 0, 0.4825),
     ("experimental/bow/tank.corrosion-preset", 0, 1.984),
     ("experimental/bow/chain.corrosion-preset", 0, 2.562),
-    ("experimental/bow/i_beam.corrosion-preset", 0, 0.7098),
+    ("experimental/bow/i_beam.corrosion-preset", 0, 0.7208),
     ("experimental/bow/taut_cable.corrosion-preset", 1, 31.4),
     ("experimental/bow/coil_spring.corrosion-preset", 0, 6.469),
     ("experimental/bow/sheet_metal.corrosion-preset", 0, 0.3667),
@@ -323,7 +323,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/heavy_grinding/plate.corrosion-preset",
         0,
-        2.628,
+        2.624,
     ),
     (
         "experimental/heavy_grinding/tank.corrosion-preset",
@@ -338,12 +338,12 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/heavy_grinding/i_beam.corrosion-preset",
         0,
-        1.058,
+        1.059,
     ),
     (
         "experimental/heavy_grinding/taut_cable.corrosion-preset",
         0,
-        1.494,
+        1.486,
     ),
     (
         "experimental/heavy_grinding/coil_spring.corrosion-preset",
@@ -353,7 +353,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/heavy_grinding/sheet_metal.corrosion-preset",
         0,
-        0.3027,
+        0.3021,
     ),
     (
         "experimental/heavy_grinding/industrial_cog.corrosion-preset",
@@ -368,7 +368,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/corrugated_drag/plate.corrosion-preset",
         0,
-        49.56,
+        50.37,
     ),
     (
         "experimental/corrugated_drag/tank.corrosion-preset",
@@ -388,7 +388,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/corrugated_drag/taut_cable.corrosion-preset",
         0,
-        0.9109,
+        1.09,
     ),
     (
         "experimental/corrugated_drag/coil_spring.corrosion-preset",
@@ -405,7 +405,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
         0,
         0.2563,
     ),
-    ("experimental/tension_rise/pipe.corrosion-preset", 0, 1.594),
+    ("experimental/tension_rise/pipe.corrosion-preset", 0, 1.595),
     (
         "experimental/tension_rise/plate.corrosion-preset",
         0,
@@ -416,7 +416,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/tension_rise/i_beam.corrosion-preset",
         0,
-        0.4129,
+        0.4123,
     ),
     (
         "experimental/tension_rise/taut_cable.corrosion-preset",
@@ -431,7 +431,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/tension_rise/sheet_metal.corrosion-preset",
         0,
-        0.5913,
+        0.7084,
     ),
     (
         "experimental/tension_rise/industrial_cog.corrosion-preset",

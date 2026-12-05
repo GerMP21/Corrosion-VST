@@ -603,60 +603,60 @@
     },
     {
       "file": "params/loop_mode/min.opus",
-      "gain_db": -5.8,
-      "peak_db": -13.1,
+      "gain_db": -2.6,
+      "peak_db": -9.9,
       "ref": "param:loop_mode:min",
-      "rms_db": -31.8,
+      "rms_db": -28.6,
       "seconds": 2.8,
       "set": "param:loop_mode",
       "source": "loop_mode = 0"
     },
     {
       "file": "params/loop_mode/mid.opus",
-      "gain_db": -5.8,
-      "peak_db": -10.9,
+      "gain_db": -2.6,
+      "peak_db": -7.8,
       "ref": "param:loop_mode:mid",
       "rms_db": -17.7,
-      "seconds": 3.9,
+      "seconds": 3.7,
       "set": "param:loop_mode",
       "source": "loop_mode = 1"
     },
     {
       "file": "params/loop_mode/max.opus",
-      "gain_db": -5.8,
-      "peak_db": -10.9,
+      "gain_db": -2.6,
+      "peak_db": -7.8,
       "ref": "param:loop_mode:max",
       "rms_db": -17.7,
-      "seconds": 3.9,
+      "seconds": 3.7,
       "set": "param:loop_mode",
       "source": "loop_mode = 2"
     },
     {
       "file": "params/loop_start_stage/min.opus",
-      "gain_db": -5.8,
-      "peak_db": -10.6,
+      "gain_db": -2.6,
+      "peak_db": -7.3,
       "ref": "param:loop_start_stage:min",
-      "rms_db": -16.2,
+      "rms_db": -13.1,
       "seconds": 4.0,
       "set": "param:loop_start_stage",
       "source": "loop_start_stage = 0"
     },
     {
       "file": "params/loop_start_stage/mid.opus",
-      "gain_db": -5.8,
-      "peak_db": -10.9,
+      "gain_db": -2.6,
+      "peak_db": -7.8,
       "ref": "param:loop_start_stage:mid",
       "rms_db": -17.7,
-      "seconds": 3.9,
+      "seconds": 3.7,
       "set": "param:loop_start_stage",
       "source": "loop_start_stage = 3"
     },
     {
       "file": "params/loop_start_stage/max.opus",
-      "gain_db": -5.8,
-      "peak_db": -13.1,
+      "gain_db": -2.6,
+      "peak_db": -9.9,
       "ref": "param:loop_start_stage:max",
-      "rms_db": -31.8,
+      "rms_db": -28.6,
       "seconds": 2.8,
       "set": "param:loop_start_stage",
       "source": "loop_start_stage = 5"
@@ -686,8 +686,8 @@
       "gain_db": 4.2,
       "peak_db": -1.0,
       "ref": "param:loop_end_stage:max",
-      "rms_db": -7.8,
-      "seconds": 3.9,
+      "rms_db": -10.9,
+      "seconds": 3.7,
       "set": "param:loop_end_stage",
       "source": "loop_end_stage = 5"
     },
@@ -4606,7 +4606,7 @@
     {
       "file": "exciter-presets/heavy-grinding.opus",
       "gain_db": 0.1,
-      "peak_db": -16.1,
+      "peak_db": -16.0,
       "ref": "set:exciter-presets:Heavy Grinding",
       "rms_db": -17.7,
       "seconds": 4.0,
@@ -4615,8 +4615,8 @@
     },
     {
       "file": "exciter-presets/corrugated-drag.opus",
-      "gain_db": -3.5,
-      "peak_db": -10.7,
+      "gain_db": -7.9,
+      "peak_db": -10.1,
       "ref": "set:exciter-presets:Corrugated Drag",
       "rms_db": -17.7,
       "seconds": 3.3,
@@ -4625,7 +4625,7 @@
     },
     {
       "file": "exciter-presets/tension-rise.opus",
-      "gain_db": 1.7,
+      "gain_db": 1.6,
       "peak_db": -13.1,
       "ref": "set:exciter-presets:Tension Rise",
       "rms_db": -17.7,
@@ -4705,8 +4705,8 @@
     },
     {
       "file": "object-presets/chain.opus",
-      "gain_db": -3.5,
-      "peak_db": -10.7,
+      "gain_db": -7.9,
+      "peak_db": -10.1,
       "ref": "set:object-presets:Chain",
       "rms_db": -17.7,
       "seconds": 3.3,
@@ -4896,7 +4896,7 @@
     {
       "file": "recipes/industrial-drone/after.opus",
       "gain_db": -0.1,
-      "peak_db": -15.2,
+      "peak_db": -14.9,
       "ref": "set:recipes:industrial-drone:after",
       "rms_db": -18.0,
       "seconds": 5.5,
@@ -4985,20 +4985,20 @@
     },
     {
       "file": "recipes/spring-pad/before.opus",
-      "gain_db": 8.1,
-      "peak_db": -4.6,
+      "gain_db": 12.1,
+      "peak_db": -1.1,
       "ref": "set:recipes:spring-pad:before",
-      "rms_db": -17.7,
+      "rms_db": -18.1,
       "seconds": 4.0,
       "set": "set:recipes:spring-pad",
       "source": "preset Bowed Cable Pad (before)"
     },
     {
       "file": "recipes/spring-pad/after.opus",
-      "gain_db": 8.1,
-      "peak_db": -4.2,
+      "gain_db": 12.1,
+      "peak_db": -1.0,
       "ref": "set:recipes:spring-pad:after",
-      "rms_db": -18.1,
+      "rms_db": -18.0,
       "seconds": 4.0,
       "set": "set:recipes:spring-pad",
       "source": "preset Bowed Cable Pad (after)"
@@ -5048,7 +5048,7 @@
       "gain_db": -0.7,
       "peak_db": -1.0,
       "ref": "set:recipes:gentle-release:before",
-      "rms_db": -18.0,
+      "rms_db": -18.2,
       "seconds": 5.5,
       "set": "set:recipes:gentle-release",
       "source": "preset Corrugated Drag · Plate (before)"
@@ -5058,7 +5058,7 @@
       "gain_db": -0.7,
       "peak_db": -1.0,
       "ref": "set:recipes:gentle-release:after",
-      "rms_db": -17.9,
+      "rms_db": -18.0,
       "seconds": 5.5,
       "set": "set:recipes:gentle-release",
       "source": "preset Corrugated Drag · Plate (after)"
@@ -5085,18 +5085,18 @@
     },
     {
       "file": "demos/chords.opus",
-      "gain_db": 15.6,
-      "peak_db": -1.5,
+      "gain_db": 16.4,
+      "peak_db": -1.0,
       "ref": "set:demos:chords",
-      "rms_db": -17.7,
+      "rms_db": -21.0,
       "seconds": 5.9,
       "set": "set:demos:chords",
       "source": "preset Glass Cable Choir (chords)"
     },
     {
       "file": "demos/drones.opus",
-      "gain_db": 0.1,
-      "peak_db": -13.3,
+      "gain_db": -0.1,
+      "peak_db": -13.9,
       "ref": "set:demos:drones",
       "rms_db": -17.7,
       "seconds": 7.5,
@@ -5114,7 +5114,7 @@
       "source": "preset Cog Tick (percussion)"
     }
   ],
-  "fingerprint": "921770679ec89115",
+  "fingerprint": "658e957778cba1e6",
   "generator_commit": "c32b4b0",
   "sample_rate": 48000
 }

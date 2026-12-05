@@ -82,3 +82,35 @@ None: no parameter changes meaning, so saved state loads as before; the sound of
 - C (no forced loop): Grinding Beam loses its pulse (flat Sustain, −0.3 dB); Bowed Beam Drone drops to −29.5 dB (the bow sits nearly still, as the Internals page says); Chain Drag Drone is identical, because the preset loops itself.
 - A Tonal Forward loop (`experimental/bow/plate`, step 0.012) loses its step at every length, −0.1 dB.
 
+
+### Choice (2026-12-05)
+
+**A, a 2 ms glide on every loop restart** (maintainer, after the clips). `LOOP_RESTART_GLIDE` = 0.002 s in `src/dsp/envelopes/mod.rs`, a duration (96 samples at 48 kHz, 88 at 44.1 kHz, 384 at 192 kHz). Linear, from the level at the restart to the restart stage's start level; the stage then runs from its start as before. A restart with no level change takes no glide (bit-identical to the jump). A note-off during a glide releases from the glide's level.
+
+*As built:* the glide is a sub-state of the restarted stage (`glide_left`, `glide_len`, `glide_from`, `glide_to` on `MSEG`), checked first in `process_sample`; `trigger` and `release` end it. PingPong uses the same restart (it loops 3 → 4 forward today), so it glides too. The test-only switches that served the clips are gone (the Drone override is unconditional again); `MSEG::set_restart_glide` stays `#[cfg(test)]` to compare against a jump.
+
+### Tests
+
+Red on the jump (glide 0), green at 2 ms:
+- `loop_restart_glides_to_the_peak`: the default Forward 3 → 4 loop rises over 96 samples, largest step ≤ 0.5 / 96.
+- `the_restart_glide_lasts_the_same_time_at_every_rate`: 44.1, 48, 96 and 192 kHz.
+- `release_during_a_glide_starts_from_the_glide_level`: step at note-off < 0.01; Idle within 0.1 s + 512 samples.
+- `drone_loop_restart_has_no_step` (plugin): a held Drone Bow note on a Plate rises 0.5 → 0.75 over 2–20 ms, largest step ≤ 0.25 / rise length.
+
+Green before and after: `a_restart_without_a_level_change_is_unchanged`, `every_loop_configuration_is_bounded`, `default_and_drone_loops_never_hit_transition_cap`, `drone_mode_forces_mseg_loop_on`.
+
+`loop_output_matches_golden` re-captured (gnu and musl agree): Forward, Forward at v = 0.3, PingPong and the scrape envelope (which loops) changed; loop Off kept its hash.
+
+### Presets
+
+Re-levelled at their committed seed tries, base vs change on musl (the files that differ between the two runs; the rest kept as committed): 28 presets, the Drone-mode folders and the experimental exciters whose generator loops.
+- Bowed chords got quieter before re-levelling: Output +2.0 to +4.8 dB (Beam Bow Chorale +4.8, Rosin Cable Ensemble +4.5, Glass Cable Choir +4.4, Plate Bow Pad / Soft Plate Strings +3.9, cable pads +2.0 to +2.4); the sheet-metal chords moved ≤ 0.05 dB. As in the clips, the step's kick re-gripped the bow each pulse; with the glide the bow drives the object less hard.
+- Drones: Chain Drag Drone +4.8 dB (at C4; the clips' C3 showed −0.5 dB), Bowed Beam Drone −0.6, Spring Bow Drone −0.3, the rest ≤ 0.02 dB.
+- Experimental: Corrugated Drag on Taut Cable and Tension Rise on Sheet Metal +1.6 dB, the others ≤ 0.14 dB.
+- **Beam Bow Chorale re-voiced:** with the glide the I-Beam's inharmonic mode near 2.56 kHz came back (31.2 cents off the series, over the 15-cent bound) at every bow speed up to 0.6; 0.65 passes at the edge, 0.7 passes with margin at the same sustain (−4.0 dB at 2 s). `exciter_speed` 0.6 → 0.7. To be checked by ear.
+- No kit moved (kit pads never loop by default and Kit mode doesn't force the loop).
+- Bank tests (24) pass; `generated_bank_equals_the_files_on_disk` passes.
+
+### Guide clips
+
+22 of 511 WAVs differ between base and change; those 22 re-encoded: the Chords and Drones home demos, the Corrugated Drag, Heavy Grinding, Stiff Point Scrape and Tension Rise exciter presets, the Chain object preset, the 9 loop parameter clips (loop mode, start, end), and the Gentle Release, Industrial Drone and Spring Pad recipes (before and after). `clips.json`: new fingerprint and the loop clips' gains.

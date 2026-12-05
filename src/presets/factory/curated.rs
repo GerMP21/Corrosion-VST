@@ -535,7 +535,10 @@ fn chords() -> Vec<Preset> {
                 // default speed brought up the beam's inharmonic mode near
                 // 2.56 kHz (37.8 cents off the series); at 0.6 the chord
                 // stays harmonic at the same level (maintainer, by ear).
-                p.extra.exciter_speed = 0.6;
+                // The loop restart's glide (`decide-drone-loop-step`) brought
+                // the mode back below 0.65 (31 cents); 0.7 keeps the chord
+                // harmonic with margin, sustain unchanged (−4.0 dB at 2 s).
+                p.extra.exciter_speed = 0.7;
             },
         ),
         // Cable pad through the spring reverb.

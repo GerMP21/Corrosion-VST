@@ -54,7 +54,8 @@ pub struct MSEG {
     env_amount: f32,
 
     /// Length of the glide a loop restart takes from the current level to
-    /// the restart stage's start level, in seconds (0: a jump).
+    /// the restart stage's start level, in seconds (`LOOP_RESTART_GLIDE`;
+    /// tests set 0 to compare with a jump).
     restart_glide: f32,
     /// Samples left in a running restart glide, its length, and its ends.
     glide_left: u32,
@@ -67,24 +68,12 @@ pub struct MSEG {
     peak_transitions: usize,
 }
 
-#[cfg(test)]
-thread_local! {
-    /// Test-only (`decide-drone-loop-step` A/B): the restart glide, in
-    /// seconds, of envelopes created on this thread.
-    pub(crate) static RESTART_GLIDE_DEFAULT: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
-}
-
-/// The restart glide new envelopes get.
-fn default_restart_glide() -> f32 {
-    #[cfg(test)]
-    {
-        RESTART_GLIDE_DEFAULT.with(|g| g.get())
-    }
-    #[cfg(not(test))]
-    {
-        0.0
-    }
-}
+/// How long a loop restart takes to reach the restart stage's start level,
+/// in seconds. A jump there was a one-sample step in the force (0.25 at the
+/// defaults, every pulse of a Drone note); 2 ms removes it without changing
+/// the pulse (chosen by ear, `decide-drone-loop-step`). A duration, so the
+/// same in seconds at every rate.
+pub(crate) const LOOP_RESTART_GLIDE: f32 = 0.002;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Individual envelope stages.
@@ -142,7 +131,7 @@ impl MSEG {
             dt: 1.0 / 48_000.0,
             velocity_scale: 1.0,
             env_amount: 1.0,
-            restart_glide: default_restart_glide(),
+            restart_glide: LOOP_RESTART_GLIDE,
             glide_left: 0,
             glide_len: 0,
             glide_from: 0.0,
@@ -291,6 +280,12 @@ impl MSEG {
     /// leaves margin. A loop region whose stages all have zero length stops
     /// here instead of spinning.
     const MAX_TRANSITIONS: usize = 8;
+
+    /// Test-only: the restart glide in seconds (0 restores the old jump).
+    #[cfg(test)]
+    pub(crate) fn set_restart_glide(&mut self, seconds: f32) {
+        self.restart_glide = seconds;
+    }
 
     /// Process one sample and return the envelope level.
     pub fn process_sample(&mut self) -> f32 {
@@ -548,7 +543,10 @@ mod tests {
     /// Re-captured again when Release started ramping from the current level
     /// instead of the sustain level: only the looping cases changed, since
     /// they release mid-Decay; loop Off releases from Sustain and kept its
-    /// hash.
+    /// hash. Re-captured for `decide-drone-loop-step`, when a loop restart
+    /// started gliding to the peak over `LOOP_RESTART_GLIDE` (2 ms) instead
+    /// of jumping: every looping case changed (the scrape envelope loops
+    /// too); loop Off kept its hash.
     ///
     /// Linux only: `powf` comes from the platform's libm, and Windows and
     /// macOS round it differently (`extend-ci-windows-linux-macos`, CI
@@ -572,10 +570,10 @@ mod tests {
         ];
         let golden = [
             0x6545_734c_fe98_dcb4_u64,
-            0xd903_68da_df52_8eb3,
-            0x67c9_5244_0a15_cb77,
-            0xdb6d_60e5_9cfa_29e9,
-            0xd903_68da_df52_8eb3,
+            0xabbc_8e4a_20c9_eaa9,
+            0xbfd9_63fc_3663_580e,
+            0x46e6_69a5_9149_01a0,
+            0xabbc_8e4a_20c9_eaa9,
         ];
         for ((name, mseg, velocity), expected) in cases.into_iter().zip(golden) {
             assert_eq!(
@@ -901,6 +899,107 @@ mod tests {
                 mseg.peak_transitions
             );
         }
+    }
+
+    /// Largest one-sample change and the longest run of rising samples
+    /// between `from` and `to` (in samples) of `mseg`'s output.
+    fn step_and_rise(mseg: &mut MSEG, from: usize, to: usize) -> (f32, usize) {
+        let (mut prev, mut step, mut run, mut longest) = (0.0f32, 0.0f32, 0usize, 0usize);
+        for i in 0..to {
+            let x = mseg.process_sample();
+            if i > from {
+                step = step.max((x - prev).abs());
+                if x > prev {
+                    run += 1;
+                    longest = longest.max(run);
+                } else {
+                    run = 0;
+                }
+            }
+            prev = x;
+        }
+        (step, longest)
+    }
+
+    /// "A loop restart has no step": the default Forward 3 → 4 loop returns
+    /// from the sustain level to the peak over the glide, never in one
+    /// sample.
+    #[test]
+    fn loop_restart_glides_to_the_peak() {
+        let mut mseg = configured(LoopMode::Forward, 3, 4);
+        mseg.set_sample_rate(48_000.0);
+        mseg.trigger(1.0);
+        let (step, rise) = step_and_rise(&mut mseg, 24_000, 144_000);
+        let len = (LOOP_RESTART_GLIDE * 48_000.0).round() as usize;
+        assert!(
+            (96..=960).contains(&rise),
+            "the return to the peak took {rise} samples (2–20 ms is 96–960)"
+        );
+        assert_eq!(rise, len, "the rise is the glide");
+        let bound = (1.0 - 0.5) / len as f32 * 1.0001;
+        assert!(step <= bound, "largest step {step} (bound {bound})");
+    }
+
+    #[test]
+    fn the_restart_glide_lasts_the_same_time_at_every_rate() {
+        for rate in [44_100.0f32, 48_000.0, 96_000.0, 192_000.0] {
+            let mut mseg = configured(LoopMode::Forward, 3, 4);
+            mseg.set_sample_rate(rate);
+            mseg.trigger(1.0);
+            let (_, rise) = step_and_rise(&mut mseg, (rate * 0.5) as usize, (rate * 2.0) as usize);
+            let expected = (LOOP_RESTART_GLIDE * rate).round() as usize;
+            assert_eq!(rise, expected, "{rate} Hz");
+        }
+    }
+
+    /// "Release during a glide": Release starts where the glide is, with no
+    /// step, and the envelope still ends on time.
+    #[test]
+    fn release_during_a_glide_starts_from_the_glide_level() {
+        let mut mseg = configured(LoopMode::Forward, 3, 4);
+        mseg.set_sample_rate(48_000.0);
+        mseg.trigger(1.0);
+        let mut prev = 0.0;
+        for _ in 0..96_000 {
+            prev = mseg.process_sample();
+        }
+        // Run to the middle of the next restart glide.
+        let mut guard = 0;
+        while !(mseg.glide_left > 0 && mseg.glide_left <= mseg.glide_len / 2) {
+            prev = mseg.process_sample();
+            guard += 1;
+            assert!(guard < 96_000, "no restart glide within 2 s");
+        }
+        let level = mseg.current_level();
+        assert!(level > 0.5 && level < 1.0, "mid-glide level {level}");
+        mseg.release();
+        let after = mseg.process_sample();
+        assert!(
+            (after - prev).abs() < 0.01,
+            "release stepped from {prev} to {after}"
+        );
+        // Release time 0.1 s plus one 512-sample buffer.
+        for _ in 0..(4_800 + 512) {
+            mseg.process_sample();
+        }
+        assert!(!mseg.is_active(), "still {:?}", mseg.stage());
+    }
+
+    /// "Loops without a level change": a restart whose start level is the
+    /// current level renders exactly as a jump did.
+    #[test]
+    fn a_restart_without_a_level_change_is_unchanged() {
+        let flat = || {
+            let mut m = configured(LoopMode::Forward, 3, 4);
+            m.set_stage_levels(0.1, 0.6, 0.6, 0.0);
+            m
+        };
+        let mut jump = flat();
+        jump.set_restart_glide(0.0);
+        assert_eq!(
+            output_hash(flat(), 0.8, 3.0, 1.0),
+            output_hash(jump, 0.8, 3.0, 1.0)
+        );
     }
 
     #[test]

@@ -593,13 +593,6 @@ pub(crate) struct NoteSetup {
     pub controls: VoiceControls,
 }
 
-#[cfg(test)]
-thread_local! {
-    /// Test-only (`decide-drone-loop-step` A/B, option C): `false` stops
-    /// Drone mode from forcing the MSEG's Decay → Sustain loop.
-    static DRONE_FORCES_LOOP: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-}
-
 /// The note setup `params` give for `object` in `play_mode`.
 pub(crate) fn note_setup(
     params: &CorrosionParams,
@@ -750,11 +743,7 @@ pub(crate) fn note_setup(
     // Drone mode forces the MSEG loop ON between decay (stage 3) and
     // sustain (stage 4) so friction voices ring indefinitely until
     // note-off. Hit-style families retain their one-shot envelope.
-    #[cfg(test)]
-    let drone_forces_loop = DRONE_FORCES_LOOP.with(|f| f.get());
-    #[cfg(not(test))]
-    let drone_forces_loop = true;
-    if matches!(play_mode, PlayMode::Drone) && drone_forces_loop {
+    if matches!(play_mode, PlayMode::Drone) {
         controls.loop_mode = 1; // Forward loop
         controls.loop_start_stage = 3;
         controls.loop_end_stage = 4;
@@ -2351,6 +2340,65 @@ mod tests {
             );
             prev = delay;
         }
+    }
+
+    /// "Drone's forced loop at the defaults": a held Bow note on a Plate
+    /// returns from the sustain level (0.5) to the peak (0.75) over the
+    /// restart glide (2–20 ms), never in one sample.
+    #[test]
+    fn drone_loop_restart_has_no_step() {
+        use crate::params::{play_mode_param, PlayMode};
+
+        let mut plugin = Corrosion::default();
+        let params = Arc::get_mut(&mut plugin.params).unwrap();
+        params.play_mode = play_mode_param(PlayMode::Drone.to_int());
+        params.exciter = crate::params::exciter_param(1);
+        params.object = crate::params::object_param(crate::params::Object::Plate.to_int());
+        handle_note_event(
+            &mut plugin,
+            NoteEvent::NoteOn {
+                timing: 0,
+                voice_id: None,
+                channel: 0,
+                note: 60,
+                velocity: 1.0,
+            },
+        );
+        let voice = plugin
+            .voice_manager
+            .voices_for_test()
+            .iter()
+            .find(|v| v.is_rendering())
+            .expect("voice should be active");
+        let mut mseg = voice.mseg_for_test().clone();
+        let sr = 48_000usize;
+        let env: Vec<f32> = (0..3 * sr).map(|_| mseg.process_sample()).collect();
+        let held = &env[sr / 2..];
+        let (lo, hi) = held
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+        assert!(
+            (lo - 0.5).abs() < 0.01 && (hi - 0.75).abs() < 0.01,
+            "range {lo}..{hi}"
+        );
+        let (mut run, mut longest, mut shortest, mut step) = (0usize, 0usize, usize::MAX, 0.0f32);
+        for w in held.windows(2) {
+            step = step.max((w[1] - w[0]).abs());
+            if w[1] > w[0] {
+                run += 1;
+            } else if run > 0 {
+                longest = longest.max(run);
+                shortest = shortest.min(run);
+                run = 0;
+            }
+        }
+        assert!(longest > 0, "no restart in 2.5 s");
+        assert!(
+            shortest >= sr / 500 && longest <= sr / 50,
+            "returns to the peak took {shortest}..{longest} samples (2–20 ms)"
+        );
+        let bound = (hi - lo) / shortest as f32 * 1.001;
+        assert!(step <= bound, "largest step {step} (bound {bound})");
     }
 
     #[test]
@@ -5089,182 +5137,6 @@ mod quality_and_held_notes_tests {
                 fresh_count(to, 60),
                 "the note after the switch doesn't have quality {to}'s count"
             );
-        }
-    }
-}
-
-/// `decide-drone-loop-step`: renders the current loop restart (a jump),
-/// restart glides of 2, 5 and 10 ms (option A) and Drone without its forced
-/// loop (option C) from one build, for the maintainer to choose by ear.
-#[cfg(test)]
-mod drone_loop_ab {
-    use super::{note_setup, DRONE_FORCES_LOOP};
-    use crate::dsp::envelopes::{LoopMode, MSEG, RESTART_GLIDE_DEFAULT};
-    use crate::offline::{OfflineNote, PresetRenderer};
-    use crate::params::PlayMode;
-    use crate::presets::Preset;
-    use std::path::{Path, PathBuf};
-
-    const SR: u32 = 48_000;
-
-    fn with_option<T>(glide: f32, forced: bool, f: impl FnOnce() -> T) -> T {
-        let g = RESTART_GLIDE_DEFAULT.with(|c| c.replace(glide));
-        let d = DRONE_FORCES_LOOP.with(|c| c.replace(forced));
-        let out = f();
-        RESTART_GLIDE_DEFAULT.with(|c| c.set(g));
-        DRONE_FORCES_LOOP.with(|c| c.set(d));
-        out
-    }
-
-    fn write_wav(path: &Path, frames: &[(f32, f32)]) {
-        let mut data = Vec::with_capacity(frames.len() * 8);
-        for &(l, r) in frames {
-            data.extend_from_slice(&l.to_le_bytes());
-            data.extend_from_slice(&r.to_le_bytes());
-        }
-        let mut wav = Vec::with_capacity(44 + data.len());
-        wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
-        wav.extend_from_slice(b"WAVEfmt ");
-        wav.extend_from_slice(&16u32.to_le_bytes());
-        wav.extend_from_slice(&3u16.to_le_bytes());
-        wav.extend_from_slice(&2u16.to_le_bytes());
-        wav.extend_from_slice(&SR.to_le_bytes());
-        wav.extend_from_slice(&(SR * 8).to_le_bytes());
-        wav.extend_from_slice(&8u16.to_le_bytes());
-        wav.extend_from_slice(&32u16.to_le_bytes());
-        wav.extend_from_slice(b"data");
-        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        wav.extend_from_slice(&data);
-        std::fs::write(path, wav).unwrap();
-    }
-
-    fn factory(rel: &str) -> Preset {
-        Preset::load(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("presets/factory")
-                .join(format!("{rel}.corrosion-preset")),
-        )
-        .expect("load preset")
-    }
-
-    /// The force envelope a C4 velocity-100 note of `preset` gets, as the
-    /// voice builds it, over `seconds` with the gate held.
-    fn envelope(preset: &Preset, seconds: f32) -> Vec<f32> {
-        let params = preset.clone().into_params();
-        let play_mode = PlayMode::from_int(preset.play_mode);
-        let c = note_setup(&params, preset.object, play_mode).controls;
-        let mut m = MSEG::new();
-        m.set_sample_rate(SR as f32);
-        m.set_stage_times(
-            c.mseg_onset,
-            c.mseg_attack,
-            c.mseg_hold,
-            c.mseg_decay,
-            c.mseg_release,
-        );
-        let peak = (0.5 + c.velocity_to_peak.clamp(0.0, 1.0) * 0.5).clamp(0.0, 1.0);
-        m.set_stage_levels(c.mseg_onset_level, peak, c.mseg_sustain, 0.0);
-        m.set_curves(
-            c.curve_tension,
-            c.curve_tension,
-            c.curve_tension,
-            c.curve_tension,
-        );
-        let mode = match c.loop_mode {
-            1 => LoopMode::Forward,
-            2 => LoopMode::PingPong,
-            _ => LoopMode::Off,
-        };
-        m.set_loop(mode, c.loop_start_stage as u8, c.loop_end_stage as u8);
-        m.set_velocity_response(c.velocity_to_level, c.velocity_to_time);
-        m.set_env_amount(c.env_amount);
-        m.set_global_time_scale(c.global_time_scale);
-        m.trigger(100.0 / 127.0);
-        (0..(seconds * SR as f32) as usize)
-            .map(|_| m.process_sample())
-            .collect()
-    }
-
-    /// Largest one-sample step after the first 0.5 s, the envelope's range
-    /// over the held part, and the mean distance between upward restarts.
-    fn envelope_stats(env: &[f32]) -> (f32, f32, f32) {
-        let held = &env[SR as usize / 2..];
-        let step = held
-            .windows(2)
-            .fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
-        let (lo, hi) = held
-            .iter()
-            .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
-        // Upward crossings of the midpoint, one per pulse.
-        let mid = (lo + hi) * 0.5;
-        let starts: Vec<usize> = held
-            .windows(2)
-            .enumerate()
-            .filter(|(_, w)| w[0] < mid && w[1] >= mid)
-            .map(|(i, _)| i)
-            .collect();
-        let period = if starts.len() > 1 && hi - lo > 1e-4 {
-            (starts[starts.len() - 1] - starts[0]) as f32 / (starts.len() - 1) as f32 / SR as f32
-        } else {
-            0.0
-        };
-        (step, hi - lo, period)
-    }
-
-    #[test]
-    #[ignore]
-    fn render_drone_loop_ab() {
-        let dir = std::env::var_os("CORROSION_LOOP_AB_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| std::env::temp_dir().join("corrosion-loop-ab"));
-        std::fs::create_dir_all(&dir).unwrap();
-        println!("WAVs in {}", dir.display());
-        println!("| clip | option | largest env step | env range (held) | pulse period s | out RMS dBFS |");
-        println!("|---|---|---|---|---|---|");
-        let options: [(&str, f32, bool); 5] = [
-            ("today", 0.0, true),
-            ("A-2ms", 0.002, true),
-            ("A-5ms", 0.005, true),
-            ("A-10ms", 0.010, true),
-            ("C-no-forced-loop", 0.0, false),
-        ];
-        for rel in [
-            "drones/grinding_beam",
-            "drones/bowed_beam_drone",
-            "drones/chain_drag_drone",
-            "experimental/bow/plate",
-        ] {
-            let preset = factory(rel);
-            let name = rel.replace('/', "-");
-            for (label, glide, forced) in options {
-                if label.starts_with('C') && preset.play_mode != 2 {
-                    continue;
-                }
-                let (env, out) = with_option(glide, forced, || {
-                    let notes = [
-                        OfflineNote::on(0, 48, 100.0 / 127.0),
-                        OfflineNote::off(7 * SR as usize, 48),
-                    ];
-                    (
-                        envelope(&preset, 7.0),
-                        PresetRenderer::new(&preset)
-                            .render(&notes, SR, 8 * SR as usize)
-                            .output,
-                    )
-                });
-                let (step, range, period) = envelope_stats(&env);
-                let rms = out
-                    .iter()
-                    .map(|&(l, r)| f64::from(l * l + r * r) / 2.0)
-                    .sum::<f64>()
-                    / out.len() as f64;
-                write_wav(&dir.join(format!("{name}-{label}.wav")), &out);
-                println!(
-                    "| {name} | {label} | {step:.4} | {range:.3} | {period:.3} | {:.1} |",
-                    10.0 * rms.log10()
-                );
-            }
         }
     }
 }

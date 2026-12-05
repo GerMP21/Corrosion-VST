@@ -1632,6 +1632,12 @@ impl Voice {
         self.mseg.is_loop_enabled()
     }
 
+    /// The voice's force envelope, as note-on configured it.
+    #[cfg(test)]
+    pub(crate) fn mseg_for_test(&self) -> &crate::dsp::envelopes::MSEG {
+        &self.mseg
+    }
+
     /// Track the host sample rate, re-deriving per-sample constants when it
     /// changes. Cheap when unchanged (one comparison). Called every sample
     /// while the voice renders, and by `VoiceManager::set_sample_rate` for
