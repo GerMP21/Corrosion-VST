@@ -155,7 +155,7 @@
     }
   },
   "env_amount": {
-    "help": "Escala la fuerza de la envolvente de fricción. Más bajo suena más flojo, y 0 silencia los excitadores de fricción."
+    "help": "Cuánto da forma la envolvente de fricción a la fuerza. A 0 el excitador empuja de forma constante; a 1 sigue la envolvente."
   },
   "env_attack": {
     "help": "Tiempo que tarda la nota en llegar a su nivel máximo. Más alto entra más despacio."

@@ -65,6 +65,11 @@ pub struct MSEG {
     /// Ping-Pong: the loop region is playing backward.
     loop_backward: bool,
 
+    /// Test-only: Env Amount as the old output gain instead of the blend,
+    /// to prove Env Amount 1 renders as before.
+    #[cfg(test)]
+    legacy_env_gain: bool,
+
     /// Most stage transitions resolved in a single sample since creation.
     #[cfg(test)]
     peak_transitions: usize,
@@ -139,6 +144,8 @@ impl MSEG {
             glide_from: 0.0,
             glide_to: 0.0,
             loop_backward: false,
+            #[cfg(test)]
+            legacy_env_gain: false,
             #[cfg(test)]
             peak_transitions: 0,
         }
@@ -267,13 +274,16 @@ impl MSEG {
         self.glide_left = 0;
         self.loop_backward = false;
         if self.stage != Stage::Idle && self.stage != Stage::Release {
-            self.release_level = self.current_level;
+            // Release ramps from the shaped level, so the blend's flat share
+            // fades with the envelope instead of stepping away.
+            self.release_level = self.shaped(self.current_level);
             self.stage = Stage::Release;
             self.stage_time = 0.0;
         }
     }
 
-    /// Set the final output amount.
+    /// Set Env Amount, the envelope's depth: at 1 the output follows the
+    /// stages, at 0 it is a flat push (`shaped`).
     pub fn set_env_amount(&mut self, amount: f32) {
         self.env_amount = amount.clamp(0.0, 1.0);
     }
@@ -388,15 +398,47 @@ impl MSEG {
         }
     }
 
-    /// Apply velocity as a pure gain: `level · ((1 − vtl) + vtl · velocity_scale)`.
+    /// Shape `level` by Env Amount, then apply velocity as a pure gain:
+    /// `shaped · ((1 − vtl) + vtl · velocity_scale)`.
     ///
-    /// A zero level stays silent at any velocity. The previous formula,
-    /// `0.5 + (level − 0.5)·velocity_scale·vtl + level·(1 − vtl)`, left a
-    /// floor under low-velocity notes and stepped to 0 when Release ended
-    /// (review C4).
+    /// At Env Amount 1 a zero level stays silent at any velocity. The
+    /// previous velocity formula, `0.5 + (level − 0.5)·velocity_scale·vtl +
+    /// level·(1 − vtl)`, left a floor under low-velocity notes and stepped
+    /// to 0 when Release ended (review C4). Release and Idle use `level` as
+    /// it is: Release ramps from the shaped level stored at note-off.
     fn velocity_scaled(&self, level: f32) -> f32 {
         let gain = (1.0 - self.velocity_to_level) + self.velocity_to_level * self.velocity_scale;
-        (level * gain).clamp(0.0, 1.0) * self.env_amount
+        #[cfg(test)]
+        if self.legacy_env_gain {
+            return (level * gain).clamp(0.0, 1.0) * self.env_amount;
+        }
+        let shaped = match self.stage {
+            Stage::Release | Stage::Idle => level,
+            _ => self.shaped(level),
+        };
+        (shaped * gain).clamp(0.0, 1.0)
+    }
+
+    /// Env Amount's blend of a stage level with a flat gate: the envelope at
+    /// Env Amount 1 (exactly `level`), a steady push at 0.
+    fn shaped(&self, level: f32) -> f32 {
+        #[cfg(test)]
+        if self.legacy_env_gain {
+            return level;
+        }
+        let a = self.env_amount;
+        a * level + (1.0 - a) * self.flat_gate()
+    }
+
+    /// The flat gate Env Amount blends toward: it rises with the Onset stage
+    /// (so a flat push doesn't start with a step), then stays at 1 while the
+    /// key is held.
+    fn flat_gate(&self) -> f32 {
+        match self.stage {
+            Stage::Idle => 0.0,
+            Stage::Onset if self.t_onset > 0.0 => (self.stage_time / self.t_onset).clamp(0.0, 1.0),
+            _ => 1.0,
+        }
     }
 
     /// Whether the current stage has run its course and should hand over.
@@ -722,7 +764,8 @@ mod tests {
     }
 
     /// At velocity 1.0 the gain is exactly 1 for any `velocity_to_level`,
-    /// so the output is the stage level times `env_amount`.
+    /// so after Onset the held output is `env_amount · level + (1 −
+    /// env_amount)`, and Release ramps the level from there.
     #[test]
     fn full_velocity_gives_the_stage_level() {
         for vtl in [0.0, 0.3, 0.7, 1.0] {
@@ -736,12 +779,89 @@ mod tests {
                     mseg.release();
                 }
                 let out = mseg.process_sample();
-                let expected = if mseg.stage() == Stage::Idle {
-                    0.0
-                } else {
-                    mseg.current_level() * 0.8
+                let level = mseg.current_level();
+                let expected = match mseg.stage() {
+                    Stage::Onset => continue,
+                    Stage::Idle => 0.0,
+                    Stage::Release => level,
+                    _ => 0.8 * level + (1.0 - 0.8),
                 };
                 assert_eq!(out, expected, "vtl {vtl}, sample {i}");
+            }
+        }
+    }
+
+    /// "Flat share at zero level": with a zero sustain level, the held
+    /// output is the flat share `1 − env_amount`.
+    #[test]
+    fn flat_share_at_zero_level() {
+        let mut mseg = MSEG::new();
+        mseg.set_stage_levels(0.1, 1.0, 0.0, 0.0);
+        mseg.set_velocity_response(0.0, 0.0);
+        mseg.set_env_amount(0.25);
+        let mut mseg = held_into_sustain(mseg, 0.3);
+        for _ in 0..4_800 {
+            assert_eq!(mseg.process_sample(), 0.75);
+        }
+    }
+
+    /// "Env Amount 0 plays a flat push": the held output rises with Onset,
+    /// stays at the velocity gain, and fades over Release without a step.
+    #[test]
+    fn env_amount_zero_is_a_flat_push() {
+        let mut mseg = MSEG::new();
+        mseg.set_velocity_response(0.0, 0.0);
+        mseg.set_env_amount(0.0);
+        mseg.set_sample_rate(48_000.0);
+        mseg.trigger(0.8);
+        let mut prev = 0.0f32;
+        for i in 0..96_000 {
+            let x = mseg.process_sample();
+            if mseg.stage() == Stage::Onset {
+                assert!(x >= prev && x <= 1.0, "onset sample {i}: {x}");
+            } else {
+                assert_eq!(x, 1.0, "held sample {i} in {:?}", mseg.stage());
+            }
+            prev = x;
+        }
+        mseg.release();
+        let mut largest = 0.0f32;
+        let mut samples = 0;
+        while mseg.is_active() {
+            let x = mseg.process_sample();
+            largest = largest.max((x - prev).abs());
+            prev = x;
+            samples += 1;
+            assert!(samples <= 4_800 + 512, "still {:?}", mseg.stage());
+        }
+        assert_eq!(prev, 0.0);
+        assert!(largest <= 1.0 / 4_800.0 * 1.01, "release step {largest}");
+    }
+
+    /// Decision 2: at Env Amount 1 the blend renders exactly as the old
+    /// gain, for every loop mode, start and end, held and released.
+    #[test]
+    fn env_amount_one_matches_the_gain_law() {
+        for mode in [LoopMode::Off, LoopMode::Forward, LoopMode::PingPong] {
+            for start in 0..=5 {
+                for end in 0..=5 {
+                    let run = |legacy: bool| {
+                        let mut m = configured(mode, start, end);
+                        m.legacy_env_gain = legacy;
+                        m.set_env_amount(1.0);
+                        m.set_sample_rate(48_000.0);
+                        m.trigger(0.7);
+                        (0..72_000)
+                            .map(|i| {
+                                if i == 48_000 {
+                                    m.release();
+                                }
+                                m.process_sample().to_bits()
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                    assert!(run(false) == run(true), "{mode:?} {start}->{end}");
+                }
             }
         }
     }
@@ -758,13 +878,17 @@ mod tests {
 
     #[test]
     fn velocity_scales_level_multiplicatively() {
-        // velocity_scale = 0.5 + v/2, so full level at velocity 0 is half,
-        // then scaled by env_amount.
+        // velocity_scale = 0.5 + v/2, so full level at velocity 0 is half.
         let mut mseg = MSEG::new();
         mseg.set_stage_levels(0.1, 1.0, 1.0, 0.0);
+        let mut mseg = held_into_sustain(mseg, 0.0);
+        assert_eq!(mseg.process_sample(), 0.5);
+        // Env Amount blends before the velocity gain: (0.8·0.5 + 0.2)·0.5.
+        let mut mseg = MSEG::new();
+        mseg.set_stage_levels(0.1, 1.0, 0.5, 0.0);
         mseg.set_env_amount(0.8);
         let mut mseg = held_into_sustain(mseg, 0.0);
-        assert_eq!(mseg.process_sample(), 0.5 * 0.8);
+        assert!((mseg.process_sample() - 0.3).abs() < 1e-7);
     }
 
     #[test]

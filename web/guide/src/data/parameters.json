@@ -1745,7 +1745,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Scales the friction envelope's force. Lower is quieter, and 0 silences the friction exciters.",
+          "help": "How much the friction envelope shapes the force. At 0 the exciter pushes steadily; at 1 it follows the envelope.",
           "label": "Env Amount",
           "shown": "always"
         }

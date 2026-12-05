@@ -5045,20 +5045,20 @@
     },
     {
       "file": "recipes/gentle-release/before.opus",
-      "gain_db": -0.7,
-      "peak_db": -1.0,
+      "gain_db": -2.6,
+      "peak_db": -2.9,
       "ref": "set:recipes:gentle-release:before",
-      "rms_db": -18.2,
+      "rms_db": -17.7,
       "seconds": 5.5,
       "set": "set:recipes:gentle-release",
       "source": "preset Corrugated Drag · Plate (before)"
     },
     {
       "file": "recipes/gentle-release/after.opus",
-      "gain_db": -0.7,
-      "peak_db": -1.0,
+      "gain_db": -2.6,
+      "peak_db": -2.9,
       "ref": "set:recipes:gentle-release:after",
-      "rms_db": -18.0,
+      "rms_db": -17.6,
       "seconds": 5.5,
       "set": "set:recipes:gentle-release",
       "source": "preset Corrugated Drag · Plate (after)"
@@ -5114,7 +5114,7 @@
       "source": "preset Cog Tick (percussion)"
     }
   ],
-  "fingerprint": "658e957778cba1e6",
+  "fingerprint": "fac5bde595f1a308",
   "generator_commit": "c32b4b0",
   "sample_rate": 48000
 }

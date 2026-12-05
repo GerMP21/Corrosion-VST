@@ -23,6 +23,8 @@ See proposal.md for why. Current code (`dev`, 2026-11-26):
 
 ### 1. Keep or blend (decide by ear)
 
+*As built (2026-12-05):* **blend** (maintainer, after the clips). As designed: `shaped = a · level + (1 − a) · g` before the velocity gain, `g` the Onset ramp then 1, `release_level` stores the shaped value and Release/Idle use the level as it is. The old law stays behind `MSEG::legacy_env_gain` (`#[cfg(test)]`) for the bit-identity test. The generator's Env Amount range (0.5–1) is unchanged; widening it to 0–1 is left to the maintainer.
+
 - **Recommended: blend.** The envelope's shaped level becomes `a · level + (1 − a) · g`, where `g` is a flat gate: it rises with the Onset stage (so a note doesn't start with a step; progress of Onset from 0 to 1, or 1 at once if Onset is 0) and is 1 from then on while the key is held. At note-off `release_level` stores the shaped value, and Release ramps from it to 0 as today, so the release rules (`Release starts from the current level`, `Release ends without a step`) still hold. Velocity gain is applied after the blend.
 - **Alternative: keep.** The spec delta is replaced by one ADDED requirement, "Env Amount scales the friction force, and 0 silences it" (scenario: a Bow note at Env Amount 0 renders all zeros), the change sets nothing else, and the backlog item closes as decided.
 
@@ -80,4 +82,18 @@ No parameter changes range or default; no migration. User state below Env Amount
 - At 0.5: today −6 dB from 1 (a gain); the blend +3.2 / +7.1 dB.
 - `bow/tank` (0.53) +8.3 dB under the blend; `stiff_point_scrape/sheet_metal` (0.56) within 0.1 dB. The seeder would re-level the 45 experimental friction presets below 1 to the target.
 - The default patch's note-off tail is louder than its held part under both laws: that is the Release snap (`add-release-snap`), not this change.
+
+### Implementation (2026-12-05)
+
+Tests, red on the gain law, green on the blend: `flat_share_at_zero_level` (0.75 at Env Amount 0.25), `env_amount_zero_is_a_flat_push` (held output 1.0 after Onset at Vel To Level 0, Release within 0.1 s + 512 samples, no step over one sample's slope), `full_velocity_gives_the_stage_level` and `velocity_scales_level_multiplicatively` (rewritten for the blend: (0.8 · 0.5 + 0.2) · 0.5 = 0.3), and `bow_at_env_amount_zero_is_audible` (plugin: Bow · Plate C4 at Env Amount 0 within 12 dB of 1, force > 0.1 while held, idle within MSEG Release + 512 samples). Reference, passing on both: `env_amount_one_matches_the_gain_law` (every loop mode × start × end, held and released, bit for bit). `loop_output_matches_golden` unchanged.
+
+`print_48k_exciter_render_hashes`: all 16 exciters identical to a clean worktree (Env Amount 1).
+
+Presets: reseeded at committed tries, base vs change on musl: exactly the 45 experimental friction presets below Env Amount 1 moved, all to a lower Output (the blend is louder below 1): 30 by less than 3 dB, and bow/taut_cable -21.7, corrugated_drag/pipe -11.4, stiff_point_scrape/tank -11.0, bow/coil_spring -10.9, tension_rise/tank -10.6, bow/i_beam -8.8, bow/tank -8.4, stiff_point_scrape/chain -6.3, stiff_point_scrape/coil_spring -4.9, stiff_point_scrape/industrial_cog -4.7, corrugated_drag/coil_spring -4.4, stiff_point_scrape/pipe -3.9, corrugated_drag/plate -3.6, corrugated_drag/taut_cable -3.5, bow/chain -3.1 dB. All pass the floor and the bank tests; no curated preset or kit moved.
+
+Clips: 2 of 511 differ and were re-encoded, the Gentle Release recipe (Corrugated Drag · Plate, Env Amount 0.718), before and after. **Found:** the Env Amount clip row (and the five other Gesture Modifiers) render on the guide's base patch, Hand Strike, which ignores them: their min, mid and max clips are identical (−17.7 dB RMS each), before and after this change. Their controls are `Shown::Always`; `scope-gesture-modifiers` makes them `Family(Friction)`, which moves their clips onto Bow (`fixed_setup`). Task 4.2's "the minimum now has sound" is true but shows nothing until then.
+
+Help: "How much the friction envelope shapes the force. At 0 the exciter pushes steadily; at 1 it follows the envelope." Guide data exported, Spanish entry updated.
+
+`cargo fmt --check`, clippy `-D warnings`, `cargo test --workspace --no-default-features` (579 lib tests), `cargo test --lib` (661), `no_alloc` pass.
 

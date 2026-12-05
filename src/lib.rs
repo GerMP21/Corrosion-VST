@@ -2342,6 +2342,81 @@ mod tests {
         }
     }
 
+    /// "Bow at Env Amount 0": a held Bow note on a Plate sounds (within
+    /// 12 dB of Env Amount 1) instead of going silent, and its force reaches
+    /// zero within MSEG Release plus one buffer after the note-off.
+    #[test]
+    fn bow_at_env_amount_zero_is_audible() {
+        use crate::offline::{OfflineNote, PresetRenderer};
+        use crate::params::Object;
+        use crate::presets::Preset;
+
+        let sr = 48_000usize;
+        let render = |amount: f32| {
+            let mut p = Preset::from_params("bow", &crate::params::CorrosionParams::default());
+            p.exciter = 1;
+            p.object = Object::Plate;
+            p.extra.env_amount = amount;
+            let notes = [
+                OfflineNote::on(0, 60, 100.0 / 127.0),
+                OfflineNote::off(2 * sr, 60),
+            ];
+            let out = PresetRenderer::new(&p)
+                .render(&notes, sr as u32, 2 * sr)
+                .output;
+            let held = &out[sr / 10..];
+            10.0 * (held
+                .iter()
+                .map(|&(l, r)| f64::from(l * l + r * r) / 2.0)
+                .sum::<f64>()
+                / held.len() as f64
+                + 1e-20)
+                .log10()
+        };
+        let (flat, full) = (render(0.0), render(1.0));
+        assert!(flat > -80.0, "Env Amount 0 is silent ({flat:.1} dBFS)");
+        assert!(
+            (flat - full).abs() <= 12.0,
+            "Env Amount 0 {flat:.1} vs 1 {full:.1} dBFS"
+        );
+
+        let mut plugin = Corrosion::default();
+        let params = Arc::get_mut(&mut plugin.params).unwrap();
+        params.exciter = crate::params::exciter_param(1);
+        params.env_amount = crate::params::env_amount_param(0.0);
+        let release = params.mseg_release.value();
+        handle_note_event(
+            &mut plugin,
+            NoteEvent::NoteOn {
+                timing: 0,
+                voice_id: None,
+                channel: 0,
+                note: 60,
+                velocity: 100.0 / 127.0,
+            },
+        );
+        let voice = plugin
+            .voice_manager
+            .voices_for_test()
+            .iter()
+            .find(|v| v.is_rendering())
+            .expect("voice should be active");
+        let mut mseg = voice.mseg_for_test().clone();
+        let held: Vec<f32> = (0..2 * sr).map(|_| mseg.process_sample()).collect();
+        assert!(
+            held[sr..].iter().all(|&x| x > 0.1),
+            "the force stopped while held"
+        );
+        mseg.release();
+        let limit = (release * sr as f32) as usize + 512;
+        let mut n = 0;
+        while mseg.is_active() {
+            mseg.process_sample();
+            n += 1;
+            assert!(n <= limit, "force still running {n} samples after note-off");
+        }
+    }
+
     /// "Drone's forced loop at the defaults": a held Bow note on a Plate
     /// returns from the sustain level (0.5) to the peak (0.75) over the
     /// restart glide (2–20 ms), never in one sample.

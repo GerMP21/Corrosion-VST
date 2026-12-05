@@ -18,7 +18,7 @@ When the envelope's current stage level is 0 and Env Amount is 1, its output SHA
 - **THEN** every output sample during sustain is 0.75
 
 ### Requirement: Velocity scales level multiplicatively
-While the gate is held, the output SHALL equal `(env_amount · level + (1 − env_amount)) · ((1 − velocity_to_level) + velocity_to_level · velocity_scale)`, where `velocity_scale = 0.5 + velocity / 2` for normalized velocity in [0, 1]. After the gate closes, the output SHALL follow the Release stage from the value it had at the gate's closing.
+While the gate is held, after the Onset stage, the output SHALL equal `(env_amount · level + (1 − env_amount)) · ((1 − velocity_to_level) + velocity_to_level · velocity_scale)` (during Onset the flat share rises with the stage, from 0), where `velocity_scale = 0.5 + velocity / 2` for normalized velocity in [0, 1]. After the gate closes, the output SHALL follow the Release stage from the value it had at the gate's closing.
 
 #### Scenario: Half-scale at velocity zero
 - **WHEN** `velocity_to_level` is 1, the velocity is 0, Env Amount is 1, and the current level is 1.0
@@ -26,7 +26,7 @@ While the gate is held, the output SHALL equal `(env_amount · level + (1 − en
 
 #### Scenario: Full velocity gives the stage level
 - **WHEN** the velocity is 1.0
-- **THEN** the output equals `env_amount · level + (1 − env_amount)` exactly, for any `velocity_to_level`
+- **THEN** after the Onset stage the output equals `env_amount · level + (1 − env_amount)` exactly, for any `velocity_to_level`
 
 ## ADDED Requirements
 

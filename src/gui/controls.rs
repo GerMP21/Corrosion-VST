@@ -1070,7 +1070,7 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         "onset lvl" => "Level of the friction envelope's onset stage. Higher starts the note stronger.",
         "sustain time" => "How long the friction envelope sustains in Drone and looped modes. Higher sustains longer.",
         "friction decay" => "Decay time of the friction envelope. Higher fades the friction slower.",
-        "env amount" => "Scales the friction envelope's force. Lower is quieter, and 0 silences the friction exciters.",
+        "env amount" => "How much the friction envelope shapes the force. At 0 the exciter pushes steadily; at 1 it follows the envelope.",
         "vel to peak" => "Peak level of the friction envelope, from half to full. Higher gives a stronger attack over the sustain.",
         "vel to level" => "How much velocity changes the friction envelope's level. Higher makes soft notes quieter, down to half.",
         "vel to time" => "How much soft notes slow the friction envelope. Higher makes soft notes slower than hard ones.",
