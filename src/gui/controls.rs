@@ -1070,7 +1070,7 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         "onset lvl" => "Level of the friction envelope's onset stage. Higher starts the note stronger.",
         "sustain time" => "How long the friction envelope sustains in Drone and looped modes. Higher sustains longer.",
         "friction decay" => "Decay time of the friction envelope. Higher fades the friction slower.",
-        "env amount" => "Scales the friction envelope's force. Lower is quieter, and 0 silences the friction exciters.",
+        "env amount" => "How much the friction envelope shapes the force. At 0 the exciter pushes steadily; at 1 it follows the envelope.",
         "vel to peak" => "Peak level of the friction envelope, from half to full. Higher gives a stronger attack over the sustain.",
         "vel to level" => "How much velocity changes the friction envelope's level. Higher makes soft notes quieter, down to half.",
         "vel to time" => "How much soft notes slow the friction envelope. Higher makes soft notes slower than hard ones.",
@@ -1085,7 +1085,7 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         "chaos" => "How much the Lorenz attractor modulates the drive. Higher makes the distortion move unpredictably.",
         "chassis mat" => "Material of the body that resonates with the sound. Changes the body's tone.",
         "chassis vol" => "Size of the body. Higher gives lower, slightly louder resonances.",
-        "spread" => "Stereo spread of the image. Higher sounds wider.",
+        "spread" => "Widens the mix: higher raises its side signal, up to twice as wide at the top. 0 leaves the image as it is.",
         "proximity" => "How close the listener sits. Higher sounds nearer and fuller.",
         "amount" => "Mix of the Space effect. Higher sounds wetter.",
         "factory size" => "Size of the factory room. Higher gives a longer, bigger reverb.",
@@ -1150,12 +1150,14 @@ pub(crate) fn selector_help(label: &str, selected: &str) -> &'static str {
             "Turns peaks down smoothly ahead of time. Adds about 1 ms of latency."
         }
         ("loop", "Off") => "The envelope plays once.",
-        ("loop", "Forward") => "The envelope jumps back to the Start stage each time it reaches the End stage.",
+        ("loop", "Forward") => {
+            "Each time the envelope reaches the End stage it swings back to the Start stage in 2 ms and plays on."
+        }
         ("loop", "Ping-Pong") => {
-            "For now the same as Forward from stage 3 to 4, whatever Start and End say."
+            "The envelope plays from Start up to End, then backward down to Start, and again, with no jump."
         }
         ("start", _) => "The stage where the envelope loop begins.",
-        ("end", _) => "Reaching this stage sends the loop back to Start.",
+        ("end", _) => "Reaching this stage sends the loop back toward Start.",
         ("scale", _) => "Size of the editor window.",
         _ => "",
     }

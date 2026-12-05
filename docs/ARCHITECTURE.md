@@ -190,7 +190,7 @@ MIDI Note Event
    velocity (`get_displacement()` / `get_velocity()`), producing a force.
 4. **Resonator** — force is distributed across modes by strike-position
    coefficients and the coupling blend, then each second-order mode is advanced.
-5. **Damage rattle** — amplitude-gated noise injected when `damage > 0`.
+5. **Damage rattle** — amplitude-gated noise injected when `damage > 0`; in the stereo path each channel draws its own noise at the same gain (`m17-decorrelate-damage-rattle`, 2026-12-05), the mono path one stream.
 6. **Velocity highpass boost** — velocity-scaled spectral lift.
 7. **Clamp + denormal flush** — output bounded to [-1, 1]; `DENORMAL_FLUSH` trick.
 8. **Peak-hold / tail tracking** — drives voice stealing and tail deactivation
@@ -566,6 +566,75 @@ default keeps that level, so default notes are bit-identical
 host state (`Plugin::filter_state`) without Onset Level get
 `legacy_onset_level(mseg_onset)`, the level they had.
 
+The MSEG's Forward loops (a preset's own, and the Forward Decay → Sustain loop
+that Drone mode forces on every friction note in `note_setup`) restart their
+start stage **through a glide**
+(`decide-drone-loop-step`, 2026-12-05, review R6; option A at 2 ms, chosen by
+ear by the maintainer). A restarted stage starts at its own start level (Decay
+at the peak, Attack at Onset Level), and the MSEG used to jump there in one
+sample: a step of 0.25 at the defaults (Sustain 0.5 → peak 0.75; 0.223 in the
+force of the Drone presets at velocity 100), every pulse of a Drone note,
+heard as a click at each pulse. Now `advance_stage` starts a linear glide from
+the current level to that start level over `LOOP_RESTART_GLIDE` = 2 ms, a
+duration (96 samples at 48 kHz, 88 at 44.1 kHz, 384 at 192 kHz; Global Time
+and Vel To Time don't scale it), then the stage runs from its start as before.
+Largest step on the Drone presets 0.223 → 0.0023; the pulse keeps its rate
+and depth, and its period grows by the glide (0.305 → 0.307 s at the Drone
+defaults). A restart with no level change takes no glide and is bit-identical
+to the jump; a note-off during a glide releases from the glide's level.
+Rejected by ear: 5 and 10 ms glides, which let the bow or drag settle between
+pulses (Chain Drag Drone −6.7 / −9.7 dB, Bowed Beam Drone −0.7 / −4.0 dB), and
+dropping Drone's forced loop (a held bow sits nearly still: Bowed Beam Drone
+−16.5 → −29.5 dBFS). 28 presets re-levelled at their committed seed tries (bowed chords
++2.0 to +4.8 dB of Output, Chain Drag Drone +4.8 dB); Beam Bow Chorale's bow
+speed 0.6 → 0.7 so its chord stays harmonic (an I-Beam mode near 2.56 kHz came
+back 31 cents off the series at 0.6); no kit moved; 22 guide clips re-encoded;
+`loop_output_matches_golden` re-captured (loop Off kept its hash). Not
+BREAKING: no parameter changes meaning, looped notes sound slightly different.
+Tests: `loop_restart_glides_to_the_peak`,
+`the_restart_glide_lasts_the_same_time_at_every_rate`,
+`release_during_a_glide_starts_from_the_glide_level`,
+`a_restart_without_a_level_change_is_unchanged`,
+`drone_loop_restart_has_no_step`.
+
+Loop Mode **PingPong** plays the loop region forward, then backward, then
+forward again while the gate is held (`mseg-pingpong-loop`, 2026-12-05; the
+maintainer chose "implement" over removing the mode, after A/B clips). It used
+to ignore Loop Start and Loop End and loop Decay → Sustain exactly like Forward
+3 → 4. Now it plays the stages from Loop Start up to the one before Loop End,
+then the same stages in reverse order, each played backward: mirrored in time,
+from its end level to its start level over its own time and curve. A
+`loop_backward` flag on `MSEG` (cleared by `trigger` and `release`) makes
+`process_sample` use `1 − progress`, and `advance_stage` walks the region with
+`next_stage` / `previous_stage`; each turn repeats the boundary stage
+(`s → … → e−1 → (e−1)← → … → s← → s`), so it turns where the levels already
+meet: no jump, no restart, no glide. The default 3 → 4 region is a triangle
+between the peak and MSEG Sustain, one MSEG Decay per slope; 1 → 3 swings
+Attack and Hold and never enters Decay or Sustain while held. Same numbering,
+clamping (0 acts as 1, 5 as 4) and empty region (start ≥ end, as Off) as
+Forward; release from a backward stage ramps from the current level; the
+`MAX_TRANSITIONS` cap still bounds zero-length regions. Off and Forward are
+bit-identical (their `loop_output_matches_golden` rows kept their hashes; the
+`pingpong` row was re-pinned). Drone mode still forces Forward 3 → 4, so
+PingPong never runs there, and only the friction exciters run the MSEG.
+A/B renders (C4 held 6 s at velocity 100, full post chain, 48 kHz, against the
+old Forward 3 → 4 loop): the **default Bow patch with PingPong 3 → 4 drops
+17 dB** (−11.4 → −28.6 dBFS) and pulses hard (largest 10 ms level change
+7.4 → 25.4 dB), because the triangle never kicks the bow back to the peak at
+once and the bow stalls on the slow way up (the physics of Drone without its
+forced loop); with 1 → 3 it is 1.8 dB louder (−9.6 dBFS) and flutters
+(about 0.14 s per cycle at the default MSEG Attack and Hold). Of the 9
+friction presets that store PingPong (all experimental), 3 are in Drone mode
+and render identically; the 6 Tonal ones move −2.2 dB (`bow/tank`) to +0.1 dB
+over 6 s, and the reseed moved two stored levels (`heavy_grinding/plate`
++0.10 dB, `heavy_grinding/tank` 0.00 dB): the rest reach their first turn
+after the seeder's 2 s floor render. One guide clip re-encoded
+(`params/loop_mode/max`). Not BREAKING: same parameter, range and values; old
+projects and presets with PingPong play the new loop. Tests:
+`default_pingpong_is_a_triangle`, `pingpong_honours_start_and_end`,
+`pingpong_differs_from_forward`, `degenerate_pingpong_matches_loop_off`,
+`pingpong_releases_from_a_backward_stage`.
+
 The per-exciter DSP models implement the formulas in
 `docs/original-specs/exciter-algorithms.md` (Kelvin–Voigt, Hertzian contact,
 micro-bouncing, Poisson impulse clusters, Stribeck friction, etc.).
@@ -808,7 +877,7 @@ note.
 | Thickness | stiffness `√(1 + (t−0.5)·0.15·n²)` raises/inharmonicizes partials |
 | Heat | pitch drop (`·(1 − heat·0.05)`), spectral darkening (`gain /= 1 + heat·2·w^1.5`, `decay /= 1 + heat·0.5·w`) and a thermal warble (pitch dynamic, up to about ±8 cents at Heat 1, two LFOs at 0.37 and 0.83 Hz) |
 | Sludge | mass loading `f·√(1/(1+sludge))` + broadband damping |
-| Damage | mode splitting into detuned pairs, driven by a saturating amount `3·(1 − e^(−d/3))` so the fundamental keeps its note and no decay reaches zero, + amplitude-gated rattle (in the voice) |
+| Damage | mode splitting into detuned pairs, driven by a saturating amount `3·(1 − e^(−d/3))` so the fundamental keeps its note and no decay reaches zero, + amplitude-gated rattle (in the voice; independent noise per channel in the stereo path since `m17-decorrelate-damage-rattle`; it sits 47–60 dB under the note) |
 
 Velocity expressiveness (force `V^1.5`, brightness, decay) is applied in the
 exciters and envelope velocity response.
@@ -838,9 +907,9 @@ Stage summary (as implemented):
 | Stage | Reality |
 |---|---|
 | Ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit (`LadderFilter` in `ladder_filter.rs`; named `WdfLadderFilter` / `wdf_filter.rs` until `fix-internals-wiki-findings`). With Component Tolerance on and the cutoff and resonance still, the drifted `tan` is refreshed every 4 samples (every 50 ms window within 0.046 dB of a per-sample refresh; 16 moved one window 0.119 dB; `trim-post-chain-per-sample-work`, review O3) |
-| Lorenz drive | real Lorenz attractor state used as a mild gain modulator + soft tube curve. Bias Starvation starves the input gain to 0.3 while the attractor's `z` is above `38 − 22·starvation` (starved about 5 % of the time at 0.1, 87 % at 1, switching at every value), through a 5 ms one-pole follower so it sags rather than clicks; at 0 the stage is bit-identical to no starvation (`m06-m09-smooth-starvation-and-oversample-clipper`) |
+| Lorenz drive | real Lorenz attractor state used as a mild gain modulator + soft tube curve. The tube curve is linear to 0.5, then `0.5 + u/(1 + u²)` (`u = |x| − 0.5`): it peaks at 1.0 for an input of 1.5 and folds back to 0.845 at 3 and 0.712 at the ±5 clamp. The fold is intended: the maintainer kept it by ear over a monotonic `tanh` shoulder (`decide-lorenz-foldback`, 2026-12-04, review R8), and `tube_curve_folds_back_as_documented` pins it. It aliases, because the drive runs at the host rate. Only chords or a hot input reach it: no factory preset passes 1.5 with a single note (bank peak 1.12; at velocity 127, 206 of 214 presets render identically with the monotonic curve). Bias Starvation starves the input gain to 0.3 while the attractor's `z` is above `38 − 22·starvation` (starved about 5 % of the time at 0.1, 87 % at 1, switching at every value), through a 5 ms one-pole follower so it sags rather than clicks; at 0 the stage is bit-identical to no starvation (`m06-m09-smooth-starvation-and-oversample-clipper`) |
 | FEM body | 8 fixed modal resonators — not a finite-element mesh. Per-mode constants precomputed when Material, Volume or the rate change, bit-identical to the old per-sample arithmetic; at BODY 0 (target and smoothed) the body isn't run and its ringing is cleared, so raising BODY starts it from rest (−36 dB difference in the first 50 ms on a held note, inaudible by the maintainer's ear; `trim-post-chain-per-sample-work`, review O2) |
-| HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping (steps 0.2 / 0.5 at 48 kHz, rate-converted with `rate::smoother` since `rate-invariant-spread-and-ridge-wrap`, bit-identical at 48 kHz), plus the undelayed side, then crossfeed — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
+| HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping (steps 0.2 / 0.5 at 48 kHz, rate-converted with `rate::smoother` since `rate-invariant-spread-and-ridge-wrap`, bit-identical at 48 kHz), levelled ×1/0.65 so the mono low end keeps its level at the default proximity, plus the undelayed side ×(1 + Width), no crossfeed (`widen-hrtf-spread`, 2026-12-05; before it the side fell as `(1 − w/2)(1 − 0.6w)` and Spread narrowed) — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
 | Factory reverb | 4 comb + 2 allpass (Schroeder) per channel — not 3D FDTD. Stereo tail from the mono sum since `smooth-quality-switch-and-stereo-factory` (review O10, maintainer's choice by ear): the right channel's combs and all-passes run 48 samples (1 ms at 48 kHz) longer, Freeverb style; the left is the old mono room bit for bit. Impulse L/R correlation 0.009 (was 1), wet level within 0.02 dB, right T30 +3 % |
 | Delay-length glides | Echo Delay Time (and the synced division), Factory Size and Spring Tank Size glide instead of jumping (`glide-delay-length-controls`, review O5): a 50 ms one-pole on the delay (or on Size / Tank, for the longest comb or the tank line), capped at one sample per sample, so the read head runs between 0× and 2× real time (tape-like, at most an octave of pitch while moving); read through the echo's Hermite or linear interpolation (combs, spring) while moving, and snapped to the exact whole-sample delay within 1e-3 samples, so static renders are bit-identical (checked at 44.1 / 48 / 96 kHz against a clean tree, and by stored libm-free hashes). Glide state in `f64` (an `f32` one-pole stalls a few samples short). The Factory combs and the Spring line became full-buffer rings read at `write − delay`. Size and Tank's wet gain follows the glide. The first value after `new`/`reset`/a rate change applies at once. (Until `trim-post-chain-per-sample-work` the plugin re-sent the rate every block, which re-primed the glides, so in the plugin they jumped at the next block; fixed there.) Glide vs a 30 ms two-head crossfade judged by ear for the echo: glide (maintainer, 2026-12-02). Post-chain benchmarks within noise (0.99–1.05×). |
 | Space Mode / Space Amount | only the selected processor runs; a mode change crossfades the outgoing and incoming wets linearly over 20 ms, then clears the outgoing processor's buffers, so no tail is cut and none replays when the mode is chosen again; Space Amount goes through BODY's 20 ms one-pole; both snap on their first set after `new`/`reset` (`smooth-space-and-width`, review R1/R2). Clearing the Echo in one go costs about 57 µs in its block. The spread fades from dry to processed over Spread Width 0–0.05 with its delay and filters always running (R3); bit-identical from 0.05 up, and the bank's 214 renders are unchanged |
@@ -855,8 +924,13 @@ Stage summary (as implemented):
 clipper's oversampling changes at once; each voice's mode count is taken at
 note-on (`VoiceControls.mode_count_scale`), so sounding notes keep theirs until
 they end. Switching Eco ↔ Render mid-note therefore changes the clipper
-immediately and the modal density only for new notes. Rebuilding held notes'
-banks on a mode change is a possible later change, not done.
+immediately and the modal density only for new notes. This is kept by choice
+(maintainer, 2026-12-04, `m14-quality-reaches-held-notes`): a prototype that
+faded a held note's extra modes out on a downward switch cut a 16-voice drone's
+render time from 0.301 s to 0.188 s per 2 s, but changed Chain's timbre (−16 dB
+difference) while Pipe and I-Beam didn't change audibly (−50 to −54 dB); it was
+removed. `held_notes_keep_their_mode_count_on_a_quality_change` pins the
+behaviour.
 
 | Mode | Clipper | Clips from | Alias, 5 kHz at 2× ceiling | Delay at 1 kHz |
 |---|---|---|---|---|

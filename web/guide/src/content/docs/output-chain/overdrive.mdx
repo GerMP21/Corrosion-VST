@@ -23,6 +23,14 @@ How hard the Lorenz drive saturates, from <Data param="drive_amount" field="min"
 
 **Tip:** distortion adds partials, and metal already has plenty. If a driven sound turns to mush, pull **Cutoff** down a little, or use less drive and more **Asymmetry** on the diode stage for a cleaner kind of grit.
 
+### When the curve folds back
+
+The tube curve has a quirk, and it's on purpose. Push it hard enough and it doesn't just flatten out like a normal clipper: past a certain point the loudest peaks *fold back down* and come out a little quieter than the peaks just under them. Louder in, slightly quieter out. You hear that as a coarser, more broken edge on the hottest moments. Some of those extra harmonics land above what the sample rate can hold and fold back as [aliasing](/wiki/glossary/#aliasing), which is part of that rough edge.
+
+Don't expect it on every patch. A single note never gets the curve that far, not even the default patch with **Drive Amt** and **Chaos** at the maximum and full velocity. No factory preset does it with a single note either. Chords do: six notes stacked at **Drive Amt** 5 sum to enough level to hit the fold on their loudest peaks. Even then the effect is subtle, because the BODY, Space and the diode stage after the drive smooth much of it over.
+
+**Tip:** to go looking for it, hold a big chord at **Drive Amt** 4–5 and turn up **Chaos**: at its peaks the attractor nearly doubles the drive, so the fold comes and goes with the chaos. Want hot chords without that broken edge? Use fewer notes or a lower **Drive Amt**, and let **OUTPUT** bring the level back.
+
 ## Bias Starve
 
 Imagine a circuit whose supply voltage dips now and then: the signal sags, coughs and comes back. That's **Bias Starve**. Whenever the attractor wanders into one region, the drive's input is starved, smoothly rather than with a click, and recovers when the attractor moves on.

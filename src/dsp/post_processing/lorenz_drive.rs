@@ -190,6 +190,13 @@ impl LorenzDrive {
         dry_wet.clamp(-1.0, 1.0)
     }
 
+    /// The tube curve: linear below 0.5, then `0.5 + u/(1 + u²)` with
+    /// `u = |x| − 0.5`. It peaks at 1.0 for an input of 1.5 and then folds
+    /// back on purpose (0.845 at 3, 0.712 at the ±5 clamp): hotter peaks come
+    /// out quieter, with a grittier edge. The fold adds upper harmonics and
+    /// the drive runs at the host rate, so they alias. Kept by ear over a
+    /// monotonic `tanh` shoulder (`decide-lorenz-foldback`, 2026-12-04); no
+    /// factory preset drives the curve past 1.5 with a single note.
     fn tube_saturate(x: f32) -> f32 {
         if x.abs() < 0.5 {
             x
@@ -522,5 +529,38 @@ mod tests {
             chaotic - still >= 3.0,
             "level spread at depth 0: {still:.2} dB, at 1: {chaotic:.2} dB"
         );
+    }
+
+    /// `decide-lorenz-foldback`: the curve folds back above 1.5, as the
+    /// `post-chain-drive` spec states.
+    #[test]
+    fn tube_curve_folds_back_as_documented() {
+        // Linear below the knee.
+        for i in -499..=499 {
+            let x = i as f32 * 0.001;
+            assert_eq!(LorenzDrive::tube_saturate(x), x, "x = {x}");
+        }
+        // Peak 1.0 at 1.5, and nothing larger from 0 to 5.
+        assert_eq!(LorenzDrive::tube_saturate(1.5), 1.0);
+        let max = (0..=500)
+            .map(|i| LorenzDrive::tube_saturate(i as f32 * 0.01))
+            .fold(0.0_f32, f32::max);
+        assert!(max <= 1.0, "max {max}");
+        // Hot inputs fold back.
+        for (x, expected) in [(3.0, 0.845), (5.0, 0.712)] {
+            let y = LorenzDrive::tube_saturate(x);
+            assert!(
+                (y - expected).abs() <= 0.001,
+                "{x} → {y}, expected {expected}"
+            );
+        }
+        // Odd symmetry.
+        for i in 0..=500 {
+            let x = i as f32 * 0.01;
+            assert_eq!(
+                LorenzDrive::tube_saturate(-x),
+                -LorenzDrive::tube_saturate(x)
+            );
+        }
     }
 }

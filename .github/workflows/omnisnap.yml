@@ -1,0 +1,184 @@
+name: Omnisnap report
+
+# Cross-browser layout report for the site (https://omnisnap.org/docs/github-action/):
+# every pull request's site is captured in the browsers of Ubuntu, Windows
+# and macOS, compared against Chrome, and summed up in one comment on the
+# pull request, updated in place on each push. Report-only: it never fails
+# the build.
+#
+# Omnisnap's reusable workflow builds the site inside its `start` command
+# and waits 120 s for it to answer; the site needs a Rust → wasm build
+# (/play/) and the Astro guide (/wiki/), which take longer. So the site is
+# built once here, and each capture job serves the built `web/dist` through
+# Omnisnap's composite action. The merge job follows the reusable workflow's
+# own (report.yml at the same tag).
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omnisnap-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OMNISNAP_VERSION: v0.3.0-rc.1
+
+jobs:
+  build:
+    name: build the site
+    # Like ci's web job: fork pull requests can't build the web app.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_TARGET: x86_64-unknown-linux-gnu
+      CARGO_TARGET_DIR: ${{ github.workspace }}/web/target
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo registry and target dir
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: web
+          workspaces: web
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: web/guide/package-lock.json
+
+      # The same script Cloudflare runs: the web app, the site shell and the
+      # guide, into web/dist.
+      - name: Build the site
+        working-directory: web
+        run: bash scripts/cloudflare-build.sh
+
+      - name: Upload the site
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: web/dist
+          retention-days: 1
+          if-no-files-found: error
+
+  capture:
+    name: capture (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each label ends in -latest: the merge job's artifact pattern relies
+        # on it. macOS carries Safari.
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+
+      - name: Download the site
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: web/dist
+
+      # serve.cjs follows the Workers trailing-slash and 404-page rules, as
+      # in ci's browser checks.
+      - name: Capture
+        uses: GerMP21/Omnisnap/action@v0.3.0-rc.1
+        with:
+          version: ${{ env.OMNISNAP_VERSION }}
+          start: node web/scripts/serve.cjs web/dist 8787
+          wait-on: http://127.0.0.1:8787/
+          pages: |
+            http://127.0.0.1:8787/
+            http://127.0.0.1:8787/play/
+            http://127.0.0.1:8787/wiki/
+            http://127.0.0.1:8787/wiki/es/
+            http://127.0.0.1:8787/wiki/quality/
+          out: omnisnap-${{ matrix.os }}
+          artifact-name: omnisnap-${{ matrix.os }}
+
+  merge:
+    name: merge and comment
+    needs: capture
+    if: always() && needs.capture.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Download the bundles
+        uses: actions/download-artifact@v4
+        with:
+          pattern: omnisnap-*-latest
+          path: bundles
+
+      - name: Get the binary
+        run: |
+          set -euo pipefail
+          base="https://github.com/GerMP21/Omnisnap/releases/download/${OMNISNAP_VERSION}"
+          name="omnisnap_${OMNISNAP_VERSION}_linux_amd64"
+          # SHA256SUMS lists the asset by its own name: verify, then rename.
+          curl -fsSL -o "$name" "$base/$name"
+          curl -fsSL -o SHA256SUMS "$base/SHA256SUMS"
+          sha256sum -c --ignore-missing SHA256SUMS
+          mv "$name" omnisnap
+          chmod +x omnisnap
+
+      - name: Merge
+        run: |
+          set -euo pipefail
+          # The bundle's depth depends on how many artifacts were downloaded,
+          # so look for each summary.json without a depth limit.
+          mapfile -t dirs < <(find bundles -name summary.json -printf '%h\n' | sort)
+          if [ ${#dirs[@]} -eq 0 ]; then
+            echo "::warning::no bundle was produced"
+            exit 0
+          fi
+          ./omnisnap merge "${dirs[@]}" --rename-hosts -o merged
+
+      - name: Render the comment
+        if: hashFiles('merged/summary.json') != ''
+        run: |
+          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          ./omnisnap comment merged --report-url "$run_url" --run-url "$run_url" > merged/comment.md
+
+      - name: Upload the merged report
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnisnap-merged
+          path: merged
+          if-no-files-found: warn
+
+      - name: Post or update the one comment
+        if: hashFiles('merged/summary.json') != ''
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('merged/comment.md', 'utf8');
+            const marker = '<!-- omnisnap-report -->';
+            const {owner, repo} = context.repo;
+            const issue_number = context.issue.number;
+            const list = await github.rest.issues.listComments({owner, repo, issue_number, per_page: 100});
+            const existing = list.data.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({owner, repo, comment_id: existing.id, body});
+            } else {
+              await github.rest.issues.createComment({owner, repo, issue_number, body});
+            }

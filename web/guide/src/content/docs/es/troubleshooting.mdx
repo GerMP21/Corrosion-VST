@@ -42,12 +42,20 @@ Hay a quien le encanta. Para domarlo:
 1. Alarga el **Release** del MSEG, para que el excitador suelte poco a poco. Medio segundo basta en muchos patches; algunos necesitan 2 s (consulta la [receta](/wiki/es/recipes/#domar-una-suelta-fuerte)).
 2. O toca la nota en **Drone** con un Release largo, para un drone que se desvanece en lugar de chasquear.
 
+## Un arco con Ping-Pong se queda bajo
+
+Pones **Loop** en **Ping-Pong** en un sonido de arco o de arrastre, y se hunde en un murmullo que sube y baja a trompicones. Es el arco ahogándose. Ping-Pong vuelve al máximo tan despacio como baja, y un arco (o Corrugated Drag) necesita una subida rápida para volver a agarrar el metal. En el patch por defecto con Bow suena unos 17 dB más bajo que con Forward. Cambia a **Forward** para un pulso con pegada, o haz que se meza entre Attack y Hold con un Attack corto; en [modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle) tienes las cifras y más soluciones. Las amoladoras, los raspadores y Tension Rise no se ahogan así.
+
 ## Los proyectos antiguos suenan distinto
 
 - **La automatización de Output, de Softness o de Pos Wander** grabada con una versión anterior suena con otros valores. Output está ahora en dB, Diode Softness da forma ahora a una rodilla de verdad, y la deriva de Pos Wander a un valor dado es la mitad que antes (ahora actúa todo su recorrido). Vuelve a grabar esas pistas. Consulta [Proyectos de DAW](/wiki/es/presets/daw-projects/#cambios-en-la-automatización).
 - **Un preset o proyecto de Kit antiguo suena ahora en Tonal.** El modo Kit antiguo, que asignaba objetos a las teclas, ya no existe; esos presets y proyectos se cargan en **Tonal**. Crea un kit nuevo con [Assign](/wiki/es/note-modes/kit/#assign-y-clear).
 
-Los presets y proyectos se convierten al cargarse, así que conservan su sonido; solo la automatización grabada no se puede convertir.
+- **Un proyecto antiguo suena más ancho y algo más fuerte.** **Spread** antes estrechaba la imagen al subirlo y le quitaba unos dB a los graves; ahora la ensancha y mantiene el nivel de los graves. Un proyecto guardado antes del cambio suena con el Spread nuevo en la misma posición del mando. Para acercarte al sonido antiguo, más centrado, baja **Spread**, o **WIDTH** en la cabecera. Los presets de fábrica se han renivelado para el Spread nuevo. Consulta [Spread](/wiki/es/output-chain/dispersion/#spread).
+- **Un sonido de arco o de arrastre en bucle suena más suave, y quizá más bajo.** Cuando un MSEG en bucle vuelve a empezar (todas las notas de fricción en **Drone**, o cualquier nota con **Loop** en Forward), la fuerza antes saltaba al nivel de inicio del bucle de una muestra a otra, con un pequeño clic en cada pulso. Ahora se desliza hasta allí en 2 ms ([modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle)). Ese salto también le daba al arco o al arrastre un empujón que lo hacía agarrar con más fuerza, así que algunos sonidos de arco y de arrastre en bucle de proyectos antiguos y de tus propios presets suenan ahora unos dB más bajos: hasta unos 5 dB en los sonidos de fábrica, que se han renivelado por eso. Las amoladoras apenas cambian. Sube **OUTPUT** para compensar.
+- **Un sonido de fricción con Loop en Ping-Pong se mueve distinto.** Ping-Pong antes ignoraba **Start** y **End** y repetía la Decay igual que Forward; ahora toca su tramo hacia delante y luego hacia atrás ([modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle)). Solo los excitadores de fricción siguen el bucle, y Drone siempre usa Forward, así que solo cambian las notas de fricción fuera de Drone. Un sonido de arco o de arrastre puede quedarse mucho más bajo (consulta [Un arco con Ping-Pong se queda bajo](#un-arco-con-ping-pong-se-queda-bajo)). Para el movimiento antiguo, pon **Loop** en **Forward** con **Start** en 3 y **End** en 4: es lo que tocaba Ping-Pong, con el reinicio más suave de arriba. Algunos presets de fábrica experimentales también usan Ping-Pong; cambian poco, porque sus Decays largas dan la vuelta tarde en la nota.
+
+Salvo Spread, los bucles más suaves y Ping-Pong, los presets y proyectos se convierten al cargarse, así que conservan su sonido; solo la automatización grabada no se puede convertir.
 
 ## Presets que no aparecen
 

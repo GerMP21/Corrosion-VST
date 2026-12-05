@@ -155,7 +155,7 @@
     }
   },
   "env_amount": {
-    "help": "Escala la fuerza de la envolvente de fricción. Más bajo suena más flojo, y 0 silencia los excitadores de fricción."
+    "help": "Cuánto da forma la envolvente de fricción a la fuerza. A 0 el excitador empuja de forma constante; a 1 sigue la envolvente."
   },
   "env_attack": {
     "help": "Tiempo que tarda la nota en llegar a su nivel máximo. Más alto entra más despacio."
@@ -289,13 +289,13 @@
     "help": "Lo cerca que está el oyente. Más alto suena más cercano y más lleno."
   },
   "loop_end_stage": {
-    "help": "Al llegar a esta etapa, el bucle vuelve a Start."
+    "help": "Al llegar a esta etapa, el bucle vuelve hacia Start."
   },
   "loop_mode": {
     "options": {
-      "Forward": "La envolvente vuelve a la etapa Start cada vez que llega a la etapa End.",
+      "Forward": "Cada vez que la envolvente llega a la etapa End, vuelve a la etapa Start en 2 ms y sigue.",
       "Off": "La envolvente se reproduce una vez.",
-      "Ping-Pong": "Por ahora igual que Forward de la etapa 3 a la 4, digan lo que digan Start y End."
+      "Ping-Pong": "La envolvente va de Start hasta End, vuelve hacia atrás hasta Start y repite, sin saltos."
     }
   },
   "loop_start_stage": {
@@ -570,7 +570,7 @@
     }
   },
   "spread_width": {
-    "help": "Apertura estéreo de la imagen. Más alto suena más ancho."
+    "help": "Ensancha la mezcla: más alto sube sus lados, hasta el doble de ancho arriba del todo. A 0 deja la imagen tal cual."
   },
   "spring_dispersion": {
     "slots": {

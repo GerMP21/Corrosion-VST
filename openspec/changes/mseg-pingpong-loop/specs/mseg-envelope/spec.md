@@ -1,11 +1,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: Loop region is defined by start and end stages
-With Forward looping and the gate held, reaching the loop end stage SHALL restart the loop start stage. Stages are numbered 0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release. A start of 0 is treated as 1 and a start or end of 5 as 4, since Onset and Release are never looped. The same numbering, clamping and region apply to Ping-Pong looping.
+With Forward looping and the gate held, reaching the loop end stage SHALL restart the loop start stage, reaching that stage's start level through a short glide (see "A loop restart has no step"). Stages are numbered 0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release. A start of 0 is treated as 1 and a start or end of 5 as 4, since Onset and Release are never looped. The same numbering, clamping and region apply to Ping-Pong looping.
 
 #### Scenario: Default loop Decay to Sustain
 - **WHEN** loop mode is Forward with start 3 and end 4 and the gate is held
-- **THEN** the envelope repeats the Decay stage each time it reaches Sustain, producing output identical to the behavior before this change
+- **THEN** the envelope repeats the Decay stage each time it reaches Sustain, rising from the sustain level back to the peak through the restart glide before each Decay, producing output identical to the behavior before this change
 
 #### Scenario: Custom loop end
 - **WHEN** loop mode is Forward with start 1 (Attack) and end 3 (Decay) and the gate is held
@@ -26,7 +26,7 @@ With Ping-Pong looping and the gate held, the envelope SHALL play the stages fro
 
 #### Scenario: Ping-Pong differs from Forward
 - **WHEN** the same envelope is held for 2 s with Ping-Pong 3 → 4 and with Forward 3 → 4
-- **THEN** the two outputs differ, and only the Forward output has a step larger than one sample's slope
+- **THEN** the two outputs differ, and only the Forward output returns to the peak through the restart glide, its largest one-sample change many times the Ping-Pong output's
 
 #### Scenario: Degenerate Ping-Pong region
 - **WHEN** loop mode is Ping-Pong with start 3 and end 1 and the gate is held

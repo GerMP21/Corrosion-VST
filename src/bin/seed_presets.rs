@@ -152,6 +152,8 @@ fn write_levels(levelled: &[Levelled], path: &Path) -> std::io::Result<()> {
         "//! Stored levels, written by `cargo run --release --bin seed_presets`.\n\
          //! Do not edit. (relative path, seed try, Output)\n\n\
          use super::StoredLevel;\n\n\
+         // A measured level can look like a named constant (0.318 ≈ 1/π).\n\
+         #[allow(clippy::approx_constant)]\n\
          const LEVELS: &[(&str, u32, f32)] = &[\n",
     );
     for l in levelled {

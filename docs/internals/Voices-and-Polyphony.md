@@ -49,7 +49,7 @@ The transitions:
    - resets peak hold, governor, the tail counter, poly pressure, per-note tuning, voice ID, choke;
    - starts Pressure at its target, unsmoothed;
    - reseeds every noise source from `note_seed(note, velocity, start_frame)`, one salted stream per consumer, so a note is deterministic given the frame it starts on;
-   - rebuilds the resonator in place (`ModalResonator::rebuild_in_place`) for the profile, size, material transforms, pitch (`midi_to_hz`), damping, brightness, character and mode-count scale, at the voice's rate. This is the expensive part of a note-on; it reuses buffers preallocated to the largest bank;
+   - rebuilds the resonator in place (`ModalResonator::rebuild_in_place`) for the profile, size, material transforms, pitch (`midi_to_hz`), damping, brightness, character and mode-count scale, at the voice's rate. This is the expensive part of a note-on; it reuses buffers preallocated to the largest bank. The mode-count scale comes from Quality at this moment and stays with the note: a later Quality change reaches only the next notes ([Modal Resonator](Modal-Resonator#mode-count-and-quality));
    - sets the interaction parameters (strike position, coupling, wander, anchor) and the Position Envelope amount;
    - applies the pitch (channel bend plus tuning);
    - configures the force envelope for the exciter's family;

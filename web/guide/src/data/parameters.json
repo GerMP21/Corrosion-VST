@@ -1745,7 +1745,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Scales the friction envelope's force. Lower is quieter, and 0 silences the friction exciters.",
+          "help": "How much the friction envelope shapes the force. At 0 the exciter pushes steadily; at 1 it follows the envelope.",
           "label": "Env Amount",
           "shown": "always"
         }
@@ -2059,12 +2059,12 @@
           "value": 0
         },
         {
-          "help": "The envelope jumps back to the Start stage each time it reaches the End stage.",
+          "help": "Each time the envelope reaches the End stage it swings back to the Start stage in 2 ms and plays on.",
           "name": "Forward",
           "value": 1
         },
         {
-          "help": "For now the same as Forward from stage 3 to 4, whatever Start and End say.",
+          "help": "The envelope plays from Start up to End, then backward down to Start, and again, with no jump.",
           "name": "Ping-Pong",
           "value": 2
         }
@@ -2119,7 +2119,7 @@
       "controls": [
         {
           "group": "Force Envelope (MSEG)",
-          "help": "Reaching this stage sends the loop back to Start.",
+          "help": "Reaching this stage sends the loop back toward Start.",
           "label": "End",
           "shown": "family:friction"
         }
@@ -3103,7 +3103,7 @@
       "controls": [
         {
           "group": "Dispersion",
-          "help": "Stereo spread of the image. Higher sounds wider.",
+          "help": "Widens the mix: higher raises its side signal, up to twice as wide at the top. 0 leaves the image as it is.",
           "label": "Spread",
           "shown": "always"
         }

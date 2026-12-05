@@ -86,31 +86,138 @@ The same, as a list (`Stage` and `MSEG::process_sample`):
 | Release | the level at the gate's closing | 0 | MSEG Release (0.01–5 s, 0.1) | Curve |
 
 - **Gate.** `trigger` opens it, `release()` closes it. Closing it in any stage jumps to Release, starting from the current level (`release_level`), so releasing mid-Attack doesn't first jump to Sustain (`release_starts_from_the_current_level`).
-- **Transitions.** A stage ends when its time is up (Onset also when its time is 0). Several zero-length stages can end in one sample; `process_sample` resolves them in a loop capped at `MAX_TRANSITIONS` (8); the longest legitimate chain is four. Each new stage starts at `step`, not 0.
+- **Transitions.** A stage ends when its time is up (Onset also when its time is 0). Several zero-length stages can end in one sample; `process_sample` resolves them in a loop capped at `MAX_TRANSITIONS` (8); the longest legitimate chain is four. Each new stage starts at `step`, not 0; a stage restarted by a loop through a glide (below) has its clock held at 0 during the glide, and it starts counting after it.
 - **Curve** (`apply_curve`, `curve_tension`, −1 to 1): `t^(1 + |c|)` for negative `c` (slow start), `1 − (1 − t)^(1 + c)` for positive (fast start), linear near 0. The voice sets the same curve on Onset, Attack, Decay and Release.
 - **Output:** `clamp(level · gain, 0, 1) · env_amount`, with `gain = (1 − vtl) + vtl · (0.5 + 0.5·v)`. Velocity is a pure gain, so a zero level is silent at any velocity.
 - **Peak level.** Despite its name, Vel To Peak doesn't read velocity: it sets the peak to `0.5 + 0.5·velocity_to_peak` (0.75 at the default 0.5). Velocity reaches the level through Vel To Level.
 
 ### Looping
 
-With the gate held, when a stage hands over to the loop's **end** stage, the MSEG jumps to the loop's **start** stage instead (`advance_stage`). The end stage itself is never played. Stage indices follow the host parameters: 0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release; Onset and Release are never looped, so 0 acts as 1 and 5 as 4 (`set_loop` and `loop_region` clamp to 1–4).
+Both looping modes work on the same **region**: the stages from the loop's **start** stage up to the one before its **end** stage. With the gate held, when a stage would hand over to the end stage, Forward goes back to the start stage, and Ping-Pong turns around and plays the region backward ([Ping-Pong](#ping-pong)); both are decided in `advance_stage`. The end stage itself is never played while the gate is held. Stage indices follow the host parameters: 0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release; Onset and Release are never looped, so 0 acts as 1 and 5 as 4 (`set_loop` and `loop_region` clamp to 1–4, for both modes).
 
 | Loop | Region | What repeats |
 |---|---|---|
 | Off | none | play once, hold Sustain |
-| Forward, start < end | start … end − 1 | e.g. the default 3 → 4 repeats Decay: a sawtooth from the peak down to Sustain, every MSEG Decay |
+| Forward, start < end | start … end − 1 | e.g. the default 3 → 4 repeats Decay: a ramp from the peak down to Sustain, then a 2 ms glide back up, every MSEG Decay plus 2 ms (a sawtooth) |
 | Forward, start ≥ end | empty | as Off (`start_after_end_matches_loop_off`) |
-| Ping-Pong | always 3 → 4 | the same as Forward 3 → 4; it ignores Start and End and doesn't reverse |
+| Ping-Pong, start < end | start … end − 1, forward then backward | e.g. the default 3 → 4 plays Decay from the peak down to Sustain, then Decay backward from Sustain up to the peak, and again: a triangle, one MSEG Decay per slope. 1 → 3 swings Attack and Hold between Onset Level and the peak |
+| Ping-Pong, start ≥ end | empty | as Off (`degenerate_pingpong_matches_loop_off`) |
 
-A loop jumps, it doesn't glide: Attack restarts from Onset Level, Decay from the peak. Closing the gate leaves the loop at the next transition into Release.
+A Forward loop restarts Attack from Onset Level and Decay from the peak, but it doesn't jump there: it glides over 2 ms ([The loop restart glide](#the-loop-restart-glide)). Ping-Pong never restarts a stage from its start level: it turns where the levels already meet, so it has nothing to glide over. Closing the gate leaves either loop at once: `release()` moves any stage, a running glide or a backward stage to Release from the current level.
 
-**Safety.** A loop whose stages all have zero length would hand over forever within one sample. The transition cap stops it there; `every_loop_configuration_is_bounded` runs every mode × start × end, with normal and zero-length stages, on a thread with a deadline, and requires output in [0, 1] and Idle after release. `loop_start_at_sustain_does_not_recurse` and `tests/mseg_loop_safety.rs` (through `VoiceManager`) guard the start-at-Sustain case that once hung the audio thread; `default_and_drone_loops_never_hit_transition_cap` checks the normal loops stay under the cap; `loop_output_matches_golden` pins the output bit-for-bit on Linux (it depends on the platform's `powf`).
+**Safety.** A loop whose stages all have zero length would hand over (or, in Ping-Pong, turn) forever within one sample. The transition cap stops it there; `every_loop_configuration_is_bounded` runs every mode (Ping-Pong included) × start × end, with normal and zero-length stages, on a thread with a deadline, and requires output in [0, 1] and Idle after release. `loop_start_at_sustain_does_not_recurse` and `tests/mseg_loop_safety.rs` (through `VoiceManager`) guard the start-at-Sustain case that once hung the audio thread; `default_and_drone_loops_never_hit_transition_cap` checks the normal loops stay under the cap; `loop_output_matches_golden` pins the output bit-for-bit on Linux (it depends on the platform's `powf`).
 
 *History:* [the loop-recursion fix](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-10-05-fix-mseg-loop-recursion) and [the velocity-gain fix](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-10-05-fix-mseg-velocity-scaling).
+
+### The loop restart glide
+
+A restarted stage begins at its own start level: Attack at Onset Level, Decay at the peak. The loop arrives there from wherever the stage before it ended, which for the default 3 → 4 loop is MSEG Sustain. Going straight to the start level, as the MSEG used to, is a one-sample step in the force, once per pulse: 0.5 → 0.75 at the defaults, a step of 0.25 before the velocity gain (0.223 at velocity 100). The object rings on a step like that, and it was heard as a click or a kick on every pulse of a Drone note. So the MSEG glides there instead:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    Decay --> Glide: Decay ends, gate held<br/>(Forward 3 → 4)
+    Glide --> Decay: after 2 ms<br/>(Sustain level → peak, linear)
+    Glide --> Release: gate off<br/>(from the glide's level)
+    Decay --> Release: gate off
+```
+
+The same, step by step (the default Forward 3 → 4 loop; other Forward regions work the same way with their own stages):
+
+1. Decay falls from the peak to MSEG Sustain over MSEG Decay.
+2. When it ends with the gate held, `advance_stage` sets the stage back to Decay and, if Decay's start level (`stage_start_level`) differs from the current level, starts a glide: `glide_from` is the current level, `glide_to` the start level, and `glide_len` = `glide_left` = `round(LOOP_RESTART_GLIDE / dt)` samples. `LOOP_RESTART_GLIDE` is 2 ms: 96 samples at 48 kHz, 88 at 44.1 kHz, 384 at 192 kHz.
+3. While `glide_left` is above 0, `process_sample` returns the glide before anything else (`glide_sample`): `from + (to − from)·t`, with `t` rising by `1 / glide_len` per sample and reaching 1 on the glide's last sample. The restarted stage's clock doesn't run meanwhile.
+4. After the glide, Decay runs from its start, exactly as it did after the old jump.
+5. A note-off during the glide (`release()`) ends it, and Release starts from the level the glide had reached. `trigger` ends it too.
+
+- **Only when the level changes.** A restart whose start level equals the current level takes no glide and renders bit for bit as the jump did (`a_restart_without_a_level_change_is_unchanged`). A Forward 2 → 3 loop, which repeats Hold at the peak, never glides.
+- **Every Forward loop glides:** Drone's forced loop and a preset's own Forward loop in any note mode. Ping-Pong never restarts a stage, so it never glides ([Ping-Pong](#ping-pong)).
+- **The period grows by the glide; the depth doesn't change.** At the Drone defaults the pulse goes from 0.305 s to 0.307 s at velocity 100 (MSEG Decay 0.3 s, slowed a little by Vel To Time, plus 2 ms).
+- **The glide runs in real time.** Its length comes from `dt` alone, so Global Time and Vel To Time don't stretch or shrink it. On a fast loop the glide can be most of the period: MSEG Decay 0.01 s at Global Time 10 is 1 ms of Decay against the glide's 2 ms.
+- **Why 2 ms.** It takes the largest step on the Drone presets from 0.223 to 0.0023. Longer glides were rendered and rejected by ear: the old step's kick re-gripped the bow or the drag on every pulse, and a slower return lets it settle, so the friction drones lost level and character (Chain Drag Drone −6.7 dB at 5 ms and −9.7 dB at 10 ms, Bowed Beam Drone −0.7 and −4.0 dB). Even at 2 ms the bowed chords play a few dB quieter; the factory bank's levelling took that back ([Factory Bank](Factory-Bank)).
+- **Real-time safe.** The glide is four plain fields on `MSEG` (`glide_left`, `glide_len`, `glide_from`, `glide_to`); nothing allocates.
+- `MSEG::set_restart_glide` (test-only) sets another length; 0 brings the jump back, which the tests use as the reference.
+
+Tests: `loop_restart_glides_to_the_peak` (the MSEG's own default loop, Sustain 0.5 to peak 1.0, rises over exactly 96 samples at 48 kHz with no step larger than 0.5 / 96), `the_restart_glide_lasts_the_same_time_at_every_rate` (44.1, 48, 96 and 192 kHz), `release_during_a_glide_starts_from_the_glide_level` (the step at note-off is under 0.01, and the envelope is Idle within Release plus 512 samples), `a_restart_without_a_level_change_is_unchanged`, and in `src/lib.rs` `drone_loop_restart_has_no_step` (a held Drone Bow note on a Plate rises 0.5 → 0.75 over 2–20 ms, never in one sample). `loop_output_matches_golden`'s hashes were re-captured when the glide arrived: every looping case changed, and loop Off kept its hash.
+
+### Ping-Pong
+
+Forward always comes back to the start stage's start level, so every pass begins with a rise (or fall) to that level, however short the glide makes it. Ping-Pong gives a loop without that return: it plays the region forward, then the same stages in reverse order, each one **backward**, then forward again, for as long as the gate is held. A stage played backward runs from its end level to its start level over its own time, so the envelope turns exactly where it already is and never steps. With the default 3 → 4 region that is a triangle between the peak and MSEG Sustain instead of Forward's sawtooth.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Attack, forward<br/>Onset Level → peak" as AF
+    state "Hold, forward<br/>at the peak" as HF
+    state "Hold, backward<br/>at the peak" as HB
+    state "Attack, backward<br/>peak → Onset Level" as AB
+    Onset --> AF: after Onset Time
+    AF --> HF: after MSEG Attack
+    HF --> HB: Hold ends, next is the end stage (Decay)<br/>turn, loop_backward set
+    HB --> AB: after Hold<br/>(previous_stage)
+    AB --> AF: back at the start stage<br/>turn, loop_backward cleared
+    AF --> Release: gate off
+    HF --> Release: gate off
+    HB --> Release: gate off
+    AB --> Release: gate off<br/>(from the current level)
+```
+
+The same, step by step, for Ping-Pong 1 → 3 (Loop Start Attack, Loop End Decay):
+
+1. Onset, Attack and Hold play as usual.
+2. Hold ends with the gate held. The next stage would be Decay, the end stage, so the MSEG turns: it sets `loop_backward` and plays Hold again, backward (still flat at the peak).
+3. Backward Hold ends; the MSEG steps to the previous stage, Attack, and plays it backward, from the peak down to Onset Level.
+4. Backward Attack ends at the start stage, so the MSEG turns again: it clears `loop_backward` and plays Attack again, forward, from Onset Level up to the peak. Then back to step 2.
+5. A note-off in any of these stages goes to Release from the current level. Decay and Sustain are never entered while the gate is held.
+
+How it works (`MSEG::process_sample` and `MSEG::advance_stage`):
+
+- **One flag.** `loop_backward: bool` on `MSEG` says the region is playing backward. `trigger` and `release()` clear it. Nothing else is added and nothing allocates.
+- **A backward stage is the stage mirrored in time.** `process_sample` replaces `progress` with `1 − progress` before the curve, so the level is `start + (target − start)·curve(1 − progress)`: it begins at the stage's end level and arrives at its start level after the stage's own time. The curve is mirrored too: a backward Attack with a slow-start curve ends slowly, like a swell played in reverse, not like a Decay.
+- **Walking the region.** With Ping-Pong, the gate held and a non-empty region, `advance_stage` decides before the usual stage order:
+  - going forward, if `next_stage(stage)` is the end stage, it sets `loop_backward` and keeps the stage;
+  - going backward, at the start stage it clears `loop_backward` and keeps the stage; anywhere else it moves to `previous_stage(stage)`.
+  - Otherwise the usual order applies (Onset → Attack → Hold → Decay), which is how the envelope first reaches the region.
+  `next_stage` is the gate-held order (Decay hands over to Sustain); `previous_stage` goes back one stage inside a region (Attack is the first stage a region can hold).
+- **Turns repeat the boundary stage.** The region `s … e−1` plays `s → … → e−1 → (e−1)← → … → s← → s → …`, where ← is backward. A backward stage ends at its own start level, which is where the stage before it ended, and at the bottom the start stage then begins from that same level; so the level at each turn equals the level just before it, within one sample's change. Each re-entered stage starts at `step`, like every transition. A one-stage region, such as the default 3 → 4, swings: Decay down over MSEG Decay, Decay backward up over MSEG Decay, with Decay's curve mirrored on the way up (MSEG Decay 0.3 s: 0.3 s down, 0.3 s up, a 0.6 s period, against Forward's 0.302 s).
+- **Only Attack, Hold and Decay ever run backward.** Sustain can be the end stage but never inside a region, and a backward Hold is still flat. So 1 → 3 sits at the peak for two Hold times at the top of each swing, and 2 → 4 holds the peak for two Hold times, then swings down to Sustain and back.
+- **No restart, no glide.** Ping-Pong turns at the point where Forward would restart, so it never reaches the restart branch and `glide_left` stays 0.
+- **Same region rules as Forward.** `loop_region` reads the same Loop Start and Loop End for both modes, with the same clamping; start ≥ end is no loop, as with Loop Off.
+- **Bounded.** A region whose stages all have zero length would turn forever within one sample; `MAX_TRANSITIONS` stops it, as for Forward.
+- **Where it runs.** Only the friction exciters use the MSEG, so Loop Mode only reaches them, and Drone mode forces Forward 3 → 4 whatever Loop Mode says ([Drone mode](#drone-mode)), so Ping-Pong never runs in Drone mode. Off and Forward are untouched by it: their rows of `loop_output_matches_golden` kept their hashes.
+
+It used to be a placeholder: Ping-Pong ignored Loop Start and Loop End and looped Decay → Sustain exactly like Forward 3 → 4 (its golden hash was Forward 3 → 4's). Presets and projects that store Ping-Pong now play the forward-and-backward loop; the parameter, its range and its values didn't change, so nothing is migrated.
+
+**Trap: a triangle can stall a bow.** Ping-Pong was chosen by ear over removing the mode, after A/B renders of a held C4 (velocity 100, 6 s, full post chain, 48 kHz) against the old loop, which was Forward 3 → 4 with its 2 ms restart glide. The level swing below is the largest change between consecutive 10 ms RMS windows of the held part.
+
+| Patch | Old loop (Forward 3 → 4) | Ping-Pong |
+|---|---|---|
+| Default patch, Bow, Ping-Pong 3 → 4 | −11.4 dBFS, swing 7.4 dB | −28.6 dBFS, swing 25.4 dB |
+| Default patch, Bow, Ping-Pong 1 → 3 | −11.4 dBFS, swing 7.4 dB | −9.6 dBFS, swing 17.1 dB |
+
+With 3 → 4 the default Bow note drops 17 dB and pulses hard. The triangle never kicks the force back up to the peak at once, and on the slow way up the bow settles and holds the object almost still: the same physics as a Drone note without its forced loop (−13 dB on Bowed Beam Drone) or with a slower restart glide ([The loop restart glide](#the-loop-restart-glide)). With 1 → 3, the force swings between Onset Level and the peak, the note is 1.8 dB louder than with the old loop, and it flutters: at the default MSEG Attack (0.05 s) and Hold (0.02 s) a cycle takes about 0.14 s. The quick climb is what keeps the bow gripping; a slow swell stalls it again (the same render with MSEG Attack 0.3 s is −31.3 dBFS, 1 s is −45.9 dBFS). So on a bow, Ping-Pong wants short stages; Forward is the loop with a kick.
+
+In the factory bank, 9 experimental presets store Ping-Pong, all friction (Bow 1, Corrugated Drag 2, Heavy Grinding 3, Stiff Point Scrape 2, Tension Rise 1). Three are in Drone mode and render identically (`corrugated_drag/plate`, `heavy_grinding/chain`, `tension_rise/sheet_metal`). The six in Tonal move little within the 6 s render, since most have MSEG Decays of 1–2.5 s and turn late: `bow/tank` (Loop 1 → 5, so Attack, Hold and Decay swing) −2.2 dB, the two Stiff Point Scrape presets −0.7 and −0.9 dB, the other three within 0.2 dB. Re-seeding moved only two stored levels, `heavy_grinding/plate` (2 → 4, MSEG Decay 0.28 s; +0.10 dB) and `heavy_grinding/tank` (3 → 4; 0.00 dB). The other four reach their first turn 2.1–3.5 s into the note (their stages before it, at their Global Time and Vel To Time), after the seeder's 2 s floor render ([Factory Bank](Factory-Bank)).
+
+Tests:
+- `default_pingpong_is_a_triangle`: peak 1, Sustain 0.5, linear curves, MSEG Decay 0.3 s at 48 kHz; after the first Decay the level is 0.5, 0.75, 1, 0.75 and 0.5 at 0.38, 0.53, 0.68, 0.83 and 0.98 s, 1 at 1.28 s and 0.5 at 1.58 s, each within 0.01, and no step is larger than one sample's slope, 0.5 / (0.3 · 48 000), plus 1 %.
+- `pingpong_honours_start_and_end`: 1 → 3 held for 2 s plays Onset, Attack, Hold, Hold backward, Attack backward, Attack, Hold, Hold backward, and never enters Decay or Sustain.
+- `pingpong_differs_from_forward`: Ping-Pong 3 → 4 and Forward 3 → 4 render different hashes, and Forward's largest one-sample change (its restart glide) is more than 20 times Ping-Pong's.
+- `degenerate_pingpong_matches_loop_off`: Ping-Pong 3 → 1 renders the same hash as loop Off.
+- `pingpong_releases_from_a_backward_stage`: released 0.1 s into a backward Decay, the step at note-off is under 0.01 and the envelope is Idle within Release plus 512 samples.
+
+`loop_output_matches_golden`'s `pingpong` row was re-pinned for this; the Off, Forward and scrape rows kept their hashes.
 
 ### Drone mode
 
 `note_setup` (in `src/lib.rs`) forces `loop_mode = Forward`, start 3, end 4 for every note in Drone mode, whatever the preset stores (`drone_mode_forces_mseg_loop_on`). Only the friction models use the MSEG, so Drone changes nothing for Hit and Specialty models. The point: in Tonal with the loop off, a held friction note sits at a constant MSEG Sustain, the push is nearly constant and the object is held almost still; the Decay loop keeps the force moving.
+
+So a Drone friction note pulses at the MSEG Decay's rate: the force falls from the peak (0.75 at the default Vel To Peak) to MSEG Sustain (0.5) over MSEG Decay, then glides back up over 2 ms ([The loop restart glide](#the-loop-restart-glide)); about 0.307 s per pulse at the defaults and velocity 100. Two alternatives were rendered and turned down by ear:
+
+- **Dropping the forced loop.** A held bow then sits nearly still: Bowed Beam Drone fell 13 dB (−16.5 → −29.5 dBFS), and Grinding Beam lost its pulse.
+- **A longer glide** (5 or 10 ms). The friction drones lost level, as above.
+
+`drone_loop_restart_has_no_step` checks the pulse through the plugin's own note setup: between 0.5 and 0.75, back up in 2–20 ms.
 
 ### The Gesture Modifiers
 
@@ -148,7 +255,7 @@ Position Wander adds a slow sine to the strike point: `sin(phase) · amount`, wi
 
 - It is a deterministic sine, not noise: the phase starts at 0 at every note-on (the bus is reset with the bank), so every note wanders the same way.
 - Both are live on held notes; the phase continues across changes.
-- **Trap:** because of the 0.5 clamp, the upper half of the Pos Wander knob does nothing more than its middle. (The `VoiceControls` doc comment calls it "randomized movement"; it is a sine.)
+- The `VoiceControls` doc comment calls it "randomized movement"; it is a sine.
 - `wander_period_follows_wander_rate` checks the rate.
 - **Migration.** Presets and DAW projects saved before Wander Rate existed load the rate their Position Envelope used to set, `legacy_wander_rate(pe) = 0.1 + 4.9·pe`, with Position Envelope 0 ([Presets and Migrations](Presets-and-Migrations)).
 - **Migration of the depth.** Presets, kit pads and DAW projects saved before the depth became half the value have their Pos Wander doubled on load (`legacy_position_wander(v) = min(2v, 1)`), the depth they had: exact in floating point, so they sound bit-identical. A marker (`extra.position_wander_full_range` in presets, the persisted `position-wander-full-range` field in host state) says a value is already on the new scale ([Presets and Migrations](Presets-and-Migrations)). Host automation can't be migrated: old Pos Wander automation now drifts half as far.
@@ -159,8 +266,8 @@ The envelopes are configured at note-on from the `VoiceControls` snapshot and do
 
 ## Source files
 
-- [`src/dsp/envelopes/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/envelopes/mod.rs): `MSEG`, `Stage`, `LoopMode`: the six stages, looping and its transition cap, curves, velocity response, and their tests.
+- [`src/dsp/envelopes/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/envelopes/mod.rs): `MSEG`, `Stage`, `LoopMode`, `LOOP_RESTART_GLIDE`: the six stages, looping (Forward's restart glide, Ping-Pong's backward walk with `next_stage` and `previous_stage`) and the transition cap, curves, velocity response, and their tests.
 - [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `configure_envelope`, `process_force_envelope` and `release_force_envelope` (the AR, the ADSR and the MSEG wiring), Position Envelope.
 - [`src/dsp/interaction.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/interaction.rs): the effective strike position and the wander sine.
-- [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `note_setup`, which builds the controls and forces the Drone loop.
+- [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `note_setup`, which builds the controls and forces the Drone loop; `drone_mode_forces_mseg_loop_on` and `drone_loop_restart_has_no_step`.
 - [`tests/mseg_loop_safety.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/mseg_loop_safety.rs): a bow note whose loop starts at Sustain renders in bounded time.

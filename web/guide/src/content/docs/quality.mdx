@@ -34,7 +34,7 @@ Presets store a mode, and the factory presets all use **Normal**: loading one se
 
 Corrosion only spends CPU on voices that are still sounding, so silence is cheap and dense, long-ringing chords are expensive. If your computer struggles:
 
-1. **Switch to Eco while you write,** and back to Render for the final bounce. Remember that loading a preset sets Normal again.
+1. **Switch to Eco while you write,** and back to Render for the final bounce. Remember that loading a preset sets Normal again. Eco lightens the notes you play after the switch: notes already ringing keep their cost until they end, so if a held drone is what's choking the CPU, let go and play it again.
 2. **Play fewer overlapping notes,** or shorten tails: long-ringing objects (Pipe, I-Beam, Taut Cable) keep voices busy for seconds, and **Rust** or **Sludge** frees them sooner.
 3. **Freeze or bounce** finished parts in your host.
 4. **In the web app,** everything runs on one core of the browser's audio thread, so the heaviest presets with many notes can be too much for a slower computer. The CPU figure in the web app's bar turns red near the limit.

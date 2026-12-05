@@ -2342,6 +2342,140 @@ mod tests {
         }
     }
 
+    /// "Bow at Env Amount 0": a held Bow note on a Plate sounds (within
+    /// 12 dB of Env Amount 1) instead of going silent, and its force reaches
+    /// zero within MSEG Release plus one buffer after the note-off.
+    #[test]
+    fn bow_at_env_amount_zero_is_audible() {
+        use crate::offline::{OfflineNote, PresetRenderer};
+        use crate::params::Object;
+        use crate::presets::Preset;
+
+        let sr = 48_000usize;
+        let render = |amount: f32| {
+            let mut p = Preset::from_params("bow", &crate::params::CorrosionParams::default());
+            p.exciter = 1;
+            p.object = Object::Plate;
+            p.extra.env_amount = amount;
+            let notes = [
+                OfflineNote::on(0, 60, 100.0 / 127.0),
+                OfflineNote::off(2 * sr, 60),
+            ];
+            let out = PresetRenderer::new(&p)
+                .render(&notes, sr as u32, 2 * sr)
+                .output;
+            let held = &out[sr / 10..];
+            10.0 * (held
+                .iter()
+                .map(|&(l, r)| f64::from(l * l + r * r) / 2.0)
+                .sum::<f64>()
+                / held.len() as f64
+                + 1e-20)
+                .log10()
+        };
+        let (flat, full) = (render(0.0), render(1.0));
+        assert!(flat > -80.0, "Env Amount 0 is silent ({flat:.1} dBFS)");
+        assert!(
+            (flat - full).abs() <= 12.0,
+            "Env Amount 0 {flat:.1} vs 1 {full:.1} dBFS"
+        );
+
+        let mut plugin = Corrosion::default();
+        let params = Arc::get_mut(&mut plugin.params).unwrap();
+        params.exciter = crate::params::exciter_param(1);
+        params.env_amount = crate::params::env_amount_param(0.0);
+        let release = params.mseg_release.value();
+        handle_note_event(
+            &mut plugin,
+            NoteEvent::NoteOn {
+                timing: 0,
+                voice_id: None,
+                channel: 0,
+                note: 60,
+                velocity: 100.0 / 127.0,
+            },
+        );
+        let voice = plugin
+            .voice_manager
+            .voices_for_test()
+            .iter()
+            .find(|v| v.is_rendering())
+            .expect("voice should be active");
+        let mut mseg = voice.mseg_for_test().clone();
+        let held: Vec<f32> = (0..2 * sr).map(|_| mseg.process_sample()).collect();
+        assert!(
+            held[sr..].iter().all(|&x| x > 0.1),
+            "the force stopped while held"
+        );
+        mseg.release();
+        let limit = (release * sr as f32) as usize + 512;
+        let mut n = 0;
+        while mseg.is_active() {
+            mseg.process_sample();
+            n += 1;
+            assert!(n <= limit, "force still running {n} samples after note-off");
+        }
+    }
+
+    /// "Drone's forced loop at the defaults": a held Bow note on a Plate
+    /// returns from the sustain level (0.5) to the peak (0.75) over the
+    /// restart glide (2–20 ms), never in one sample.
+    #[test]
+    fn drone_loop_restart_has_no_step() {
+        use crate::params::{play_mode_param, PlayMode};
+
+        let mut plugin = Corrosion::default();
+        let params = Arc::get_mut(&mut plugin.params).unwrap();
+        params.play_mode = play_mode_param(PlayMode::Drone.to_int());
+        params.exciter = crate::params::exciter_param(1);
+        params.object = crate::params::object_param(crate::params::Object::Plate.to_int());
+        handle_note_event(
+            &mut plugin,
+            NoteEvent::NoteOn {
+                timing: 0,
+                voice_id: None,
+                channel: 0,
+                note: 60,
+                velocity: 1.0,
+            },
+        );
+        let voice = plugin
+            .voice_manager
+            .voices_for_test()
+            .iter()
+            .find(|v| v.is_rendering())
+            .expect("voice should be active");
+        let mut mseg = voice.mseg_for_test().clone();
+        let sr = 48_000usize;
+        let env: Vec<f32> = (0..3 * sr).map(|_| mseg.process_sample()).collect();
+        let held = &env[sr / 2..];
+        let (lo, hi) = held
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+        assert!(
+            (lo - 0.5).abs() < 0.01 && (hi - 0.75).abs() < 0.01,
+            "range {lo}..{hi}"
+        );
+        let (mut run, mut longest, mut shortest, mut step) = (0usize, 0usize, usize::MAX, 0.0f32);
+        for w in held.windows(2) {
+            step = step.max((w[1] - w[0]).abs());
+            if w[1] > w[0] {
+                run += 1;
+            } else if run > 0 {
+                longest = longest.max(run);
+                shortest = shortest.min(run);
+                run = 0;
+            }
+        }
+        assert!(longest > 0, "no restart in 2.5 s");
+        assert!(
+            shortest >= sr / 500 && longest <= sr / 50,
+            "returns to the peak took {shortest}..{longest} samples (2–20 ms)"
+        );
+        let bound = (hi - lo) / shortest as f32 * 1.001;
+        assert!(step <= bound, "largest step {step} (bound {bound})");
+    }
+
     #[test]
     fn drone_mode_forces_mseg_loop_on() {
         // In Drone mode, the friction voice's MSEG must come up with the loop
@@ -5016,5 +5150,68 @@ mod position_wander_rescale_tests {
         crate::Corrosion::filter_state(&mut new);
         assert!(matches!(new.params["position_wander"], ParamValue::F32(v) if v == 0.3));
         assert_eq!(new.fields["kit"], kit);
+    }
+}
+
+/// `m14-quality-reaches-held-notes`: Quality's mode count is a note-on
+/// choice. A sounding note keeps its bank when the quality changes, either
+/// way, and the next note gets the new count (the maintainer chose to keep
+/// this, 2026-12-04).
+#[cfg(test)]
+mod quality_and_held_notes_tests {
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::params::{quality_mode_param, CorrosionParams};
+    use std::sync::Arc;
+
+    const SR: u32 = 48_000;
+
+    fn params_at(quality: i32) -> CorrosionParams {
+        CorrosionParams {
+            quality_mode: quality_mode_param(quality),
+            ..CorrosionParams::default()
+        }
+    }
+
+    fn mode_count_of(renderer: &mut PresetRenderer, note: u8) -> usize {
+        renderer
+            .plugin_mut()
+            .voice_manager
+            .voices_for_test()
+            .iter()
+            .find(|v| v.is_rendering() && v.note() == note)
+            .map(|v| v.resonator_for_test().modes.len())
+            .expect("the note is sounding")
+    }
+
+    /// A fresh note's mode count at `quality`.
+    fn fresh_count(quality: i32, note: u8) -> usize {
+        let mut renderer = PresetRenderer::from_params(params_at(quality));
+        renderer.render(&[OfflineNote::on(0, note, 0.8)], SR, 512);
+        mode_count_of(&mut renderer, note)
+    }
+
+    #[test]
+    fn held_notes_keep_their_mode_count_on_a_quality_change() {
+        let (eco, render) = (0, 3);
+        assert!(fresh_count(eco, 48) < fresh_count(render, 48));
+        for (from, to) in [(render, eco), (eco, render)] {
+            let mut renderer = PresetRenderer::from_params(params_at(from));
+            renderer.render(&[OfflineNote::on(0, 48, 0.8)], SR, 4_800);
+            let held = mode_count_of(&mut renderer, 48);
+            Arc::get_mut(&mut renderer.plugin_mut().params)
+                .expect("unique params")
+                .quality_mode = quality_mode_param(to);
+            renderer.render(&[OfflineNote::on(0, 60, 0.8)], SR, 9_600);
+            assert_eq!(
+                mode_count_of(&mut renderer, 48),
+                held,
+                "quality {from} -> {to} changed the held note's bank"
+            );
+            assert_eq!(
+                mode_count_of(&mut renderer, 60),
+                fresh_count(to, 60),
+                "the note after the switch doesn't have quality {to}'s count"
+            );
+        }
     }
 }

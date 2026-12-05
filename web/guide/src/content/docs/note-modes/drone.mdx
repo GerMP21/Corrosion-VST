@@ -11,7 +11,11 @@ covers: {"modes": {"note": ["Drone"]}}
 
 ## Held notes
 
-Drone loops the friction [MSEG](/wiki/exciters/envelopes/#mseg-friction) between its decay and sustain stages for as long as the key is down, whatever its own **Loop** setting says. So a bow, scraper, grinder, drag or tension rise keeps working the metal until you let go, then plays its release.
+Drone loops the friction [MSEG](/wiki/exciters/envelopes/#mseg-friction) between its decay and sustain stages for as long as the key is down, whatever its own **Loop** setting says, Ping-Pong included: in Drone the loop is always Forward. So a bow, scraper, grinder, drag or tension rise keeps working the metal until you let go, then plays its release.
+
+Why loop, rather than just hold the sustain? Because a steady push is a dull push. A bow leaning on the metal with a perfectly even force soon settles into a grip that hardly moves it, and the drone sinks: by more than 10 dB on **Drones → Bowed Beam Drone**. Each time the loop comes round, the force climbs back to its peak and the Decay leans in again, so the exciter keeps grabbing and the metal keeps singing.
+
+That climb back up is a quick swell of 2 ms, not a jump. If the force leapt from the sustain level to the peak in a single sample, the object would ring on that edge like a tiny hammer tap, and you'd hear a little click on every pulse. The pulse keeps its rate and its depth; only the edge is gone. The swell adds 2 ms to each cycle, too little to change the rhythm. Ping-Pong has no such climb: it rises as slowly as it falls, which is why it can make a bow stall outside Drone ([loop modes](/wiki/exciters/envelopes/#loop-modes)).
 
 The other families don't change: struck exciters still hit once and ring out, and specialty exciters already hold at their sustain while the key is down.
 
@@ -23,4 +27,6 @@ The release snap applies here too: letting go of a long drone can make the objec
 - **Sustained textures:** grinding, scraping, bowed metal that should last exactly as long as the note in your host.
 - **Live playing** with a sustain pedal: hold the pedal and the drones hold with it.
 
-**Tip:** the MSEG's shape becomes the drone's movement. The loop repeats the **Decay** stage, so the drone pulses at the Decay's rate: a long Decay gives a slow, breathing pulse, a short one a fast throb.
+**Tip:** the MSEG's shape becomes the drone's movement. The loop repeats the **Decay** stage, so the drone pulses at the Decay's rate: a long Decay gives a slow, breathing pulse, a short one a fast throb. The depth of the pulse is the gap between the peak and **Sustain**: raise **Vel To Peak** or lower **Sustain** for a stronger throb, bring them together for a calmer bed.
+
+**Want a harder edge on each pulse?** Don't look for it in the restart: that's always the same soft 2 ms swell. Shape the Decay instead. Turn **Curve** (in the [gesture modifiers](/wiki/exciters/gesture-modifiers/#curve)) above the middle and each Decay falls away fast right after its peak, so every pulse becomes a short shove instead of a slow lean. A short Decay and a deep peak-to-Sustain gap make it more insistent still. The effect of Curve is moderate, not a switch to staccato.

@@ -125,7 +125,8 @@ Integer parameters map to enums with `from_int` / `to_int`. Out-of-range integer
 
 - `ExciterType::family()` groups the exciters: Hit (2–8), Friction (1, 9–12), Specialty (13–16). The family picks the force envelope.
 - The exciter IDs are not in the editor's order: `exciter_model_items()` lists Hand Strike first and Bow after Metal Chain. IDs are what presets and projects store; never renumber them.
-- Drone mode forces the MSEG to loop stages 3 → 4 (Forward) at note-on, so friction exciters sustain; other families are unchanged.
+- Drone mode forces the MSEG to loop stages 3 → 4 (Forward) at note-on, so a held friction note pulses at the MSEG Decay's rate instead of sitting at a constant Sustain ([Envelopes and Modulation](Envelopes-and-Modulation#drone-mode)); other families are unchanged.
+- Loop Mode, Loop Start Stage and Loop End Stage configure the friction MSEG only. Start and End number the stages (0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release; 0 acts as 1 and 5 as 4), and the loop region is the stages from Start up to the one before End; Start ≥ End is no loop. With the note held, Forward goes back to Start each time it reaches End, gliding to Start's level over 2 ms; PingPong turns back there instead, plays the region backward down to Start, then forward again, and never jumps ([Envelopes and Modulation](Envelopes-and-Modulation#looping)). Both read the same Start and End.
 
 ## Parameter reference
 

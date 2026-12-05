@@ -10,7 +10,7 @@
 
 **Baseline:** `dev` at `c20393e`. Every finding is a defect that already exists in the base. None is a regression from the last changes (`add-preset-import-export`, `refine-wiki-naming-and-clips`, the `nih_log` patch).
 
-**Previous review:** `docs/archive/FABLE-CODE-REVIEW-2026-07-07.md`. Its findings are closed except three it left open on purpose, now in `docs/BACKLOG.md`: M14, M17 and the HRTF spread's mono remix noted under C5. This review does not repeat them.
+**Previous review:** `docs/archive/FABLE-CODE-REVIEW-2026-07-07.md`. Its findings are closed except three it left open on purpose, tracked in `docs/BACKLOG.md`: M14 (decided 2026-12-04: held notes keep their mode count, by choice), M17 (decided 2026-12-05: the rattle is decorrelated per channel) and the HRTF spread's mono remix noted under C5 (decided 2026-12-05: Spread widens). This review does not repeat them.
 
 **Severity labels** (as in `agent-skills:code-review-and-quality`):
 
@@ -36,9 +36,9 @@ Every finding that changes how the plugin sounds or behaves must update the Wiki
 | R3 | Required | HRTF spread | Width is discontinuous at 0: a 100 Hz mono tone drops 3.7 dB between Width 0 and 0.001 |
 | R4 | Required | Sample-rate rule | The HRTF proximity filters and the spring's dispersion filter use raw per-sample constants, so they change with the host rate |
 | R5 | Required | Corrugated Drag | Ridge position accumulates in `f32` without wrapping, so long held notes lose ridge-rate precision |
-| R6 | Required (decide) | Envelopes / Drone | Drone mode's forced Decay→Sustain loop restarts Decay at peak, a periodic step in the force envelope |
+| ~~R6~~ | Required (decide) | Envelopes / Drone | Drone mode's forced Decay→Sustain loop restarts Decay at peak, a periodic step in the force envelope. **Fixed** 2026-12-05: loop restarts glide to the peak over 2 ms |
 | R7 | Required | Kits / input | A pad's `level_db` from a file is unclamped (+800 dB gives an infinite gain) |
-| R8 | Required (decide) | Lorenz drive | The tube saturator is non-monotonic (louder in gives quieter out above 1.5) |
+| ~~R8~~ | Required (decide) | Lorenz drive | The tube saturator is non-monotonic (louder in gives quieter out above 1.5). **Fixed** 2026-12-04: kept as a documented foldback |
 | O1–O10 | Optional | Performance and architecture | Per-block recomputation, per-sample divisions and `tan`/`sin`, delay-time zipper, giant files, mono/stereo duplication, enum mapping |
 | N1–N10 | Nit | Tidiness | Dead match, misleading state, test-only public API, stale comments, empty URL/EMAIL, `expect` on data |
 | F1–F7 | FYI | Context | Seqlock caveat, input-independent chaos, filter not transparent, limiter window, ruled-out suspicions |
@@ -163,7 +163,8 @@ So the ridge rate, which sets the pitch of the corrugation, drifts and quantizes
 
 **Fix:** wrap `position` by `ridge_spacing` (the bump is periodic in it), or keep the phase in `[0, 1)`. It changes rounding from the first sample, so check the render hashes and the bank tests. Expect presets to move by noise only.
 
-### R6. Drone mode's forced loop steps the force envelope (decide by ear)
+### ~~R6. Drone mode's forced loop steps the force envelope (decide by ear)~~ — FIXED (decided: a 2 ms restart glide)
+> **Status: FIXED** (2026-12-05) — OpenSpec change [`decide-drone-loop-step`](openspec/changes/decide-drone-loop-step/proposal.md). Decided by ear: the maintainer heard A/B clips of today's jump, restart glides of 2, 5 and 10 ms (option A) and Drone without its forced loop (option C), and chose **A at 2 ms**. Every MSEG loop restart (Drone's forced Decay → Sustain loop, user Forward loops, and PingPong, which loops 3 → 4 too) now glides linearly from the current level to the restarted stage's start level over `LOOP_RESTART_GLIDE` = 2 ms (96 samples at 48 kHz, the same time at every rate), then runs the stage as before; a restart with no level change is unchanged, and a note-off during a glide releases from the glide's level. Largest step on the Drone presets 0.223 → 0.0023; the pulse keeps its rate and depth (period 0.305 → 0.307 s at the defaults). 5 and 10 ms made the friction drones lose level as the bow or drag settled (Chain Drag Drone −6.7 / −9.7 dB); C left a held bow nearly still (Bowed Beam Drone −16.5 → −29.5 dBFS). 28 presets re-levelled; Beam Bow Chorale's bow speed 0.6 → 0.7 so its chord stays harmonic; 22 Wiki clips re-encoded; `loop_output_matches_golden` re-captured. Not BREAKING. `docs/ARCHITECTURE.md` and the Internals page Envelopes and Modulation describe the glide. Tests: `envelopes::tests::loop_restart_glides_to_the_peak` (96-sample rise, no step over 0.5 / 96), `the_restart_glide_lasts_the_same_time_at_every_rate` (44.1–192 kHz), `release_during_a_glide_starts_from_the_glide_level`, `a_restart_without_a_level_change_is_unchanged`, and `drone_loop_restart_has_no_step` in `src/lib.rs` (a held Drone Bow note on a Plate rises 0.5 → 0.75 over 2–20 ms).
 
 `src/lib.rs:716-720` forces `Forward` looping from Decay (3) to Sustain (4) for friction exciters in Drone mode. `src/dsp/envelopes/mod.rs:309` starts Decay at `l_peak`.
 - When Decay finishes, the loop jumps back to Decay, so the level **steps from the sustain level to the peak**.
@@ -186,7 +187,8 @@ Either way it changes Drone-mode sound and presets, so it needs a listen first, 
 
 **Fix:** clamp `level_db` on load, for example to −60…+72 dB (the factory pads use −40…+56.7 dB). Cover it in `kit/tests.rs`.
 
-### R8. The Lorenz drive's saturator is non-monotonic (decide by ear)
+### ~~R8. The Lorenz drive's saturator is non-monotonic (decide by ear)~~ — FIXED (decided: kept as a foldback)
+> **Status: FIXED** (2026-12-04) — OpenSpec change [`decide-lorenz-foldback`](openspec/changes/decide-lorenz-foldback/proposal.md). Decided by ear: the maintainer heard A/B clips of today's curve against a monotonic `0.5 + 0.5·tanh(2·(|x| − 0.5))` shoulder and **kept the fold** as intended. `tube_saturate`'s doc comment, `docs/ARCHITECTURE.md`, the Internals page Filter and Drive and the Wiki's Overdrive page (EN + ES) now say so, and say it aliases. The code is unchanged. Measured on the way: no factory preset drives the curve past 1.5 with a single note (bank peak 1.12); at velocity 127, 206 of 214 render bit-identically with either curve. Chords at Drive 5 reach it (curve input 2.6–2.7). Test: `lorenz_drive::tests::tube_curve_folds_back_as_documented` (1.0 at 1.5, 0.845 ± 0.001 at 3, 0.712 ± 0.001 at 5, linear below 0.5, odd).
 
 `src/dsp/post_processing/lorenz_drive.rs:193-201`
 

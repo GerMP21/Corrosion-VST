@@ -60,7 +60,7 @@ Users: Wire Brush impulses, Metal Chain impacts, Tension Rise spikes, and Tensio
 | `HrtfSpread` (`src/dsp/post_processing/hrtf_spread.rs`) | the proximity low-pass and high-pass steps 0.2 and 0.5 (`smoother`), cached in `set_sample_rate` |
 | `SpringReverb` (`src/dsp/post_processing/space.rs`) | the dispersion one-pole's step for the current Wire Stiffness (`smoother`), set with the parameters |
 
-Code that works in seconds and hertz directly needs no conversion and doesn't use `rate`: the resonator's poles (`r = exp(−1/(τ·fs))`, `ω = 2πf/fs`), the voice-mix DC blocker (prewarped cutoff), the post chain's other filters, and the Space and spread delay lines (sized in `new()` for up to 192 kHz).
+Code that works in seconds and hertz directly needs no conversion and doesn't use `rate`: the resonator's poles (`r = exp(−1/(τ·fs))`, `ω = 2πf/fs`), the voice-mix DC blocker (prewarped cutoff), the MSEG's stage times and its 2 ms loop restart glide (`round(0.002 · fs)` samples, [Envelopes and Modulation](Envelopes-and-Modulation#the-loop-restart-glide)), the post chain's other filters, and the Space and spread delay lines (sized in `new()` for up to 192 kHz).
 
 **How close "the same at every rate" gets.** A one-pole converted with `smoother` keeps its pole, so its corner stays put, but its discrete response near Nyquist still differs between rates, because the 48 kHz reference is itself warped up there. Measured per third-octave band of noise against 48 kHz: the spread's proximity filters are within 0.23 dB up to 10 kHz at 96 kHz (0.52 dB at 12.5 kHz, 0.99 dB at 16 kHz; before the conversion, up to 3.7 dB), and the Spring's dispersion within 0.8 dB up to 12.5 kHz (1.28 dB at 16 kHz; up to 5.4 dB before). At 44.1 kHz both are within 0.3 dB everywhere. `proximity_tone_does_not_depend_on_the_sample_rate` and `spring_dispersion_does_not_depend_on_the_sample_rate` hold those bounds, and `spread_is_bit_identical_at_48k` and `spring_is_bit_identical_at_48k` compare with copies of the old code.
 
@@ -108,3 +108,4 @@ Same behaviour at other rates:
 - [`src/dsp/post_processing/fem_body.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/fem_body.rs): the FEM body's converted damping.
 - [`src/dsp/post_processing/hrtf_spread.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/hrtf_spread.rs): the spread's converted proximity filters.
 - [`src/dsp/post_processing/space.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/space.rs): the Spring's converted dispersion.
+- [`src/dsp/envelopes/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/envelopes/mod.rs): the MSEG, timed in seconds, and `the_restart_glide_lasts_the_same_time_at_every_rate`.
