@@ -79,7 +79,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     ("experimental/bow/tank.corrosion-preset", 0, 1.984),
     ("experimental/bow/chain.corrosion-preset", 0, 2.562),
     ("experimental/bow/i_beam.corrosion-preset", 0, 0.7098),
-    ("experimental/bow/taut_cable.corrosion-preset", 1, 31.14),
+    ("experimental/bow/taut_cable.corrosion-preset", 1, 31.4),
     ("experimental/bow/coil_spring.corrosion-preset", 0, 6.469),
     ("experimental/bow/sheet_metal.corrosion-preset", 0, 0.3667),
     (
@@ -118,13 +118,13 @@ const LEVELS: &[(&str, u32, f32)] = &[
     ),
     ("experimental/felt_mallet/pipe.corrosion-preset", 0, 1.862),
     ("experimental/felt_mallet/plate.corrosion-preset", 0, 0.6215),
-    ("experimental/felt_mallet/tank.corrosion-preset", 1, 0.9714),
+    ("experimental/felt_mallet/tank.corrosion-preset", 1, 0.9976),
     ("experimental/felt_mallet/chain.corrosion-preset", 0, 6.008),
     ("experimental/felt_mallet/i_beam.corrosion-preset", 0, 75.37),
     (
         "experimental/felt_mallet/taut_cable.corrosion-preset",
         0,
-        6.942,
+        6.945,
     ),
     (
         "experimental/felt_mallet/coil_spring.corrosion-preset",
@@ -134,7 +134,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/felt_mallet/sheet_metal.corrosion-preset",
         0,
-        1.567,
+        1.568,
     ),
     (
         "experimental/felt_mallet/industrial_cog.corrosion-preset",
@@ -216,7 +216,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
         0,
         0.7534,
     ),
-    ("experimental/metal_pipe/pipe.corrosion-preset", 0, 2.358),
+    ("experimental/metal_pipe/pipe.corrosion-preset", 0, 2.357),
     ("experimental/metal_pipe/plate.corrosion-preset", 0, 7.909),
     ("experimental/metal_pipe/tank.corrosion-preset", 0, 2.302),
     ("experimental/metal_pipe/chain.corrosion-preset", 0, 7.368),
@@ -242,7 +242,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
         0.2524,
     ),
     ("experimental/metal_chain/pipe.corrosion-preset", 0, 0.7835),
-    ("experimental/metal_chain/plate.corrosion-preset", 2, 5.76),
+    ("experimental/metal_chain/plate.corrosion-preset", 2, 5.753),
     ("experimental/metal_chain/tank.corrosion-preset", 0, 0.2306),
     ("experimental/metal_chain/chain.corrosion-preset", 0, 0.6611),
     (
@@ -513,7 +513,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/electromagnetic_hum/sheet_metal.corrosion-preset",
         0,
-        0.6238,
+        0.6239,
     ),
     (
         "experimental/electromagnetic_hum/industrial_cog.corrosion-preset",

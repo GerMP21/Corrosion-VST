@@ -496,22 +496,22 @@ enum AdsrPhase {
     Release,
 }
 
-/// Test-only rattle modes for the `m17-decorrelate-damage-rattle` A/B.
+/// Test-only: the stereo path's rattle, independent per channel (the
+/// default), shared (the old mono rattle) or off
+/// (`m17-decorrelate-damage-rattle`).
 #[cfg(test)]
-pub(crate) const RATTLE_SHARED: u8 = 0;
-#[cfg(test)]
-pub(crate) const RATTLE_A1: u8 = 1;
-#[cfg(test)]
-pub(crate) const RATTLE_A2: u8 = 2;
-#[cfg(test)]
-pub(crate) const RATTLE_OFF: u8 = 3;
-/// A2's high-pass one-pole step at 48 kHz: `1 − e^(−2π·1000/48000)`.
-#[cfg(test)]
-const RATTLE_HP_TAKE_48K: f32 = 0.122_646_3;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RattleMode {
+    Independent,
+    Shared,
+    Off,
+}
+
 #[cfg(test)]
 thread_local! {
     /// The rattle mode voices created on this thread start with.
-    pub(crate) static RATTLE_MODE_DEFAULT: std::cell::Cell<u8> = const { std::cell::Cell::new(RATTLE_SHARED) };
+    pub(crate) static RATTLE_MODE_DEFAULT: std::cell::Cell<RattleMode> =
+        const { std::cell::Cell::new(RattleMode::Independent) };
 }
 
 /// One polyphonic voice containing a resonator, envelope state, and
@@ -586,18 +586,18 @@ pub struct Voice {
     excitation_decay: f32,
     highpass_state: f32,
     damage_amount: f32,
-    /// Noise for the damage rattle (`resolve-exciter-tradeoffs`).
+    /// Noise for the damage rattle (`resolve-exciter-tradeoffs`): the mono
+    /// path's and the stereo path's left channel.
     rattle_noise: crate::dsp::utils::noise::Noise,
-    /// Test-only A/B of `m17-decorrelate-damage-rattle`: which rattle the
-    /// stereo path uses (`RATTLE_SHARED`, `RATTLE_A1`, `RATTLE_A2`,
-    /// `RATTLE_OFF`), the right channel's own noise, and A2's high-pass
-    /// low-pass states.
-    #[cfg(test)]
-    rattle_mode: u8,
-    #[cfg(test)]
+    /// The stereo path's right-channel rattle noise, an independent stream
+    /// so the rattle spreads with the image (`m17-decorrelate-damage-rattle`).
     rattle_noise_right: crate::dsp::utils::noise::Noise,
+    /// Test-only: which rattle the stereo path adds.
     #[cfg(test)]
-    rattle_lp: [f32; 2],
+    rattle_mode: RattleMode,
+    /// Test-only: the last stereo sample's rattle, left and right.
+    #[cfg(test)]
+    rattle_tap: (f32, f32),
     sample_rate: f32,
     /// Per-sample constants converted for `sample_rate` (see `set_rate`).
     rate: VoiceRateConstants,
@@ -812,12 +812,11 @@ impl Voice {
             highpass_state: 0.0,
             damage_amount: 0.0,
             rattle_noise: crate::dsp::utils::noise::Noise::default(),
+            rattle_noise_right: crate::dsp::utils::noise::Noise::default(),
             #[cfg(test)]
             rattle_mode: RATTLE_MODE_DEFAULT.with(|m| m.get()),
             #[cfg(test)]
-            rattle_noise_right: crate::dsp::utils::noise::Noise::default(),
-            #[cfg(test)]
-            rattle_lp: [0.0; 2],
+            rattle_tap: (0.0, 0.0),
             sample_rate: 48000.0,
             rate: VoiceRateConstants::for_rate(48_000.0),
             exciter_family: ExciterFamily::Hit,
@@ -1123,11 +1122,7 @@ impl Voice {
             use crate::dsp::utils::noise::{note_seed, salted};
             let seed = note_seed(note, velocity, start_frame);
             self.rattle_noise.reseed(salted(seed, 0));
-            #[cfg(test)]
-            {
-                self.rattle_noise_right.reseed(salted(seed, 1));
-                self.rattle_lp = [0.0; 2];
-            }
+            self.rattle_noise_right.reseed(salted(seed, 1));
             self.wire_brush.reseed(salted(seed, 6));
             self.metal_chain.reseed(salted(seed, 8));
             self.heavy_grinding.reseed(salted(seed, 10));
@@ -1585,6 +1580,7 @@ impl Voice {
         self.excitation_state = 0.0;
         self.highpass_state = 0.0;
         self.rattle_noise.reseed(0);
+        self.rattle_noise_right.reseed(0);
         self.one_shot_phase = OneShotEnvelopePhase::Idle;
         self.one_shot_level = 0.0;
         self.adsr_phase = AdsrPhase::Idle;
@@ -1669,64 +1665,58 @@ impl Voice {
         }
     }
 
-    /// The damage rattle for this sample: white noise gated by the
-    /// resonator's level, louder with Damage. Mono: the stereo path adds the
-    /// same value to both channels.
-    fn rattle_noise(&mut self, signal_level: f32) -> f32 {
+    /// The damage rattle's gain for this sample: 0 at Damage 0 or while
+    /// the resonator's level is under a damage-dependent threshold, else
+    /// louder with Damage and with the level above the threshold.
+    fn rattle_gain(&self, signal_level: f32) -> f32 {
         if self.damage_amount <= 0.0 {
             return 0.0;
         }
-
         let threshold = 0.02 + (1.0 - self.damage_amount.min(1.0)) * 0.15;
         if signal_level < threshold {
             return 0.0;
         }
-
-        // Per-sample white noise added to the output: hold its audible-band
-        // level at any rate.
-        let noise = crate::dsp::utils::rate::white_noise(
-            self.rattle_noise.bipolar(),
-            crate::dsp::utils::rate::ratio(self.sample_rate),
-        );
-        // Plain white noise at half level (it was called `highpass_noise`, but
-        // nothing high-passes it), returned once and added to both channels,
-        // so the rattle is identical left and right. Filtering or decorrelating
-        // it would change the sound (`m10-m18-tidy-dead-code-and-docs`, M17).
-        let half_noise = noise * 0.5;
-        let rattle_amount = self.damage_amount.min(1.0) * (signal_level - threshold) * 0.08;
-        half_noise * rattle_amount
+        // Plain white noise at half level (it was called `highpass_noise`,
+        // but nothing high-passes it).
+        0.5 * self.damage_amount.min(1.0) * (signal_level - threshold) * 0.08
     }
 
-    /// The A/B candidates of `m17-decorrelate-damage-rattle` (test-only):
-    /// A1 gives the right channel its own noise stream at the same gate and
-    /// level; A2 also high-passes both at 1 kHz (one-pole, rate-converted)
-    /// with make-up gain for white noise; `RATTLE_OFF` adds nothing.
-    #[cfg(test)]
-    fn rattle_candidate(&mut self, signal_level: f32) -> (f32, f32) {
-        if self.rattle_mode == RATTLE_OFF || self.damage_amount <= 0.0 {
-            return (0.0, 0.0);
+    /// The mono path's damage rattle: white noise gated by the resonator's
+    /// level, louder with Damage.
+    fn rattle_noise(&mut self, signal_level: f32) -> f32 {
+        let gain = self.rattle_gain(signal_level);
+        if gain == 0.0 {
+            return 0.0;
         }
-        let threshold = 0.02 + (1.0 - self.damage_amount.min(1.0)) * 0.15;
-        if signal_level < threshold {
+        // Per-sample white noise added to the output: hold its audible-band
+        // level at any rate.
+        let ratio = crate::dsp::utils::rate::ratio(self.sample_rate);
+        crate::dsp::utils::rate::white_noise(self.rattle_noise.bipolar(), ratio) * gain
+    }
+
+    /// The stereo path's damage rattle, `(left, right)`: one gate from the
+    /// mono level, an independent noise stream per channel at the same
+    /// level, so the rattle spreads with the image instead of sitting in
+    /// the centre (`m17-decorrelate-damage-rattle`). The left channel draws
+    /// the mono path's stream.
+    fn rattle_noise_stereo(&mut self, signal_level: f32) -> (f32, f32) {
+        #[cfg(test)]
+        match self.rattle_mode {
+            RattleMode::Independent => {}
+            RattleMode::Shared => {
+                let rattle = self.rattle_noise(signal_level);
+                return (rattle, rattle);
+            }
+            RattleMode::Off => return (0.0, 0.0),
+        }
+        let gain = self.rattle_gain(signal_level);
+        if gain == 0.0 {
             return (0.0, 0.0);
         }
         let ratio = crate::dsp::utils::rate::ratio(self.sample_rate);
         let left = crate::dsp::utils::rate::white_noise(self.rattle_noise.bipolar(), ratio);
         let right = crate::dsp::utils::rate::white_noise(self.rattle_noise_right.bipolar(), ratio);
-        let amount = 0.5 * self.damage_amount.min(1.0) * (signal_level - threshold) * 0.08;
-        if self.rattle_mode == RATTLE_A1 {
-            return (left * amount, right * amount);
-        }
-        // 1 kHz one-pole high-pass, x − lp; white noise keeps
-        // 1 − 2a + a/(2 − a) of its power, made up here.
-        let a = crate::dsp::utils::rate::smoother(RATTLE_HP_TAKE_48K, ratio);
-        let makeup = 1.0 / (1.0 - 2.0 * a + a / (2.0 - a)).sqrt();
-        let mut out = [left, right];
-        for (x, lp) in out.iter_mut().zip(self.rattle_lp.iter_mut()) {
-            *lp += a * (*x - *lp);
-            *x = (*x - *lp) * makeup * amount;
-        }
-        (out[0], out[1])
+        (left * gain, right * gain)
     }
 
     /// The resonator's response to this sample's exciter force, as the
@@ -2004,18 +1994,15 @@ impl Voice {
         };
 
         let mono = (left + right) * 0.5;
+        let (rattle_left, rattle_right) = self.rattle_noise_stereo(mono.abs());
         #[cfg(test)]
-        let (rattle, left_with_rattle, right_with_rattle) = if self.rattle_mode == RATTLE_SHARED {
-            let rattle = self.rattle_noise(mono.abs());
-            (rattle, left + rattle, right + rattle)
-        } else {
-            let (l, r) = self.rattle_candidate(mono.abs());
-            ((l + r) * 0.5, left + l, right + r)
-        };
-        #[cfg(not(test))]
-        let rattle = self.rattle_noise(mono.abs());
-        #[cfg(not(test))]
-        let (left_with_rattle, right_with_rattle) = (left + rattle, right + rattle);
+        {
+            self.rattle_tap = (rattle_left, rattle_right);
+        }
+        let left_with_rattle = left + rattle_left;
+        let right_with_rattle = right + rattle_right;
+        // The high-pass boost is a mono path: it takes the rattles' mean.
+        let rattle = (rattle_left + rattle_right) * 0.5;
 
         self.highpass_state = self.rate.highpass_pole * self.highpass_state
             + self.rate.highpass_gain * (mono + rattle);
@@ -4938,5 +4925,125 @@ mod contact_control_tests {
             |c, v| c.compression_curve = v,
             (2.0, 5.0),
         );
+    }
+}
+
+/// `m17-decorrelate-damage-rattle`: the stereo path's rattle is independent
+/// noise per channel at the shared rattle's level.
+#[cfg(test)]
+mod damage_rattle_tests {
+    use super::*;
+
+    const SR: u32 = 48_000;
+
+    /// A Bow on a Tank at Damage 6, C4 velocity 100, the spec's damaged
+    /// note (its gate stays open), with the voice created in `mode`.
+    fn bowed_tank(mode: RattleMode, damage: f32) -> Voice {
+        let before = RATTLE_MODE_DEFAULT.with(|c| c.replace(mode));
+        let mut voice = Voice::new();
+        RATTLE_MODE_DEFAULT.with(|c| c.set(before));
+        voice.set_rate(SR as f32);
+        voice.note_on(60, 100.0, ModalProfileId::Tank, 0, 1.0, 0.0, damage, 1);
+        voice
+    }
+
+    /// The rattle taps over 1 s after 0.5 s of settling, at Width 1.5.
+    fn rattle_taps(voice: &mut Voice) -> Vec<(f32, f32)> {
+        for _ in 0..SR / 2 {
+            voice.process_sample_stereo(SR, 1.5);
+        }
+        (0..SR)
+            .map(|_| {
+                voice.process_sample_stereo(SR, 1.5);
+                voice.rattle_tap
+            })
+            .collect()
+    }
+
+    fn rms_db(xs: impl Iterator<Item = f32>) -> f64 {
+        let (mut sum, mut n) = (0.0f64, 0usize);
+        for x in xs {
+            sum += f64::from(x) * f64::from(x);
+            n += 1;
+        }
+        10.0 * (sum / n.max(1) as f64).max(1e-30).log10()
+    }
+
+    /// Spec "Left and right rattles are independent".
+    #[test]
+    fn the_rattle_is_independent_per_channel() {
+        let taps = rattle_taps(&mut bowed_tank(RattleMode::Independent, 6.0));
+        let (mut ll, mut rr, mut lr) = (0.0f64, 0.0f64, 0.0f64);
+        for &(l, r) in &taps {
+            let (l, r) = (f64::from(l), f64::from(r));
+            ll += l * l;
+            rr += r * r;
+            lr += l * r;
+        }
+        let open = taps.iter().filter(|t| t.0 != 0.0).count();
+        assert!(
+            open > SR as usize / 2,
+            "the gate was open for {open} samples"
+        );
+        let correlation = lr / (ll * rr).sqrt();
+        assert!(
+            correlation.abs() < 0.1,
+            "rattle L/R correlation {correlation:.3}"
+        );
+    }
+
+    /// The old shared rattle is the same on both channels (the reference
+    /// the independent rattle replaces).
+    #[test]
+    fn the_shared_rattle_is_identical_on_both_channels() {
+        let taps = rattle_taps(&mut bowed_tank(RattleMode::Shared, 6.0));
+        assert!(taps.iter().any(|t| t.0 != 0.0));
+        assert!(taps.iter().all(|t| t.0 == t.1));
+    }
+
+    /// Spec "Per-channel level is kept".
+    #[test]
+    fn each_channel_keeps_the_shared_rattle_level() {
+        let shared = rattle_taps(&mut bowed_tank(RattleMode::Shared, 6.0));
+        let independent = rattle_taps(&mut bowed_tank(RattleMode::Independent, 6.0));
+        assert!(shared.iter().filter(|t| t.0 != 0.0).count() > SR as usize / 2);
+        let reference = rms_db(shared.iter().map(|t| t.0));
+        for (channel, level) in [
+            ("left", rms_db(independent.iter().map(|t| t.0))),
+            ("right", rms_db(independent.iter().map(|t| t.1))),
+        ] {
+            assert!(
+                (level - reference).abs() <= 1.0,
+                "{channel} rattle {level:.2} dB, shared {reference:.2} dB"
+            );
+        }
+    }
+
+    /// Spec "Undamaged notes are unchanged": at Damage 0 the stereo output
+    /// is bit-identical to the old shared rattle's, for every exciter.
+    #[test]
+    fn undamaged_notes_are_bit_identical() {
+        for exciter in 1..=16 {
+            let make = |mode: RattleMode| {
+                let before = RATTLE_MODE_DEFAULT.with(|c| c.replace(mode));
+                let mut voice = Voice::new();
+                RATTLE_MODE_DEFAULT.with(|c| c.set(before));
+                voice.set_rate(SR as f32);
+                voice.note_on(60, 100.0, ModalProfileId::Plate, 0, 1.0, 0.0, 0.0, exciter);
+                voice
+            };
+            let (mut new, mut old) = (make(RattleMode::Independent), make(RattleMode::Shared));
+            for i in 0..SR / 2 {
+                let (a, b) = (
+                    new.process_sample_stereo(SR, 1.0),
+                    old.process_sample_stereo(SR, 1.0),
+                );
+                assert_eq!(
+                    (a.0.to_bits(), a.1.to_bits()),
+                    (b.0.to_bits(), b.1.to_bits()),
+                    "exciter {exciter}, sample {i}"
+                );
+            }
+        }
     }
 }
