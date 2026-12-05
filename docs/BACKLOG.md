@@ -90,12 +90,6 @@ mark it FIXED there and remove it here.
 - [ ] **[VERIFY] M17. The damage rattle is shared mono white noise.**
   High-passing or decorrelating it was left undone because it changes the sound
   (`src/voice/mod.rs`, `rattle_noise`). *Accept:* decided by ear.
-- [ ] **[VERIFY] HRTF spread's mono remix (noted under C5).** The spread rebuilds
-  both channels from a filtered mid plus the side scaled by `1 − width/2`, with
-  crossfeed growing with Width, so raising Width narrows the voices' own stereo
-  image (`src/dsp/post_processing/hrtf_spread.rs:83-107`). *Accept:* Width
-  widens or keeps the dry image, with a test (a sound change: bank tests), or
-  the behaviour is documented in the Wiki.
 
 ## Found while writing the Internals wiki (2026-11-19)
 
@@ -104,14 +98,8 @@ against the docs. These issues are new; the ones the 2026-11-14 review already
 lists aren't repeated. The
 pages describe the code as it is today, so each fix also updates its page.
 
-- [ ] **[BUG] Spread Width's help is backwards.** It says "Higher sounds wider",
-  but the side gain `(1 − w/2)(1 − 0.6w)` falls as Width rises
-  (`src/gui/controls.rs:1088`); related to the HRTF mono remix item below.
-  *Accept:* the help and the user Wiki describe what Width does, or Width is
-  changed to widen (with the mono remix item).
-
-The other items found here were fixed by `fix-internals-wiki-findings`
-(2026-12-03).
+The items found here were fixed by `fix-internals-wiki-findings`
+(2026-12-03) and `widen-hrtf-spread` (2026-12-05).
 
 ## Features (deferred)
 

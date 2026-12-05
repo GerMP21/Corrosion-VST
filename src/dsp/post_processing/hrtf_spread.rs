@@ -1,9 +1,13 @@
 //! HRTF-inspired stereo spread stage.
 //!
-//! The spreader delays the mid (L + R) signal by up to 1 ms with Width,
-//! shapes it with proximity filters, adds back the undelayed side signal, and
-//! crossfeeds the channels. The mid delay is common to both channels: it is
-//! not an interaural time difference (`m07-m08-interpolate-echo-and-tidy-spread`).
+//! A mid/side widener with a near-field tone. The spreader delays the mid
+//! (L + R) signal by up to 1 ms with Width, shapes it with proximity filters
+//! levelled so the low end keeps its level at the default proximity, and adds
+//! back the undelayed side scaled by `1 + Width`: Spread 1 doubles the side
+//! (+6 dB), with no crossfeed (`widen-hrtf-spread`; until then the stage
+//! narrowed the image as Width rose). The mid delay is common to both
+//! channels: it is not an interaural time difference
+//! (`m07-m08-interpolate-echo-and-tidy-spread`).
 /// Delay buffer length: 1 ms at `space::MAX_SAMPLE_RATE` (192 samples),
 /// rounded up, so the full 1 ms delay fits at every supported rate
 /// (`h10-scale-space-effects-with-sample-rate`).
@@ -18,21 +22,12 @@ const LPF_TAKE_48K: f32 = 0.2;
 /// The proximity high-pass's one-pole step at 48 kHz.
 const HPF_TAKE_48K: f32 = 0.5;
 
-#[cfg(test)]
-thread_local! {
-    /// Test-only: the remix spreads created on this thread start with.
-    /// `false` is today's focusing remix; `true` the widening candidate of
-    /// `widen-hrtf-spread` (option A). Lets a whole plugin render switch.
-    pub(crate) static WIDEN_DEFAULT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+/// Gain on the proximity mix: the mix's low-frequency gain at the default
+/// proximity is `0.5 + 0.3·0.5 = 0.65` (the low-pass passes DC, the
+/// high-pass doesn't), so this keeps the mono low end at the dry level there.
+const MID_LEVEL: f32 = 1.0 / 0.65;
 
-/// Low-frequency gain of today's proximity mix at the default proximity
-/// (`0.5 + 0.3·0.5`); the widening candidate divides by it so Spread keeps
-/// the mono level.
-#[cfg(test)]
-const PROXIMITY_LF_GAIN_AT_DEFAULT: f32 = 0.65;
-
-/// Stereo spreader: delayed, proximity-shaped mid plus side and crossfeed.
+/// Stereo spreader: delayed, proximity-shaped mid plus the widened side.
 pub struct HrtfSpread {
     spread_width: f32,
     listener_proximity: f32,
@@ -41,11 +36,9 @@ pub struct HrtfSpread {
     delay_buffer: [f32; DELAY_CAPACITY],
     delay_index: usize,
 
-    // Filter states for HRTF approximation
-    left_lpf: f32,
-    right_lpf: f32,
-    left_hpf: f32,
-    right_hpf: f32,
+    // Proximity filter states (one pair: both channels share the mid).
+    lpf: f32,
+    hpf: f32,
 
     // Proximity filter coefficients, rate-converted from their 48 kHz
     // values in `set_sample_rate` (`rate-invariant-spread-and-ridge-wrap`):
@@ -56,11 +49,6 @@ pub struct HrtfSpread {
     hpf_keep: f32,
 
     sample_rate: f32,
-
-    /// Test-only switch: `false` (the default) is today's focusing remix,
-    /// `true` the widening candidate; the A/B of `widen-hrtf-spread`.
-    #[cfg(test)]
-    widen: bool,
 }
 
 impl HrtfSpread {
@@ -71,17 +59,13 @@ impl HrtfSpread {
             listener_proximity: 0.5,
             delay_buffer: [0.0; DELAY_CAPACITY],
             delay_index: 0,
-            left_lpf: 0.0,
-            right_lpf: 0.0,
-            left_hpf: 0.0,
-            right_hpf: 0.0,
+            lpf: 0.0,
+            hpf: 0.0,
             lpf_take: LPF_TAKE_48K,
             lpf_keep: 1.0 - LPF_TAKE_48K,
             hpf_take: HPF_TAKE_48K,
             hpf_keep: 1.0 - HPF_TAKE_48K,
             sample_rate: 48000.0,
-            #[cfg(test)]
-            widen: WIDEN_DEFAULT.with(|w| w.get()),
         }
     }
 
@@ -121,11 +105,11 @@ impl HrtfSpread {
         )
     }
 
-    /// The processed spread: delayed, proximity-shaped mid plus side and
-    /// crossfeed.
+    /// The processed spread: the delayed, proximity-shaped mid plus the side
+    /// scaled by `1 + Width`.
     fn process_spread(&mut self, left: f32, right: f32) -> (f32, f32) {
         let mono = (left + right) * 0.5;
-        let stereo_diff = (left - right) * 0.5;
+        let side = (left - right) * 0.5;
 
         // Delay the mid signal by up to 1 ms with Width (common to both
         // channels, so not an interaural time difference).
@@ -134,64 +118,24 @@ impl HrtfSpread {
 
         self.delay_buffer[self.delay_index] = mono;
 
-        // Read delayed samples. The capacity guard never binds: 1 ms fits up
+        // Read the delayed mid. The capacity guard never binds: 1 ms fits up
         // to 192 kHz.
         let delay_samples = delay_samples.min(DELAY_CAPACITY - 1);
         let read_index = (self.delay_index + DELAY_CAPACITY - delay_samples) % DELAY_CAPACITY;
-        // The same delayed mid feeds both channels' proximity filters.
-        let delayed_left = self.delay_buffer[read_index];
-        let delayed_right = delayed_left;
+        let delayed = self.delay_buffer[read_index];
 
         self.delay_index = (self.delay_index + 1) % DELAY_CAPACITY;
 
-        // Proximity affects spectral balance
-        // Closer = more lows and highs, less mids
-        let proximity_factor = self.listener_proximity;
+        // Proximity tilts the mid's tone: closer = more lows and highs.
+        let proximity = self.listener_proximity;
+        self.lpf = self.lpf * self.lpf_keep + delayed * self.lpf_take;
+        self.hpf = self.hpf * self.hpf_keep + (delayed - self.lpf) * self.hpf_take;
+        let mid =
+            (self.lpf * (0.5 + proximity * 0.3) + self.hpf * (0.3 + proximity * 0.2)) * MID_LEVEL;
 
-        // Low-pass filter state (for proximity effect)
-        self.left_lpf = self.left_lpf * self.lpf_keep + delayed_left * self.lpf_take;
-        self.right_lpf = self.right_lpf * self.lpf_keep + delayed_right * self.lpf_take;
-
-        // High-pass component
-        self.left_hpf =
-            self.left_hpf * self.hpf_keep + (delayed_left - self.left_lpf) * self.hpf_take;
-        self.right_hpf =
-            self.right_hpf * self.hpf_keep + (delayed_right - self.right_lpf) * self.hpf_take;
-
-        #[cfg(test)]
-        if self.widen {
-            return self.widen_remix(stereo_diff, proximity_factor);
-        }
-
-        // Mix based on proximity
-        let left_out = self.left_lpf * (0.5 + proximity_factor * 0.3)
-            + self.left_hpf * (0.3 + proximity_factor * 0.2)
-            + stereo_diff * (1.0 - self.spread_width * 0.5);
-
-        let right_out = self.right_lpf * (0.5 + proximity_factor * 0.3)
-            + self.right_hpf * (0.3 + proximity_factor * 0.2)
-            - stereo_diff * (1.0 - self.spread_width * 0.5);
-
-        // Apply width-based crossfeed
-        let crossfeed = self.spread_width * 0.3;
-        let final_left = left_out * (1.0 - crossfeed) + right_out * crossfeed;
-        let final_right = right_out * (1.0 - crossfeed) + left_out * crossfeed;
-
-        (final_left.clamp(-1.5, 1.5), final_right.clamp(-1.5, 1.5))
-    }
-
-    /// The widening candidate (`widen-hrtf-spread`, option A): the
-    /// proximity-shaped delayed mid, levelled to unity at low frequencies at
-    /// the default proximity, plus the side scaled by `1 + w`, no crossfeed.
-    /// The dry mid is not mixed back in: added to its own delayed copy it
-    /// would comb-filter the mono signal (notches every `1/delay`). The fade
-    /// below `WIDTH_FADE` keeps Spread 0 the dry input.
-    #[cfg(test)]
-    fn widen_remix(&self, side: f32, proximity: f32) -> (f32, f32) {
-        let mid = (self.left_lpf * (0.5 + proximity * 0.3)
-            + self.left_hpf * (0.3 + proximity * 0.2))
-            / PROXIMITY_LF_GAIN_AT_DEFAULT;
+        // Widen: the side rises with Width, to twice the dry side at 1.
         let side = side * (1.0 + self.spread_width);
+
         ((mid + side).clamp(-1.5, 1.5), (mid - side).clamp(-1.5, 1.5))
     }
 
@@ -199,10 +143,8 @@ impl HrtfSpread {
     pub fn reset(&mut self) {
         self.delay_buffer.fill(0.0);
         self.delay_index = 0;
-        self.left_lpf = 0.0;
-        self.right_lpf = 0.0;
-        self.left_hpf = 0.0;
-        self.right_hpf = 0.0;
+        self.lpf = 0.0;
+        self.hpf = 0.0;
     }
 }
 
@@ -215,12 +157,6 @@ impl Default for HrtfSpread {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn widen_switch_starts_on_todays_remix() {
-        // `widen-hrtf-spread`'s A/B switch must leave plugin renders alone.
-        assert!(!HrtfSpread::new().widen);
-    }
 
     #[test]
     fn zero_width_preserves_stereo() {
@@ -337,53 +273,36 @@ mod tests {
         assert!(misses.is_empty(), "{}", misses.join("\n"));
     }
 
-    /// The spread as it was before its proximity filters were rate-converted,
-    /// for the 48 kHz bit-identity check.
-    fn old_spread(state: &mut HrtfSpread, left: f32, right: f32) -> (f32, f32) {
-        let mono = (left + right) * 0.5;
-        let stereo_diff = (left - right) * 0.5;
-        let max_delay_samples = (state.sample_rate * 0.001) as usize;
-        let delay_samples = (max_delay_samples as f32 * state.spread_width) as usize;
-        state.delay_buffer[state.delay_index] = mono;
-        let delay_samples = delay_samples.min(DELAY_CAPACITY - 1);
-        let read_index = (state.delay_index + DELAY_CAPACITY - delay_samples) % DELAY_CAPACITY;
-        let delayed = state.delay_buffer[read_index];
-        state.delay_index = (state.delay_index + 1) % DELAY_CAPACITY;
-        let p = state.listener_proximity;
-        state.left_lpf = state.left_lpf * 0.8 + delayed * 0.2;
-        state.right_lpf = state.right_lpf * 0.8 + delayed * 0.2;
-        state.left_hpf = state.left_hpf * 0.5 + (delayed - state.left_lpf) * 0.5;
-        state.right_hpf = state.right_hpf * 0.5 + (delayed - state.right_lpf) * 0.5;
-        let left_out = state.left_lpf * (0.5 + p * 0.3)
-            + state.left_hpf * (0.3 + p * 0.2)
-            + stereo_diff * (1.0 - state.spread_width * 0.5);
-        let right_out = state.right_lpf * (0.5 + p * 0.3) + state.right_hpf * (0.3 + p * 0.2)
-            - stereo_diff * (1.0 - state.spread_width * 0.5);
-        let crossfeed = state.spread_width * 0.3;
-        let final_left = left_out * (1.0 - crossfeed) + right_out * crossfeed;
-        let final_right = right_out * (1.0 - crossfeed) + left_out * crossfeed;
-        (final_left.clamp(-1.5, 1.5), final_right.clamp(-1.5, 1.5))
+    /// Spec "48 kHz unchanged" (`rate-invariant-spread-and-ridge-wrap`):
+    /// at 48 kHz the rate conversion leaves the proximity filters' raw
+    /// 0.2/0.8 and 0.5/0.5 steps exactly.
+    #[test]
+    fn proximity_filters_keep_their_48k_steps() {
+        let mut spread = HrtfSpread::new();
+        spread.set_sample_rate(96_000.0);
+        spread.set_sample_rate(48_000.0);
+        assert_eq!(spread.lpf_take, 0.2);
+        assert_eq!(spread.lpf_keep, 0.8);
+        assert_eq!(spread.hpf_take, 0.5);
+        assert_eq!(spread.hpf_keep, 0.5);
     }
 
-    /// Spec "48 kHz unchanged": bit for bit the old filters at 48 kHz.
+    /// Spec "Above the fade range nothing changes" (`widen-hrtf-spread`):
+    /// a pure side input passes at `1 + Width` from the fade range up, with
+    /// no crossfeed, no mid leak and no dry input.
     #[test]
-    fn spread_is_bit_identical_at_48k() {
-        for (width, proximity) in [(0.5, 0.5), (0.2, 0.0), (1.0, 1.0)] {
-            let (mut new, mut old) = (HrtfSpread::new(), HrtfSpread::new());
-            for spread in [&mut new, &mut old] {
-                spread.set_sample_rate(48_000.0);
-                spread.set_parameters(width, proximity);
-            }
-            let mut seed = 0x1234_5678u32;
-            for i in 0..20_000 {
-                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                let l = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
-                let r = l * 0.6 + 0.1 * ((i as f32) * 0.01).sin();
-                let (a, b) = (new.process(l, r), old_spread(&mut old, l, r));
-                assert_eq!(
-                    (a.0.to_bits(), a.1.to_bits()),
-                    (b.0.to_bits(), b.1.to_bits()),
-                    "width {width}, proximity {proximity}, sample {i}"
+    fn the_side_rises_with_width() {
+        for width in [0.05f32, 0.5, 1.0] {
+            let mut spread = HrtfSpread::new();
+            spread.set_sample_rate(48_000.0);
+            spread.set_parameters(width, 0.5);
+            for i in 0..1_000 {
+                let x = 0.3 * (i as f32 * 0.05).sin();
+                let (l, r) = spread.process(x, -x);
+                let expected = x * (1.0 + width);
+                assert!(
+                    (l - expected).abs() <= 1e-6 && (r + expected).abs() <= 1e-6,
+                    "width {width}, sample {i}: ({l}, {r}), expected ±{expected}"
                 );
             }
         }
@@ -462,31 +381,6 @@ mod tests {
             difference.abs() <= 0.5,
             "peak {peak:.4} over the first 10 ms, steady {steady:.4} ({difference:+.2} dB)"
         );
-    }
-
-    /// Spec "Above the fade range nothing changes": from Width 0.05 the
-    /// stage is bit for bit the old one.
-    #[test]
-    fn widths_from_the_fade_range_up_are_bit_identical() {
-        for width in [0.05, 0.3, 1.0] {
-            let (mut new, mut old) = (HrtfSpread::new(), HrtfSpread::new());
-            for spread in [&mut new, &mut old] {
-                spread.set_sample_rate(48_000.0);
-                spread.set_parameters(width, 0.5);
-            }
-            let mut seed = 0x9e37_79b9u32;
-            for i in 0..20_000 {
-                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                let l = (seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5;
-                let r = -0.4 * l;
-                let (a, b) = (new.process(l, r), old_spread(&mut old, l, r));
-                assert_eq!(
-                    (a.0.to_bits(), a.1.to_bits()),
-                    (b.0.to_bits(), b.1.to_bits()),
-                    "width {width}, sample {i}"
-                );
-            }
-        }
     }
 
     #[test]

@@ -338,10 +338,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 - **To decide by ear:** Drone mode's forced loop steps the friction envelope from sustain to peak every MSEG Decay (R6).
 - **Code health** (O6, O7): split the largest files and merge the duplicated mono and stereo render paths.
 
-**Found while writing the Internals wiki (2026-11-19):**
-
-- **Spread Width's help** says higher is wider; the code narrows.
-
 **Deferred features:**
 
 - **MSEG as a routable modulation source**, with a mod matrix (PRD §12).

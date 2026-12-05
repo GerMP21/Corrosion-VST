@@ -3103,7 +3103,7 @@
       "controls": [
         {
           "group": "Dispersion",
-          "help": "Stereo spread of the image. Higher sounds wider.",
+          "help": "Widens the mix: higher raises its side signal, up to twice as wide at the top. 0 leaves the image as it is.",
           "label": "Spread",
           "shown": "always"
         }

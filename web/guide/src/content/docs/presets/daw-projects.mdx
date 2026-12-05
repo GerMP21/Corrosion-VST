@@ -12,6 +12,8 @@ Your host saves Corrosion's state with the project: every control, the kit's pad
 
 Projects saved with older versions of Corrosion get the same conversions as [older presets](/wiki/presets/files/#older-presets), so they keep their sound: the diode stage, Onset Level, Wander Rate, Pos Wander and the old Kit mode are all migrated when the project opens.
 
+The one exception is **Spread**. It used to narrow the image as you turned it up; now it [widens it](/wiki/output-chain/dispersion/#spread), and the old narrowing can't be reached with the new control. An older project sounds wider, and its bass a little louder, at the same Spread. Lower **Spread** or **WIDTH** if you want the old, more centred image back.
+
 The project remembers whether it used the VST3 or the CLAP version. Keep using the same one for that project.
 
 ## Automation changes
@@ -21,6 +23,7 @@ Automation is the one thing that can't be converted. The host replays recorded v
 - **Output** is now in dB, with 0 dB a little above the middle of its travel. Output automation recorded before that change plays back at different levels. If an old project jumps in volume, re-record the Output lane.
 - **Diode Softness** used to barely move the old clipper; it now shapes a real knee. Old Softness automation sounds different; re-record it if it matters.
 - **Note Mode** automation that switched to the old Kit mode now switches to the new one, where keys without pads are silent.
+- **Spread** now widens where it used to narrow. Old Spread automation sweeps the other way in stereo: a rise that used to pull the sound into the centre now opens it up.
 - **Pos Wander** now uses its whole range: the drift at a given value is half what it was, and the top half, which used to do nothing, now keeps widening it. Old Pos Wander automation drifts less; re-record it, or double its values.
 
 If you never automated these, there's nothing to do.

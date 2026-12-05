@@ -1085,7 +1085,7 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         "chaos" => "How much the Lorenz attractor modulates the drive. Higher makes the distortion move unpredictably.",
         "chassis mat" => "Material of the body that resonates with the sound. Changes the body's tone.",
         "chassis vol" => "Size of the body. Higher gives lower, slightly louder resonances.",
-        "spread" => "Stereo spread of the image. Higher sounds wider.",
+        "spread" => "Widens the mix: higher raises its side signal, up to twice as wide at the top. 0 leaves the image as it is.",
         "proximity" => "How close the listener sits. Higher sounds nearer and fuller.",
         "amount" => "Mix of the Space effect. Higher sounds wetter.",
         "factory size" => "Size of the factory room. Higher gives a longer, bigger reverb.",

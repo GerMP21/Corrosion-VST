@@ -39,7 +39,7 @@
 //! - **Filter** (filter_cutoff, filter_resonance) - Lowpass resonant filter
 //! - **Drive** (drive, drive_amount) - Saturation and waveshaping
 //! - **Body** (body) - Physical body resonance simulation
-//! - **Spread** (width, spread_width) - Stereo width enhancement
+//! - **Spread** (width, spread_width) - Stereo widening of the whole mix
 //! - **Space** (space_mode, space_amount) - Reverb/echo effects
 //!
 //! ### Interaction Parameters
@@ -725,8 +725,9 @@ pub struct CorrosionParams {
     pub chaos_depth: FloatParam,
 
     // Stereo/Spatial
-    /// Spread width (0.0 to 1.0)
-    /// Stereo width from HRTF-based processing
+    /// Spread width (0.0 to 1.0): scales the mix's side signal by
+    /// `1 + width` (twice the dry side at 1) and fades in the near-field mid
+    /// (`widen-hrtf-spread`)
     #[id = "spread_width"]
     pub spread_width: FloatParam,
 

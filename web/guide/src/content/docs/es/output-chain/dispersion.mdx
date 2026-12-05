@@ -39,7 +39,11 @@ Lo grande que es el chasis. Un chasis mayor tiene resonancias más graves y suen
 
 ## Spread
 
-Lo ancho que es el sonido mezclado, después del cuerpo. Más alto suena más ancho. Trabaja sobre toda la mezcla, a diferencia de **WIDTH**, que reparte los modos de cada voz.
+Un ensanchador mid/side para toda la mezcla, después del cuerpo. Toda señal estéreo es un centro (lo que comparten los dos altavoces) más unos lados (lo que cambia entre ellos); **Spread** sube los lados. A 0 deja la imagen tal cual, en el valor por defecto la abre la mitad más y arriba del todo dobla los lados, +6 dB. El centro se queda donde estaba, así que una nota grave en mono conserva su nivel y tu mezcla no se desmorona cuando alguien la escucha en mono.
+
+La trampa: Spread solo puede ensanchar el estéreo que ya existe, y las voces son casi mono hasta que **WIDTH** reparte sus modos entre los altavoces. Así que **WIDTH** crea el estéreo y **Spread** lo estira. Con **WIDTH** a 0, Spread apenas tiene con qué trabajar y oirás poco más que el color de campo cercano que añade al centro (mira **Proximity** más abajo).
+
+**Consejo:** para un pad que te envuelva, sube primero **WIDTH** y luego lleva **Spread** hacia arriba. Para una parte que tiene que quedarse en el centro de una mezcla cargada, baja Spread en lugar de estrecharla con el panorama de tu DAW.
 
 El tramo más bajo del mando, el primer 5 %, hace entrar el efecto desde cero, así que subirlo desde 0, o automatizarlo hasta 0 y de vuelta, nunca da un salto de nivel ni de tono.
 

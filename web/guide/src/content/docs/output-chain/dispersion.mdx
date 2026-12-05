@@ -39,7 +39,11 @@ How big the chassis is. A bigger chassis has lower resonances and sounds slightl
 
 ## Spread
 
-How wide the mixed sound is, after the body. Higher sounds wider. It works on the whole mix, unlike **WIDTH**, which spreads each voice's modes.
+A mid/side widener for the whole mix, after the body. Every stereo signal is a middle (what both speakers share) plus a side (what differs between them); **Spread** turns the side up. At 0 the image is left as it is, at the default it's half as wide again, and at the top the side is doubled, +6 dB. The middle stays where it was, so a mono bass note keeps its level and your mix doesn't fall apart when someone folds it to mono.
+
+The catch: Spread can only widen stereo that's already there, and the voices are close to mono until **WIDTH** spreads their modes across the speakers. So **WIDTH** makes the stereo and **Spread** stretches it. With **WIDTH** at 0, Spread has almost nothing to work on and you'll hear little more than the near-field tone it adds to the middle (see **Proximity** below).
+
+**Tip:** for a pad that wraps around your head, raise **WIDTH** first, then push **Spread** towards the top. For a part that has to sit in the centre of a busy mix, pull Spread down instead of narrowing it with your DAW's panner.
 
 The very bottom of the knob, the first 5 %, fades the spread in from nothing, so turning it up from 0, or automating it down to 0 and back, never jumps in level or tone.
 
