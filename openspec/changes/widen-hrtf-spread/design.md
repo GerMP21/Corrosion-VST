@@ -62,6 +62,17 @@ The seeder re-levels every preset. Character checks may move: the chords' flatne
 
 Under A: no preset or project migration is possible (the old narrowing isn't reachable). Presets are reseeded, the change is called BREAKING in the commit and the Wiki, and the Troubleshooting entry explains it. Under B: nothing.
 
+## Decision
+
+**A, widen** (maintainer, 2026-12-05, after the A/B clips below). The first answer to the gate was B; the maintainer then wrote "Ensancha sí", and A was built.
+
+*As built:*
+- The mid is `prox(delayed mid) / 0.65` alone (`MID_LEVEL`); the design's `(1 − w)·mid` dry term is dropped (it would comb-filter the mono signal against its delayed copy, notches every 2 kHz about 14 dB deep at the default). R3's fade below Width 0.05 still provides the identity at 0, so it stays.
+- The two proximity filter pairs became one (both channels always shared the delayed mid).
+- R3's "Above the fade range nothing changes" scenario (bit identity with the old stage) can't hold under A; the delta keeps the scenario's name and makes it pin the processed spread (a pure side passes at exactly `1 + w`), since archive refuses a MODIFIED block that drops a scenario. The R4 bit-identity test against a copy of the old remix became a check that the 48 kHz filter steps are exactly 0.2/0.8 and 0.5/0.5.
+- Presets: the seeder re-draws some experimental presets on both gnu and musl, on the unchanged engine too (`felt_mallet/pipe`, `metal_chain/sheet_metal`, `bow/taut_cable` on gnu; it also flips `bow/taut_cable` and `stiff_point_scrape/coil_spring` back to try 0, the first at the Output cap of 100). Those re-draws aren't this change's: every experimental preset was re-levelled at its committed seed try with a one-off local edit of the seeder (not committed), and none fails the floor at its try.
+- Kit pads: the pad leveller doesn't converge (on the unchanged engine it moves pads +1 to +3.6 dB; on this change −4 to −14 dB). The change multiplies the mid by exactly 1/0.65 (+3.74 dB) at every Proximity, and the voices reaching the stage are close to mono, so every pad's `level_db` was lowered by exactly 3.7 dB from its committed value instead.
+
 ## Measurements
 
 ### A/B prototype (task 1.1, 2026-12-05)
@@ -99,3 +110,23 @@ Presets through the whole plugin, velocity 100 (note: C4 held 2 s; chord: C3 G3 
 
 **What this shows:** the voice mix reaching Spread is close to mono: its side sits 15–60 dB under its mid (60 dB on the default patch). Spread can only scale the side that is there, so on the bank A's audible difference is mostly the +3–4 dB level today's stage takes away, which a reseed hands back. The image barely moves except where the side was already being crushed (Beam Bow Chorale, +11.5 dB of side, still 37 dB under the mid). Most of the bank's width comes from Space, after Spread.
 
+
+### After (task 3)
+
+Tests through the post chain (BODY 0, Space off; red on the old code where noted):
+
+| test | old stage | new stage |
+|---|---|---|
+| `spread_width_never_narrows_the_image`, side/mid at Spread 0 / 0.25 / 0.5 / 0.75 / 1 (dB) | −5.98, −0.59, −3.61, −7.29, −12.00 (red) | rises at every step, +11.6 dB from 0 to 1 |
+| `spread_keeps_the_mono_low_end_level`, 100 Hz mono vs Spread 0 | −3.73 dB from 0.25 up (red) | within 0.01 dB |
+| `spread_keeps_a_mono_input_mono` | passes | passes |
+
+Curated bank (`curated_measurements_table`, release, gnu), before vs before-reseed vs after:
+- Before reseeding, at the old Output: RMS +2.60 to +3.76 dB (median +3.58), all 60 still pass their character checks.
+- Reseeded Output: −2.59 to −5.16 dB (median −3.58). The level at the stored Output lands within −0.4…+0.7 dB of before except Cable Scrape Drone (−2.41 dB: its headroom cap at velocity 127 binds harder with the wider side); centroids move −8 to +18 Hz. Pass unchanged for all 60.
+- Experimental presets: one line each (Output) changed, at their committed tries. Kits: 120 pads −3.7 dB.
+- Bank tests (`presets::factory::tests`, 24) pass, including `every_factory_preset_meets_the_quality_floor`, `every_drum_pad_meets_the_quality_floor`, `drum_kits_have_drum_character` and `generated_bank_equals_the_files_on_disk`.
+
+Guide clips: all 511 regenerated (`scripts/build-guide-clips.sh`, 16 MB): Spread is on every one.
+
+Lanes: `cargo test --workspace --no-default-features` (561 lib tests plus the integration tests), `cargo test --lib` (643), `no_alloc` (15), `internals_wiki`, `npm run check -- --complete` (149 pages), fmt and clippy `-D warnings` pass.
