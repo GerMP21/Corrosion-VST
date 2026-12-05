@@ -51,4 +51,34 @@ None: no parameter changes meaning, so saved state loads as before; the sound of
 
 ## Measurements
 
-(Filled in during implementation: the clips' table, the maintainer's choice and date, the largest force step before/after, loop period before/after, bank-test results and which presets moved.)
+### A/B renders (2026-12-05)
+
+`render_drone_loop_ab` (ignored, `src/lib.rs`, in progress): each preset through `note_setup` and the full post chain, C3 held 7 s at velocity 100, 8 s at 48 kHz. The envelope columns are read from the voice's own MSEG rebuilt from the same controls (force level, before Env Amount). Pulse period: mean spacing of upward midpoint crossings while held. Clips in `clips/` (Opus 48 kbps).
+
+| clip | option | largest env step | env range (held) | pulse period s | out RMS dBFS |
+|---|---|---|---|---|---|
+| drones-grinding_beam | today | 0.2234 | 0.223 | 0.305 | -17.5 |
+| drones-grinding_beam | A-2ms | 0.0023 | 0.223 | 0.307 | -17.5 |
+| drones-grinding_beam | A-5ms | 0.0009 | 0.223 | 0.310 | -17.5 |
+| drones-grinding_beam | A-10ms | 0.0005 | 0.223 | 0.315 | -17.5 |
+| drones-grinding_beam | C-no-forced-loop | 0.0000 | 0.000 | 0.000 | -17.8 |
+| drones-bowed_beam_drone | today | 0.2234 | 0.223 | 0.305 | -16.5 |
+| drones-bowed_beam_drone | A-2ms | 0.0023 | 0.223 | 0.307 | -17.1 |
+| drones-bowed_beam_drone | A-5ms | 0.0009 | 0.223 | 0.310 | -17.2 |
+| drones-bowed_beam_drone | A-10ms | 0.0005 | 0.223 | 0.315 | -20.5 |
+| drones-bowed_beam_drone | C-no-forced-loop | 0.0000 | 0.000 | 0.000 | -29.5 |
+| drones-chain_drag_drone | today | 0.2234 | 0.223 | 0.305 | -12.4 |
+| drones-chain_drag_drone | A-2ms | 0.0023 | 0.223 | 0.307 | -12.9 |
+| drones-chain_drag_drone | A-5ms | 0.0009 | 0.223 | 0.310 | -19.1 |
+| drones-chain_drag_drone | A-10ms | 0.0005 | 0.223 | 0.315 | -22.1 |
+| drones-chain_drag_drone | C-no-forced-loop | 0.2234 | 0.223 | 0.305 | -12.4 |
+| experimental-bow-plate | today | 0.0121 | 0.012 | 1.499 | -24.5 |
+| experimental-bow-plate | A-2ms | 0.0001 | 0.012 | 1.501 | -24.6 |
+| experimental-bow-plate | A-5ms | 0.0001 | 0.012 | 1.504 | -24.6 |
+| experimental-bow-plate | A-10ms | 0.0000 | 0.012 | 1.509 | -24.6 |
+
+- The step today is 0.223 in the drones (peak to sustain, one sample); every glide length removes it (≤ 0.0023 at 2 ms). The glide adds its length to the period (0.305 → 0.307 / 0.310 / 0.315 s).
+- **Longer glides change the friction drones' level:** Bowed Beam Drone −0.6 / −0.7 / −4.0 dB and Chain Drag Drone −0.5 / −6.7 / −9.7 dB at 2 / 5 / 10 ms. The kick of the step is what re-grips the friction loop each pulse; a softer restart lets the bow or drag settle. Grinding Beam (a grinder) is unchanged at every length. The reseed would take the level back, but the character of those two drones moves at 5 ms and above.
+- C (no forced loop): Grinding Beam loses its pulse (flat Sustain, −0.3 dB); Bowed Beam Drone drops to −29.5 dB (the bow sits nearly still, as the Internals page says); Chain Drag Drone is identical, because the preset loops itself.
+- A Tonal Forward loop (`experimental/bow/plate`, step 0.012) loses its step at every length, −0.1 dB.
+

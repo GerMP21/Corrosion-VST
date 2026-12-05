@@ -2,7 +2,7 @@
 
 ## 1. Decide by ear
 
-- [ ] 1.1 Add a test-only switch on `MSEG` for the restart behaviour (current, glide of N ms, Drone-only) and a switch on `note_setup` to skip the Drone override; verify that with the switches at "current" every existing envelope test and `loop_output_matches_golden` pass unchanged.
+- [x] 1.1 Add a test-only switch on `MSEG` for the restart behaviour (current, glide of N ms, Drone-only) and a switch on `note_setup` to skip the Drone override; verify that with the switches at "current" every existing envelope test and `loop_output_matches_golden` pass unchanged.
 - [ ] 1.2 Render the clips of design decision 1 (an ignored test or `render_presets` run writing WAV/Opus into the session scratchpad) with a table of peak-to-sustain distance, pulse period and largest force step per clip; hand them to the maintainer and record the choice (option and glide time) with its date in design.md Measurements. Verify the clips play and the table matches the renders.
 - [ ] 1.3 Rewrite `specs/mseg-envelope/spec.md` to the chosen option (design decision 4; under D set `skip_specs: true`), and adjust groups 2–4 below to it; verify `openspec validate decide-drone-loop-step` passes.
 

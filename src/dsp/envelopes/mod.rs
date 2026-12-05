@@ -53,9 +53,37 @@ pub struct MSEG {
     velocity_scale: f32,
     env_amount: f32,
 
+    /// Length of the glide a loop restart takes from the current level to
+    /// the restart stage's start level, in seconds (0: a jump).
+    restart_glide: f32,
+    /// Samples left in a running restart glide, its length, and its ends.
+    glide_left: u32,
+    glide_len: u32,
+    glide_from: f32,
+    glide_to: f32,
+
     /// Most stage transitions resolved in a single sample since creation.
     #[cfg(test)]
     peak_transitions: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test-only (`decide-drone-loop-step` A/B): the restart glide, in
+    /// seconds, of envelopes created on this thread.
+    pub(crate) static RESTART_GLIDE_DEFAULT: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// The restart glide new envelopes get.
+fn default_restart_glide() -> f32 {
+    #[cfg(test)]
+    {
+        RESTART_GLIDE_DEFAULT.with(|g| g.get())
+    }
+    #[cfg(not(test))]
+    {
+        0.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +142,11 @@ impl MSEG {
             dt: 1.0 / 48_000.0,
             velocity_scale: 1.0,
             env_amount: 1.0,
+            restart_glide: default_restart_glide(),
+            glide_left: 0,
+            glide_len: 0,
+            glide_from: 0.0,
+            glide_to: 0.0,
             #[cfg(test)]
             peak_transitions: 0,
         }
@@ -232,11 +265,13 @@ impl MSEG {
         self.stage_time = 0.0;
         self.velocity_scale = 0.5 + velocity * 0.5;
         self.current_level = 0.0;
+        self.glide_left = 0;
     }
 
     /// Enter the release stage if the envelope is active.
     pub fn release(&mut self) {
         self.gate = false;
+        self.glide_left = 0;
         if self.stage != Stage::Idle && self.stage != Stage::Release {
             self.release_level = self.current_level;
             self.stage = Stage::Release;
@@ -259,6 +294,9 @@ impl MSEG {
 
     /// Process one sample and return the envelope level.
     pub fn process_sample(&mut self) -> f32 {
+        if self.glide_left > 0 {
+            return self.glide_sample();
+        }
         let dt = self.dt;
         let time_scale =
             self.global_time_scale * (1.0 - self.velocity_to_time * (1.0 - self.velocity_scale));
@@ -282,6 +320,12 @@ impl MSEG {
             self.advance_stage();
             self.stage_time = step;
             transitions += 1;
+            if self.glide_left > 0 {
+                // A loop restart glides to the restart stage's start level;
+                // the stage runs from 0 once the glide is over.
+                self.stage_time = 0.0;
+                return self.glide_sample();
+            }
         }
         #[cfg(test)]
         {
@@ -317,6 +361,26 @@ impl MSEG {
         self.current_level = start_level + (target_level - start_level) * curved_progress;
 
         self.velocity_scaled(self.current_level)
+    }
+
+    /// One sample of a restart glide: linear from `glide_from` to
+    /// `glide_to` over `glide_len` samples.
+    fn glide_sample(&mut self) -> f32 {
+        self.glide_left -= 1;
+        let t = 1.0 - self.glide_left as f32 / self.glide_len as f32;
+        self.current_level = self.glide_from + (self.glide_to - self.glide_from) * t;
+        self.velocity_scaled(self.current_level)
+    }
+
+    /// The level stage `stage` starts from.
+    fn stage_start_level(&self, stage: Stage) -> f32 {
+        match stage {
+            Stage::Onset | Stage::Idle => 0.0,
+            Stage::Attack => self.l_onset,
+            Stage::Hold | Stage::Decay => self.l_peak,
+            Stage::Sustain => self.l_sustain,
+            Stage::Release => self.release_level,
+        }
     }
 
     /// Apply velocity as a pure gain: `level · ((1 − vtl) + vtl · velocity_scale)`.
@@ -363,7 +427,17 @@ impl MSEG {
         }
         // Reaching the loop end stage with the gate held restarts the loop.
         self.stage = match self.loop_region() {
-            Some((start, end)) if self.gate && next == end => start,
+            Some((start, end)) if self.gate && next == end => {
+                let to = self.stage_start_level(start);
+                let len = (self.restart_glide / self.dt).round() as u32;
+                if len > 0 && to != self.current_level {
+                    self.glide_from = self.current_level;
+                    self.glide_to = to;
+                    self.glide_len = len;
+                    self.glide_left = len;
+                }
+                start
+            }
             _ => next,
         };
     }
