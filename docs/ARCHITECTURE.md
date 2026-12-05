@@ -190,7 +190,7 @@ MIDI Note Event
    velocity (`get_displacement()` / `get_velocity()`), producing a force.
 4. **Resonator** — force is distributed across modes by strike-position
    coefficients and the coupling blend, then each second-order mode is advanced.
-5. **Damage rattle** — amplitude-gated noise injected when `damage > 0`.
+5. **Damage rattle** — amplitude-gated noise injected when `damage > 0`; in the stereo path each channel draws its own noise at the same gain (`m17-decorrelate-damage-rattle`, 2026-12-05), the mono path one stream.
 6. **Velocity highpass boost** — velocity-scaled spectral lift.
 7. **Clamp + denormal flush** — output bounded to [-1, 1]; `DENORMAL_FLUSH` trick.
 8. **Peak-hold / tail tracking** — drives voice stealing and tail deactivation
@@ -808,7 +808,7 @@ note.
 | Thickness | stiffness `√(1 + (t−0.5)·0.15·n²)` raises/inharmonicizes partials |
 | Heat | pitch drop (`·(1 − heat·0.05)`), spectral darkening (`gain /= 1 + heat·2·w^1.5`, `decay /= 1 + heat·0.5·w`) and a thermal warble (pitch dynamic, up to about ±8 cents at Heat 1, two LFOs at 0.37 and 0.83 Hz) |
 | Sludge | mass loading `f·√(1/(1+sludge))` + broadband damping |
-| Damage | mode splitting into detuned pairs, driven by a saturating amount `3·(1 − e^(−d/3))` so the fundamental keeps its note and no decay reaches zero, + amplitude-gated rattle (in the voice) |
+| Damage | mode splitting into detuned pairs, driven by a saturating amount `3·(1 − e^(−d/3))` so the fundamental keeps its note and no decay reaches zero, + amplitude-gated rattle (in the voice; independent noise per channel in the stereo path since `m17-decorrelate-damage-rattle`; it sits 47–60 dB under the note) |
 
 Velocity expressiveness (force `V^1.5`, brightness, decay) is applied in the
 exciters and envelope velocity response.

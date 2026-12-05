@@ -161,7 +161,7 @@ Any Damage above 0 doubles the mode count (`damage_splits_modes`), which is why 
 
 ### The rattle
 
-Damage is the only transform with a per-sample part, and it lives in the voice, not the resonator. `Voice::rattle_noise(level)` adds white noise gated by the resonator's output level:
+Damage is the only transform with a per-sample part, and it lives in the voice, not the resonator. `Voice::rattle_gain(level)` computes a gate from the resonator's output level, and white noise times that gain is added:
 
 ```text
 d         = min(damage, 1)
@@ -170,9 +170,10 @@ rattle    = 0                                       if level < threshold
           = 0.5 · noise · d · (level − threshold) · 0.08   otherwise
 ```
 
-- The noise is the voice's `rattle_noise` generator (xorshift32, reseeded per note with salt 0; see [DSP Utilities](DSP-Utilities#noise)) through `rate::white_noise`, so its level in the audible band doesn't depend on the sample rate.
+- The noise is the voice's `rattle_noise` generator (xorshift32, reseeded per note with salt 0; see [DSP Utilities](DSP-Utilities#noise)) through `rate::white_noise`, so its level in the audible band doesn't depend on the sample rate. The stereo path's right channel draws a second generator, `rattle_noise_right` (salt 1).
 - It saturates at Damage 1: higher Damage changes the split, not the rattle.
-- The same value goes to both channels and then through the voice's brightness high-pass and clamp. Decorrelating or filtering it was deliberately not done, since it would change the sound.
+- **Stereo.** The gate is computed once, from the mono level `(L + R)/2`; each channel then gets its own noise at that gain (`Voice::rattle_noise_stereo`), so the rattle spreads across the image instead of sitting in the centre. On a bowed Tank at Damage 6 the two channels' rattles correlate at −0.01 and each keeps the single rattle's level within 0.02 dB (`the_rattle_is_independent_per_channel`, `each_channel_keeps_the_shared_rattle_level`). The voice's brightness high-pass is a mono path and takes the two rattles' mean. Its mono fold-down is 3 dB quieter than a shared rattle's, since independent noises sum by power. The mono path (`process_sample`, offline mono renders) keeps one stream. Damage 0 is bit-identical to before (`undamaged_notes_are_bit_identical`).
+- **It is quiet.** The rattle sits 47–60 dB under the note on every patch measured; on some (a bowed Plate, Particle Rain on a Tank) the gate never opens. Damage's audible character comes from the mode split.
 
 `tests/damage_rattle.rs` checks that heavy damage adds energy, that Damage 0 adds none, and that the rattle follows the signal.
 

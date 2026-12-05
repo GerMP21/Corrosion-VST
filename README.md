@@ -328,11 +328,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 - **Real stick-slip for the Bow**: today the bow never sticks; a real stick-slip needs the bowed chord presets re-voiced by ear.
 - **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
 
-**Left open by the 2026-07-07 review:**
-
-- **The damage rattle** (M17) is shared mono white noise; high-passing or decorrelating it would change the sound, so it was left as is.
-- **HRTF spread's mono remix** (noted under C5): the spread rebuilds its output from a filtered mid plus a scaled side, so it narrows the voices' stereo image as Width rises.
-
 **From the 2026-11-14 code review:**
 
 - **To decide by ear:** Drone mode's forced loop steps the friction envelope from sustain to peak every MSEG Decay (R6).

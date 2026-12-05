@@ -1,4 +1,4 @@
-> **Archived (2026-11-14).** Every finding here is closed. It was superseded by [`FABLE-CODE-REVIEW-2026-11-14.md`](../../FABLE-CODE-REVIEW-2026-11-14.md). Three items it left open on purpose (M14, M17, and the HRTF spread's mono remix under C5) were tracked in [`docs/BACKLOG.md`](../BACKLOG.md); M14 was decided on 2026-12-04 (kept by choice). The mono remix was decided on 2026-12-05: Spread now widens ([`widen-hrtf-spread`](../../openspec/changes/widen-hrtf-spread/proposal.md)).
+> **Archived (2026-11-14).** Every finding here is closed. It was superseded by [`FABLE-CODE-REVIEW-2026-11-14.md`](../../FABLE-CODE-REVIEW-2026-11-14.md). Three items it left open on purpose (M14, M17, and the HRTF spread's mono remix under C5) were tracked in [`docs/BACKLOG.md`](../BACKLOG.md); M14 was decided on 2026-12-04 (kept by choice). The mono remix was decided on 2026-12-05: Spread now widens ([`widen-hrtf-spread`](../../openspec/changes/widen-hrtf-spread/proposal.md)). M17 was decided on 2026-12-05: the rattle is decorrelated ([`m17-decorrelate-damage-rattle`](../../openspec/changes/m17-decorrelate-damage-rattle/proposal.md)).
 
 # Corrosion — Full Codebase Review (Signal Flow, Bugs, Inconsistencies, Missing Features)
 
@@ -10,7 +10,7 @@ factory preset bank, test suite expectations, and build configuration.
 paths; numeric simulation used to verify the ladder-filter stability finding.
 **Status (2026-10-05):** C1–C6 are FIXED (OpenSpec changes archived under `openspec/changes/archive/`, specs in `openspec/specs/`), including the follow-ups from their verification pass.
 **Status (2026-11-08):** H1–H14 are FIXED too. Their OpenSpec changes are archived under `openspec/changes/archive/2026-11-08-h*`, and their requirements are in `openspec/specs/`. The medium findings (M1–M20) are open except M16.
-**Status (2026-11-10):** M1–M20 are closed: fixed by their OpenSpec changes, or, for M2, M14 and M19, resolved or documented as noted on each. M17's decorrelation is deliberately not done (it would change the sound).
+**Status (2026-11-10):** M1–M20 are closed: fixed by their OpenSpec changes, or, for M2, M14 and M19, resolved or documented as noted on each. M17's decorrelation was deliberately not done then (it would change the sound); it was done on 2026-12-05 by `m17-decorrelate-damage-rattle`.
 **Note:** the earlier review, now `docs/archive/CODE-REVIEW-2026-05-27.md` (2026-05-27), is partially stale — its Finding 1
 (clipper oversampling no-op) and the factory-reverb delay compounding have since been
 fixed (regression tests exist for both). This document supersedes it.
@@ -495,7 +495,7 @@ above the block. Minor, but the doc and tests promise symmetric behavior.
   chirpy pattern, identical in both stereo channels, gated by a threshold that
   produces on/off discontinuities at the boundary. Fine as a texture, but it's
   neither highpassed (despite `highpass_noise` naming — it's just `noise·0.5`)
-  nor decorrelated.~~ — PARTLY FIXED: the noise is real white noise and the gate has no step (earlier changes); on 2026-11-10 ([`m10-m18-tidy-dead-code-and-docs`](../../openspec/changes/archive/2026-11-10-m10-m18-tidy-dead-code-and-docs/proposal.md)) `highpass_noise` was renamed to what it is (`half_noise`) and the shared, mono rattle documented. **Not done:** high-passing or decorrelating it, which would change the sound.
+  nor decorrelated.~~ — PARTLY FIXED: the noise is real white noise and the gate has no step (earlier changes); on 2026-11-10 ([`m10-m18-tidy-dead-code-and-docs`](../../openspec/changes/archive/2026-11-10-m10-m18-tidy-dead-code-and-docs/proposal.md)) `highpass_noise` was renamed to what it is (`half_noise`) and the shared, mono rattle documented. **Not done:** high-passing or decorrelating it, which would change the sound. **Update (2026-12-05):** decorrelated by [`m17-decorrelate-damage-rattle`](../../openspec/changes/m17-decorrelate-damage-rattle/proposal.md) (option A1, maintainer, by ear): the stereo path gives each channel its own noise at the shared rattle's gain (bowed Tank at Damage 6: L/R correlation 1.000 → −0.014, per-channel RMS within 0.02 dB; `the_rattle_is_independent_per_channel`, `each_channel_keeps_the_shared_rattle_level`); Damage 0 and the mono path render bit-identical. Not high-passed.
 - ~~**M18. `ExciterType::from_int(0)` maps to HandStrike** while the param's range
   is 1–16; docs across lib.rs/params.rs repeatedly say "0-16" and "17 exciters".
   Off-by-one documentation everywhere; the `0` fallback silently masks bad preset

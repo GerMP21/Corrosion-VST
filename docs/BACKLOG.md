@@ -85,12 +85,6 @@ mark it FIXED there and remove it here.
   (`voice/mod.rs:1832`/`:1908`, the loops in `core.rs`). *Accept:* one inner
   function, bit-identical output, CPU within noise.
 
-## Left open by the 2026-07-07 review
-
-- [ ] **[VERIFY] M17. The damage rattle is shared mono white noise.**
-  High-passing or decorrelating it was left undone because it changes the sound
-  (`src/voice/mod.rs`, `rattle_noise`). *Accept:* decided by ear.
-
 ## Found while writing the Internals wiki (2026-11-19)
 
 The writers of `docs/internals/` (`add-internals-wiki`) read every module

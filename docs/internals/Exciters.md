@@ -184,7 +184,8 @@ At note-on the voice derives one seed per note, `note_seed(note, velocity, start
 
 | Salt | Consumer |
 |---|---|
-| 0 | the voice's damage rattle |
+| 0 | the voice's damage rattle (left channel in stereo) |
+| 1 | the voice's damage rattle, right channel in stereo |
 | 6 | `WireBrush` |
 | 8 | `MetalChain` |
 | 10 | `HeavyGrinding` |
