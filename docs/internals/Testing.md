@@ -75,7 +75,7 @@ Most of the suite is unit tests next to the code, in `#[cfg(test)] mod tests` bl
 | `src/voice/mod.rs` | about 72 | One voice: exciters, drive levels and the governor, sample-rate independence, expression, choke, loudness bounds such as `default_notes_do_not_overdrive_the_voice` and `exciters_play_at_a_common_level` |
 | `src/dsp/tests.rs` | about 37 | Profiles, mode counts and the deterministic offline renders |
 | `src/presets/factory/tests.rs` | about 27 | The factory bank: counts, the 16 × 9 experimental grid, determinism, parameter variation, the quality floor for every non-kit preset and every drum pad, each folder's character, and `generated_bank_equals_the_files_on_disk` |
-| `src/dsp/envelopes/mod.rs` | about 29 | ADSR, MSEG (stages, loops and their restart glide, `loop_output_matches_golden`), wander |
+| `src/dsp/envelopes/mod.rs` | about 34 | ADSR, MSEG (stages, loops, Forward's restart glide, Ping-Pong's forward-and-backward walk, `loop_output_matches_golden`), wander |
 | `src/dsp/resonators/core.rs` | about 20 | Mode banks: `mode_banks_match_golden_fixture`, `note_on_banks_fit_max_modes`, in-place rebuilds, sample-rate-independent level |
 | `src/dsp/post_processing/` | about 100 across the files | Each post-chain stage: Space, the oversampled clipper, ladder filter, Lorenz drive, FEM body, limiter, routing |
 | `src/voice/manager.rs`, `src/gui_notes.rs`, `src/kit/tests.rs`, `src/presets/mod.rs` | 15–19 each | Allocation and stealing, the editor note ring, kit pads, preset parsing and migration |

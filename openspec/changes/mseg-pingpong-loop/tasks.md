@@ -18,8 +18,8 @@
 ## 4. Help, docs and Wiki
 
 - [x] 4.1 Update the `loop_mode` doc in `src/params.rs`, the ("loop", "Ping-Pong") help in `src/gui/controls.rs`, and `README.md` (both mentions); verify `grep -rn -i "pingpong.*partial\|for now the same" src README.md` finds nothing
-- [ ] 4.2 Update `docs/ARCHITECTURE.md` and the Internals pages `Envelopes-and-Modulation.md` (Looping table) and `Parameters.md`; verify `cargo test --no-default-features --test internals_wiki` passes
-- [ ] 4.3 Update the Wiki's `exciters/envelopes.mdx` (EN and ES, wiki style) with what Ping-Pong does and a tip; run `cargo run --bin export_guide_data`, fix `parameters.es.json`, and verify `npm run check -- --complete` in `web/guide/` passes
+- [x] 4.2 Update `docs/ARCHITECTURE.md` and the Internals pages `Envelopes-and-Modulation.md` (Looping table) and `Parameters.md`; verify `cargo test --no-default-features --test internals_wiki` passes
+- [x] 4.3 Update the Wiki's `exciters/envelopes.mdx` (EN and ES, wiki style) with what Ping-Pong does and a tip; run `cargo run --bin export_guide_data`, fix `parameters.es.json`, and verify `npm run check -- --complete` in `web/guide/` passes
 - [x] 4.4 Regenerate the guide clips (`scripts/build-guide-clips.sh`: the `loop_mode` clips move) and verify `guide_data_equals_the_files_on_disk` passes
 
 ## 5. Presets
@@ -28,8 +28,8 @@
 
 ## 6. Close-out
 
-- [ ] 6.1 `cargo fmt --check`, `cargo clippy --workspace --all-targets --no-default-features -- -D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib` all pass
-- [ ] 6.2 Remove the MSEG PingPong item from `docs/BACKLOG.md`, update CLAUDE.md "Current state", commit and push to `dev`
+- [x] 6.1 `cargo fmt --check`, `cargo clippy --workspace --all-targets --no-default-features -- -D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib` all pass
+- [x] 6.2 Remove the MSEG PingPong item from `docs/BACKLOG.md`, update CLAUDE.md "Current state", commit and push to `dev`
 
 ## Workflow follow-up
 

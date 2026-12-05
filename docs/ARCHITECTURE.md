@@ -566,9 +566,9 @@ default keeps that level, so default notes are bit-identical
 host state (`Plugin::filter_state`) without Onset Level get
 `legacy_onset_level(mseg_onset)`, the level they had.
 
-The MSEG loops (Forward; PingPong, which still loops Decay → Sustain; and the
-Forward Decay → Sustain loop that Drone mode forces on every friction note in
-`note_setup`) restart their start stage **through a glide**
+The MSEG's Forward loops (a preset's own, and the Forward Decay → Sustain loop
+that Drone mode forces on every friction note in `note_setup`) restart their
+start stage **through a glide**
 (`decide-drone-loop-step`, 2026-12-05, review R6; option A at 2 ms, chosen by
 ear by the maintainer). A restarted stage starts at its own start level (Decay
 at the peak, Attack at Onset Level), and the MSEG used to jump there in one
@@ -596,6 +596,44 @@ Tests: `loop_restart_glides_to_the_peak`,
 `release_during_a_glide_starts_from_the_glide_level`,
 `a_restart_without_a_level_change_is_unchanged`,
 `drone_loop_restart_has_no_step`.
+
+Loop Mode **PingPong** plays the loop region forward, then backward, then
+forward again while the gate is held (`mseg-pingpong-loop`, 2026-12-05; the
+maintainer chose "implement" over removing the mode, after A/B clips). It used
+to ignore Loop Start and Loop End and loop Decay → Sustain exactly like Forward
+3 → 4. Now it plays the stages from Loop Start up to the one before Loop End,
+then the same stages in reverse order, each played backward: mirrored in time,
+from its end level to its start level over its own time and curve. A
+`loop_backward` flag on `MSEG` (cleared by `trigger` and `release`) makes
+`process_sample` use `1 − progress`, and `advance_stage` walks the region with
+`next_stage` / `previous_stage`; each turn repeats the boundary stage
+(`s → … → e−1 → (e−1)← → … → s← → s`), so it turns where the levels already
+meet: no jump, no restart, no glide. The default 3 → 4 region is a triangle
+between the peak and MSEG Sustain, one MSEG Decay per slope; 1 → 3 swings
+Attack and Hold and never enters Decay or Sustain while held. Same numbering,
+clamping (0 acts as 1, 5 as 4) and empty region (start ≥ end, as Off) as
+Forward; release from a backward stage ramps from the current level; the
+`MAX_TRANSITIONS` cap still bounds zero-length regions. Off and Forward are
+bit-identical (their `loop_output_matches_golden` rows kept their hashes; the
+`pingpong` row was re-pinned). Drone mode still forces Forward 3 → 4, so
+PingPong never runs there, and only the friction exciters run the MSEG.
+A/B renders (C4 held 6 s at velocity 100, full post chain, 48 kHz, against the
+old Forward 3 → 4 loop): the **default Bow patch with PingPong 3 → 4 drops
+17 dB** (−11.4 → −28.6 dBFS) and pulses hard (largest 10 ms level change
+7.4 → 25.4 dB), because the triangle never kicks the bow back to the peak at
+once and the bow stalls on the slow way up (the physics of Drone without its
+forced loop); with 1 → 3 it is 1.8 dB louder (−9.6 dBFS) and flutters
+(about 0.14 s per cycle at the default MSEG Attack and Hold). Of the 9
+friction presets that store PingPong (all experimental), 3 are in Drone mode
+and render identically; the 6 Tonal ones move −2.2 dB (`bow/tank`) to +0.1 dB
+over 6 s, and the reseed moved two stored levels (`heavy_grinding/plate`
++0.10 dB, `heavy_grinding/tank` 0.00 dB): the rest reach their first turn
+after the seeder's 2 s floor render. One guide clip re-encoded
+(`params/loop_mode/max`). Not BREAKING: same parameter, range and values; old
+projects and presets with PingPong play the new loop. Tests:
+`default_pingpong_is_a_triangle`, `pingpong_honours_start_and_end`,
+`pingpong_differs_from_forward`, `degenerate_pingpong_matches_loop_off`,
+`pingpong_releases_from_a_backward_stage`.
 
 The per-exciter DSP models implement the formulas in
 `docs/original-specs/exciter-algorithms.md` (Kelvin–Voigt, Hertzian contact,

@@ -42,15 +42,20 @@ Some people love it. To tame it:
 1. Lengthen the MSEG **Release**, so the exciter lets go gradually. Half a second is enough on many patches; some need 2 s (see the [recipe](/wiki/recipes/#taming-a-loud-release)).
 2. Or play the note in **Drone** with a long Release, for a drone that fades out instead of snapping.
 
+## A Ping-Pong bow goes quiet
+
+You set **Loop** to **Ping-Pong** on a bowed or dragged sound, and it sinks to a murmur that lurches up and down. That's the bow stalling. Ping-Pong climbs back to the peak as slowly as it falls, and a bow (or Corrugated Drag) needs a quick climb to grab the metal again. On the default patch with Bow it comes out about 17 dB quieter than Forward. Switch to **Forward** for a pulse with a kick, or rock between Attack and Hold with a short Attack; [loop modes](/wiki/exciters/envelopes/#loop-modes) has the numbers and more fixes. Grinders, scrapers and Tension Rise don't stall this way.
+
 ## Old projects sound different
 
 - **Output, Softness or Pos Wander automation** recorded with an older version plays back at different values. Output is now in dB, Diode Softness now shapes a real knee, and Pos Wander's drift at a given value is half what it was (its whole range acts now). Re-record those lanes. See [DAW projects](/wiki/presets/daw-projects/#automation-changes).
 - **An old Kit preset or project now plays as Tonal.** The old Kit mode, which mapped keys to objects, is gone; those presets and projects load in **Tonal**. Build a new kit with [Assign](/wiki/note-modes/kit/#assign-and-clear).
 
 - **An old project sounds wider and a little louder.** **Spread** used to narrow the image as you turned it up, and took a few dB off the bass; now it widens and keeps the bass level. A project saved before the change plays with the new Spread at the same knob position. To get closer to the old, more centred sound, lower **Spread**, or **WIDTH** in the header. The factory presets were re-levelled for the new Spread. See [Spread](/wiki/output-chain/dispersion/#spread).
-- **A looping bowed or dragged sound is smoother, and maybe quieter.** When a looping MSEG starts over (every friction note in **Drone**, or any note with **Loop** on), the force used to jump to the loop's starting level in a single sample, with a little click on every pulse. Now it glides there in 2 ms ([loop modes](/wiki/exciters/envelopes/#loop-modes)). That jump also gave the bow or drag a shove that made it grip harder, so some looping bowed and dragged sounds in older projects and your own presets now come out a few dB quieter: up to about 5 dB on the factory sounds, which were re-levelled for it. Grinders barely change. Raise **OUTPUT** to make up the difference.
+- **A looping bowed or dragged sound is smoother, and maybe quieter.** When a looping MSEG starts over (every friction note in **Drone**, or any note with **Loop** on Forward), the force used to jump to the loop's starting level in a single sample, with a little click on every pulse. Now it glides there in 2 ms ([loop modes](/wiki/exciters/envelopes/#loop-modes)). That jump also gave the bow or drag a shove that made it grip harder, so some looping bowed and dragged sounds in older projects and your own presets now come out a few dB quieter: up to about 5 dB on the factory sounds, which were re-levelled for it. Grinders barely change. Raise **OUTPUT** to make up the difference.
+- **A friction sound with Loop on Ping-Pong moves differently.** Ping-Pong used to ignore **Start** and **End** and repeat the Decay just like Forward; now it plays its region forward, then backward ([loop modes](/wiki/exciters/envelopes/#loop-modes)). Only the friction exciters follow the loop, and Drone always loops Forward, so only friction notes outside Drone change. A bowed or dragged sound can come out much quieter (see [A Ping-Pong bow goes quiet](#a-ping-pong-bow-goes-quiet)). For the old movement, set **Loop** to **Forward** with **Start** 3 and **End** 4: that's what Ping-Pong used to play, with the smoother restart above. A few experimental factory presets use Ping-Pong too; they change little, because their long Decays turn late in the note.
 
-Apart from Spread and the smoother loops, presets and projects are converted when they load, so they keep their sound; only recorded automation can't be.
+Apart from Spread, the smoother loops and Ping-Pong, presets and projects are converted when they load, so they keep their sound; only recorded automation can't be.
 
 ## Missing presets
 

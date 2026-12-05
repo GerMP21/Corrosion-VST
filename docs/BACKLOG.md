@@ -56,11 +56,6 @@ Each item notes the relevant file(s) and an acceptance check.
   2–3 s, the default patch included (`reorganize-factory-presets` design).
   The percussion presets add Rust and Sludge to make strikes decay. *Accept:*
   decide by ear whether the default should decay sooner.
-- [ ] **[PARTIAL] MSEG PingPong loop ignores the loop stages.** It always loops
-  Decay → Sustain, like Forward 3 → 4 (its help says so since 2026-11-14) (`src/params.rs` `loop_mode` doc,
-  `src/dsp/envelopes/mod.rs`). *Accept:* PingPong runs forward then backward
-  between Loop Start and Loop End, with a test; or the mode is removed with a
-  preset and host migration.
 - [ ] **[VERIFY] The preset browser names a preset the editor hasn't loaded.**
   At startup the header shows "Bass / Bowed Cable Sub"
   (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch

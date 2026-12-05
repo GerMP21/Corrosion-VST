@@ -95,3 +95,9 @@ Reseeded at committed tries, base vs change on musl: only `heavy_grinding/plate`
 
 Ping-Pong's ⓘ text describes the new loop; Forward's says it swings back in 2 ms (it said "jumps", stale since `decide-drone-loop-step`); End's says "back toward Start". Guide data exported, Spanish entries updated.
 
+### Docs and close-out
+
+- Wiki (EN + ES): Envelopes (what Ping-Pong does, the stall trap with numbers, short stages or Forward as the fix), Drone (Loop Mode is ignored there), DAW projects, Preset files and Troubleshooting (old Ping-Pong patches sound different; the restart-glide lines scoped to Forward). Internals: Envelopes and Modulation (mechanism, a Ping-Pong state diagram with its text twin, tests; a stale Pos Wander bullet fixed), Friction Exciters, Parameters, Testing. ARCHITECTURE, README, the backlog item removed.
+- A reviewer pass corrected 11 claims, mainly: 1 → 3 at the default stage times flutters (about 0.14 s per cycle) rather than swells, and a slow climb stalls the bow again (writer's renders: MSEG Attack 0.3 s −31.3 dBFS, 1 s −45.9 dBFS, vs −9.6 at the default); a 50 ms Decay on 3 → 4 is about 4 dB under the default Forward loop (−15.7 vs −11.4 dBFS).
+- `cargo fmt --check`, clippy `-D warnings`, `cargo test --workspace --no-default-features` (575 lib tests), `cargo test --lib` (657), `no_alloc`, `mseg_loop_safety`, `internals_wiki` and `npm run check -- --complete` pass.
+
