@@ -5081,3 +5081,164 @@ mod quality_and_held_notes_tests {
         }
     }
 }
+
+/// `m17-decorrelate-damage-rattle`: renders today's shared mono rattle
+/// (`today`) and the candidates A1 (independent noise per channel) and A2
+/// (A1 plus a 1 kHz high-pass) from one build, through the test-only
+/// `RATTLE_MODE_DEFAULT` switch, for the maintainer to choose by ear.
+#[cfg(test)]
+mod rattle_ab {
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::presets::Preset;
+    use crate::voice::{RATTLE_A1, RATTLE_A2, RATTLE_MODE_DEFAULT, RATTLE_OFF, RATTLE_SHARED};
+    use std::path::{Path, PathBuf};
+
+    const SR: u32 = 48_000;
+
+    fn with_mode<T>(mode: u8, f: impl FnOnce() -> T) -> T {
+        let before = RATTLE_MODE_DEFAULT.with(|c| c.replace(mode));
+        let out = f();
+        RATTLE_MODE_DEFAULT.with(|c| c.set(before));
+        out
+    }
+
+    fn write_wav(path: &Path, frames: &[(f32, f32)]) {
+        let mut data = Vec::with_capacity(frames.len() * 8);
+        for &(l, r) in frames {
+            data.extend_from_slice(&l.to_le_bytes());
+            data.extend_from_slice(&r.to_le_bytes());
+        }
+        let mut wav = Vec::with_capacity(44 + data.len());
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&SR.to_le_bytes());
+        wav.extend_from_slice(&(SR * 8).to_le_bytes());
+        wav.extend_from_slice(&8u16.to_le_bytes());
+        wav.extend_from_slice(&32u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&data);
+        std::fs::write(path, wav).unwrap();
+    }
+
+    fn out_dir() -> PathBuf {
+        let dir = std::env::var_os("CORROSION_RATTLE_AB_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("corrosion-rattle-ab"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn factory(rel: &str) -> Preset {
+        Preset::load(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("presets/factory")
+                .join(format!("{rel}.corrosion-preset")),
+        )
+        .expect("load preset")
+    }
+
+    fn db(x: f64) -> f64 {
+        10.0 * x.max(1e-30).log10()
+    }
+
+    /// The rattle (`with` − `without`): L/R correlation, left and right RMS
+    /// (dBFS), and the rattle's level under the note's (dB).
+    fn rattle_stats(with: &[(f32, f32)], without: &[(f32, f32)]) -> (f64, f64, f64, f64) {
+        let (mut ll, mut rr, mut lr, mut note) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        for (&(a, b), &(c, d)) in with.iter().zip(without) {
+            let (l, r) = (f64::from(a - c), f64::from(b - d));
+            ll += l * l;
+            rr += r * r;
+            lr += l * r;
+            note += f64::from(c) * f64::from(c) + f64::from(d) * f64::from(d);
+        }
+        let n = with.len() as f64;
+        (
+            lr / (ll * rr).sqrt().max(1e-30),
+            db(ll / n),
+            db(rr / n),
+            db((ll + rr) / note.max(1e-30)),
+        )
+    }
+
+    /// The A/B clips of task 1.1. WAVs go to `CORROSION_RATTLE_AB_DIR` as
+    /// `<name>-today.wav`, `<name>-A1.wav` and `<name>-A2.wav`.
+    #[test]
+    #[ignore]
+    fn render_rattle_ab() {
+        let dir = out_dir();
+        println!("WAVs in {}", dir.display());
+        println!(
+            "| clip | mode | rattle L/R corr | rattle L dBFS | rattle R dBFS | rattle vs note dB |"
+        );
+        println!("|---|---|---|---|---|---|");
+        let mut bowed = crate::presets::factory::base("Bow Plate Damage 6");
+        bowed.exciter = 1; // Bow
+        bowed.object = crate::params::Object::Plate;
+        bowed.damage = 6.0;
+        bowed.width = 1.5;
+        let held = |key: u8, off_s: f32, len_s: f32| {
+            vec![
+                OfflineNote::on(0, key, 100.0 / 127.0),
+                OfflineNote::off((off_s * SR as f32) as usize, key),
+            ]
+            .into_iter()
+            .chain(std::iter::once(OfflineNote::off(
+                (len_s * SR as f32) as usize - 1,
+                key,
+            )))
+            .collect::<Vec<_>>()
+        };
+        let cases: Vec<(&str, Preset, Vec<OfflineNote>, f32)> = vec![
+            ("bow-plate-damage6", bowed, held(60, 3.0, 4.5), 4.5),
+            (
+                "rust_belt_kit-snare",
+                factory("drums/rust_belt_kit"),
+                held(38, 0.3, 2.5),
+                2.5,
+            ),
+            (
+                "rust_belt_kit-crash",
+                factory("drums/rust_belt_kit"),
+                held(49, 0.3, 4.0),
+                4.0,
+            ),
+            (
+                "electromagnetic_hum-taut_cable",
+                factory("experimental/electromagnetic_hum/taut_cable"),
+                held(60, 3.0, 4.5),
+                4.5,
+            ),
+            (
+                "particle_rain-tank",
+                factory("experimental/particle_rain/tank"),
+                held(60, 3.0, 4.5),
+                4.5,
+            ),
+        ];
+        for (name, preset, notes, len_s) in &cases {
+            let len = (len_s * SR as f32) as usize;
+            let render = |mode: u8| {
+                with_mode(mode, || {
+                    PresetRenderer::new(preset).render(notes, SR, len).output
+                })
+            };
+            let off = render(RATTLE_OFF);
+            for (label, mode) in [
+                ("today", RATTLE_SHARED),
+                ("A1", RATTLE_A1),
+                ("A2", RATTLE_A2),
+            ] {
+                let out = render(mode);
+                write_wav(&dir.join(format!("{name}-{label}.wav")), &out);
+                let (corr, l, r, rel) = rattle_stats(&out, &off);
+                println!("| {name} | {label} | {corr:.3} | {l:.1} | {r:.1} | {rel:.1} |");
+            }
+        }
+    }
+}

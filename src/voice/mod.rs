@@ -496,6 +496,24 @@ enum AdsrPhase {
     Release,
 }
 
+/// Test-only rattle modes for the `m17-decorrelate-damage-rattle` A/B.
+#[cfg(test)]
+pub(crate) const RATTLE_SHARED: u8 = 0;
+#[cfg(test)]
+pub(crate) const RATTLE_A1: u8 = 1;
+#[cfg(test)]
+pub(crate) const RATTLE_A2: u8 = 2;
+#[cfg(test)]
+pub(crate) const RATTLE_OFF: u8 = 3;
+/// A2's high-pass one-pole step at 48 kHz: `1 − e^(−2π·1000/48000)`.
+#[cfg(test)]
+const RATTLE_HP_TAKE_48K: f32 = 0.122_646_3;
+#[cfg(test)]
+thread_local! {
+    /// The rattle mode voices created on this thread start with.
+    pub(crate) static RATTLE_MODE_DEFAULT: std::cell::Cell<u8> = const { std::cell::Cell::new(RATTLE_SHARED) };
+}
+
 /// One polyphonic voice containing a resonator, envelope state, and
 /// every exciter implementation used by the instrument.
 pub struct Voice {
@@ -570,6 +588,16 @@ pub struct Voice {
     damage_amount: f32,
     /// Noise for the damage rattle (`resolve-exciter-tradeoffs`).
     rattle_noise: crate::dsp::utils::noise::Noise,
+    /// Test-only A/B of `m17-decorrelate-damage-rattle`: which rattle the
+    /// stereo path uses (`RATTLE_SHARED`, `RATTLE_A1`, `RATTLE_A2`,
+    /// `RATTLE_OFF`), the right channel's own noise, and A2's high-pass
+    /// low-pass states.
+    #[cfg(test)]
+    rattle_mode: u8,
+    #[cfg(test)]
+    rattle_noise_right: crate::dsp::utils::noise::Noise,
+    #[cfg(test)]
+    rattle_lp: [f32; 2],
     sample_rate: f32,
     /// Per-sample constants converted for `sample_rate` (see `set_rate`).
     rate: VoiceRateConstants,
@@ -784,6 +812,12 @@ impl Voice {
             highpass_state: 0.0,
             damage_amount: 0.0,
             rattle_noise: crate::dsp::utils::noise::Noise::default(),
+            #[cfg(test)]
+            rattle_mode: RATTLE_MODE_DEFAULT.with(|m| m.get()),
+            #[cfg(test)]
+            rattle_noise_right: crate::dsp::utils::noise::Noise::default(),
+            #[cfg(test)]
+            rattle_lp: [0.0; 2],
             sample_rate: 48000.0,
             rate: VoiceRateConstants::for_rate(48_000.0),
             exciter_family: ExciterFamily::Hit,
@@ -1089,6 +1123,11 @@ impl Voice {
             use crate::dsp::utils::noise::{note_seed, salted};
             let seed = note_seed(note, velocity, start_frame);
             self.rattle_noise.reseed(salted(seed, 0));
+            #[cfg(test)]
+            {
+                self.rattle_noise_right.reseed(salted(seed, 1));
+                self.rattle_lp = [0.0; 2];
+            }
             self.wire_brush.reseed(salted(seed, 6));
             self.metal_chain.reseed(salted(seed, 8));
             self.heavy_grinding.reseed(salted(seed, 10));
@@ -1658,6 +1697,38 @@ impl Voice {
         half_noise * rattle_amount
     }
 
+    /// The A/B candidates of `m17-decorrelate-damage-rattle` (test-only):
+    /// A1 gives the right channel its own noise stream at the same gate and
+    /// level; A2 also high-passes both at 1 kHz (one-pole, rate-converted)
+    /// with make-up gain for white noise; `RATTLE_OFF` adds nothing.
+    #[cfg(test)]
+    fn rattle_candidate(&mut self, signal_level: f32) -> (f32, f32) {
+        if self.rattle_mode == RATTLE_OFF || self.damage_amount <= 0.0 {
+            return (0.0, 0.0);
+        }
+        let threshold = 0.02 + (1.0 - self.damage_amount.min(1.0)) * 0.15;
+        if signal_level < threshold {
+            return (0.0, 0.0);
+        }
+        let ratio = crate::dsp::utils::rate::ratio(self.sample_rate);
+        let left = crate::dsp::utils::rate::white_noise(self.rattle_noise.bipolar(), ratio);
+        let right = crate::dsp::utils::rate::white_noise(self.rattle_noise_right.bipolar(), ratio);
+        let amount = 0.5 * self.damage_amount.min(1.0) * (signal_level - threshold) * 0.08;
+        if self.rattle_mode == RATTLE_A1 {
+            return (left * amount, right * amount);
+        }
+        // 1 kHz one-pole high-pass, x − lp; white noise keeps
+        // 1 − 2a + a/(2 − a) of its power, made up here.
+        let a = crate::dsp::utils::rate::smoother(RATTLE_HP_TAKE_48K, ratio);
+        let makeup = 1.0 / (1.0 - 2.0 * a + a / (2.0 - a)).sqrt();
+        let mut out = [left, right];
+        for (x, lp) in out.iter_mut().zip(self.rattle_lp.iter_mut()) {
+            *lp += a * (*x - *lp);
+            *x = (*x - *lp) * makeup * amount;
+        }
+        (out[0], out[1])
+    }
+
     /// The resonator's response to this sample's exciter force, as the
     /// exciter sees it: scaled by everything the voice multiplies the force
     /// by (`stabilize-mallet-and-grinding-contact`).
@@ -1933,9 +2004,18 @@ impl Voice {
         };
 
         let mono = (left + right) * 0.5;
+        #[cfg(test)]
+        let (rattle, left_with_rattle, right_with_rattle) = if self.rattle_mode == RATTLE_SHARED {
+            let rattle = self.rattle_noise(mono.abs());
+            (rattle, left + rattle, right + rattle)
+        } else {
+            let (l, r) = self.rattle_candidate(mono.abs());
+            ((l + r) * 0.5, left + l, right + r)
+        };
+        #[cfg(not(test))]
         let rattle = self.rattle_noise(mono.abs());
-        let left_with_rattle = left + rattle;
-        let right_with_rattle = right + rattle;
+        #[cfg(not(test))]
+        let (left_with_rattle, right_with_rattle) = (left + rattle, right + rattle);
 
         self.highpass_state = self.rate.highpass_pole * self.highpass_state
             + self.rate.highpass_gain * (mono + rattle);
