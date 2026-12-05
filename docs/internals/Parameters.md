@@ -125,7 +125,7 @@ Integer parameters map to enums with `from_int` / `to_int`. Out-of-range integer
 
 - `ExciterType::family()` groups the exciters: Hit (2–8), Friction (1, 9–12), Specialty (13–16). The family picks the force envelope.
 - The exciter IDs are not in the editor's order: `exciter_model_items()` lists Hand Strike first and Bow after Metal Chain. IDs are what presets and projects store; never renumber them.
-- Drone mode forces the MSEG to loop stages 3 → 4 (Forward) at note-on, so friction exciters sustain; other families are unchanged.
+- Drone mode forces the MSEG to loop stages 3 → 4 (Forward) at note-on, so a held friction note pulses at the MSEG Decay's rate instead of sitting at a constant Sustain ([Envelopes and Modulation](Envelopes-and-Modulation#drone-mode)); other families are unchanged.
 
 ## Parameter reference
 

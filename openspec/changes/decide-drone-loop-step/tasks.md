@@ -20,14 +20,14 @@
 
 ## 4. Docs
 
-- [ ] 4.1 Update Internals `docs/internals/Envelopes-and-Modulation.md` (the loop section's "A loop jumps, it doesn't glide", the Drone mode section) and `docs/ARCHITECTURE.md`; verify `cargo test --no-default-features --test internals_wiki` passes.
-- [ ] 4.2 Update the user Wiki `note-modes/drone.mdx`, `exciters/envelopes.mdx` (Loop modes) and Troubleshooting if the old click was mentioned, in English and Spanish, in the guide's voice; if `loop_mode`'s ⓘ text changes, run `cargo run --bin export_guide_data` and update `parameters.es.json`. Verify `npm run check -- --complete` passes.
-- [ ] 4.3 Mark R6 FIXED (or "decided: kept, documented" under D) in `FABLE-CODE-REVIEW-2026-11-14.md` with the date, the maintainer's choice and the proving tests; remove it from `docs/BACKLOG.md`. Verify by reading both.
+- [x] 4.1 Update Internals `docs/internals/Envelopes-and-Modulation.md` (the loop section's "A loop jumps, it doesn't glide", the Drone mode section) and `docs/ARCHITECTURE.md`; verify `cargo test --no-default-features --test internals_wiki` passes.
+- [x] 4.2 Update the user Wiki `note-modes/drone.mdx`, `exciters/envelopes.mdx` (Loop modes) and Troubleshooting if the old click was mentioned, in English and Spanish, in the guide's voice; if `loop_mode`'s ⓘ text changes, run `cargo run --bin export_guide_data` and update `parameters.es.json`. Verify `npm run check -- --complete` passes.
+- [x] 4.3 Mark R6 FIXED (or "decided: kept, documented" under D) in `FABLE-CODE-REVIEW-2026-11-14.md` with the date, the maintainer's choice and the proving tests; remove it from `docs/BACKLOG.md`. Verify by reading both.
 
 ## 5. Close-out
 
-- [ ] 5.1 Run `cargo fmt --check`, clippy with `-D warnings`, `cargo test --workspace --no-default-features`, `no_alloc` and `internals_wiki`; verify all pass.
-- [ ] 5.2 Update CLAUDE.md "Current state" (the choice, what moved, clips regenerated), commit on `dev` and push; verify `git status` is clean.
+- [x] 5.1 Run `cargo fmt --check`, clippy with `-D warnings`, `cargo test --workspace --no-default-features`, `no_alloc` and `internals_wiki`; verify all pass.
+- [x] 5.2 Update CLAUDE.md "Current state" (the choice, what moved, clips regenerated), commit on `dev` and push; verify `git status` is clean.
 
 ## Workflow follow-up
 

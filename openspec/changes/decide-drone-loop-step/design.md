@@ -114,3 +114,11 @@ Re-levelled at their committed seed tries, base vs change on musl (the files tha
 ### Guide clips
 
 22 of 511 WAVs differ between base and change; those 22 re-encoded: the Chords and Drones home demos, the Corrugated Drag, Heavy Grinding, Stiff Point Scrape and Tension Rise exciter presets, the Chain object preset, the 9 loop parameter clips (loop mode, start, end), and the Gentle Release, Industrial Drone and Spring Pad recipes (before and after). `clips.json`: new fingerprint and the loop clips' gains.
+
+### Docs and close-out
+
+- Wiki (EN + ES): Drone (why it loops, the 2 ms rise, a harder-edge tip), Envelopes (the restart glides; the "Try it" fixed: Grinding Beam is a Drone preset), DAW projects and Troubleshooting (old projects' looped friction sounds are smoother and can be a few dB quieter), and the Taming a loud release recipe's number (6.5 → 4.5 dB; it had drifted in an earlier change). Internals: Envelopes and Modulation (new "The loop restart glide" section and diagram), Friction Exciters, Parameters, Sample-Rate Rule, Testing. ARCHITECTURE, README, R6 FIXED in the review, the backlog item removed.
+- The Forward ⓘ text still said "jumps back"; it changes with `mseg-pingpong-loop`'s help text (same table row).
+- For the maintainer's listen: the Spring Pad recipe's "before" (Bowed Cable Pad) renders −25.8 → −30.2 dB RMS and brighter (proxy 512 → 702 Hz) although its Output went up 2.0 dB: the recipe plays it differently from the leveller's held note.
+- `cargo fmt --check`, clippy `-D warnings`, `cargo test --workspace --no-default-features` (570 lib tests), `no_alloc`, `internals_wiki` and `npm run check -- --complete` pass.
+

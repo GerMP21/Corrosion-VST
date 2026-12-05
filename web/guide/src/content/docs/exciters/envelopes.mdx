@@ -9,7 +9,7 @@ import Data from '../../../components/Data.astro';
 
 The force envelope shapes how hard the exciter pushes over the length of a note. It's worth pausing on that, because it's not a volume envelope like on most synths. It changes the force going *into* the object, and the object keeps ringing after the force is gone, the way a cymbal keeps ringing after the stick has left it. Each [family](/wiki/exciters/#families) has its own envelope, and the panel under **MODEL TYPE** shows the one for the current exciter.
 
-**Try it:** load **Drones → Grinding Beam**, set **Loop** to **Forward** and hold a note: the decay starts over and over, and the grinding pulses.
+**Try it:** load **Drones → Grinding Beam** and hold a note: the decay starts over and over, and the grinding pulses about three times a second. That's [Drone](/wiki/note-modes/drone/) looping the envelope for you. Set **NOTE MODE** to **Tonal** and hold again: the force settles at Sustain, and the grinding goes on without the pulse. Set **Loop** to **Forward** and it's back.
 
 ## AD envelope (struck)
 
@@ -45,10 +45,12 @@ The [gesture modifiers](/wiki/exciters/gesture-modifiers/) scale this envelope: 
 The MSEG can repeat part of itself while the key is held. **Loop** picks the mode, and **Start** and **End** pick the stages, numbered from 0 (Onset) to 5 (Release).
 
 - **Off:** the envelope plays once, then holds at Sustain.
-- **Forward:** each time the envelope reaches the **End** stage, it jumps back to the **Start** stage. The End stage itself doesn't play. Only stages 1 to 4 (Attack to Sustain) can loop; 0 and 5 are moved into that range. With the defaults, Start 3 and End 4, the Decay repeats and the note pulses at the Decay's rate. If Start isn't before End, nothing loops.
+- **Forward:** each time the envelope reaches the **End** stage, it goes back to the **Start** stage and plays it again from its beginning. The End stage itself doesn't play. Only stages 1 to 4 (Attack to Sustain) can loop; 0 and 5 are moved into that range. With the defaults, Start 3 and End 4, the Decay repeats and the note pulses at the Decay's rate. If Start isn't before End, nothing loops.
 - **Ping-Pong:** for now the same as Forward from stage 3 to 4, whatever Start and End say.
 
-Releasing the key always leaves the loop and plays the Release.
+**The restart glides.** When the loop goes back, the force usually has to change level: with the defaults it sits at Sustain and the Decay starts from the peak. Rather than leap there in a single sample, it glides there in a straight line over 2 ms, then the stage runs as usual. The leap used to put a little click on every pulse, because the object rings on any sudden edge in the force the way it rings on a mallet. The glide keeps the pulse's rate and depth and only takes the edge off; each cycle gets 2 ms longer, which you won't hear in the rhythm. It heads for wherever the Start stage begins: the peak for Hold or Decay, **Onset Lvl** for Attack. If the force is already at that level, there's nothing to glide and the loop simply carries on.
+
+Releasing the key always leaves the loop and plays the Release, even in the middle of a glide: the Release starts from wherever the force has got to, with no jump there either.
 
 <Clips param="loop_mode" />
 
@@ -68,3 +70,4 @@ Specialty exciters use a classic ADSR: the force rises over **Attack**, falls ov
 - **A note that rings too long isn't an envelope problem.** Shortening the force doesn't stop the object; reach for the object's damping, **Rust** or **Sludge** instead.
 - **For bowed pads,** a slow **Attack** and a **Release** of half a second or more give the gentlest entries and exits, and the long release also tames the release snap.
 - **For rhythmic friction,** loop the MSEG: a looping grinder is half a groove already.
+- **For a harder accent on each pulse,** shape the Decay, not the restart: its glide is always the same. Widen the gap between the peak and **Sustain** with **Vel To Peak** and **Sustain**, and turn [**Curve**](/wiki/exciters/gesture-modifiers/#curve) above the middle so the force drops away fast right after each peak. The pulse turns from a lean into a shove; it gets firmer, not clicky.

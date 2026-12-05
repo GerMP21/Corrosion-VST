@@ -566,6 +566,37 @@ default keeps that level, so default notes are bit-identical
 host state (`Plugin::filter_state`) without Onset Level get
 `legacy_onset_level(mseg_onset)`, the level they had.
 
+The MSEG loops (Forward; PingPong, which still loops Decay → Sustain; and the
+Forward Decay → Sustain loop that Drone mode forces on every friction note in
+`note_setup`) restart their start stage **through a glide**
+(`decide-drone-loop-step`, 2026-12-05, review R6; option A at 2 ms, chosen by
+ear by the maintainer). A restarted stage starts at its own start level (Decay
+at the peak, Attack at Onset Level), and the MSEG used to jump there in one
+sample: a step of 0.25 at the defaults (Sustain 0.5 → peak 0.75; 0.223 in the
+force of the Drone presets at velocity 100), every pulse of a Drone note,
+heard as a click at each pulse. Now `advance_stage` starts a linear glide from
+the current level to that start level over `LOOP_RESTART_GLIDE` = 2 ms, a
+duration (96 samples at 48 kHz, 88 at 44.1 kHz, 384 at 192 kHz; Global Time
+and Vel To Time don't scale it), then the stage runs from its start as before.
+Largest step on the Drone presets 0.223 → 0.0023; the pulse keeps its rate
+and depth, and its period grows by the glide (0.305 → 0.307 s at the Drone
+defaults). A restart with no level change takes no glide and is bit-identical
+to the jump; a note-off during a glide releases from the glide's level.
+Rejected by ear: 5 and 10 ms glides, which let the bow or drag settle between
+pulses (Chain Drag Drone −6.7 / −9.7 dB, Bowed Beam Drone −0.7 / −4.0 dB), and
+dropping Drone's forced loop (a held bow sits nearly still: Bowed Beam Drone
+−16.5 → −29.5 dBFS). 28 presets re-levelled at their committed seed tries (bowed chords
++2.0 to +4.8 dB of Output, Chain Drag Drone +4.8 dB); Beam Bow Chorale's bow
+speed 0.6 → 0.7 so its chord stays harmonic (an I-Beam mode near 2.56 kHz came
+back 31 cents off the series at 0.6); no kit moved; 22 guide clips re-encoded;
+`loop_output_matches_golden` re-captured (loop Off kept its hash). Not
+BREAKING: no parameter changes meaning, looped notes sound slightly different.
+Tests: `loop_restart_glides_to_the_peak`,
+`the_restart_glide_lasts_the_same_time_at_every_rate`,
+`release_during_a_glide_starts_from_the_glide_level`,
+`a_restart_without_a_level_change_is_unchanged`,
+`drone_loop_restart_has_no_step`.
+
 The per-exciter DSP models implement the formulas in
 `docs/original-specs/exciter-algorithms.md` (Kelvin–Voigt, Hertzian contact,
 micro-bouncing, Poisson impulse clusters, Stribeck friction, etc.).

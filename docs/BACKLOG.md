@@ -72,11 +72,6 @@ Each item notes the relevant file(s) and an acceptance check.
 IDs are the review's (`FABLE-CODE-REVIEW-2026-11-14.md`). When one is fixed,
 mark it FIXED there and remove it here.
 
-- [ ] **[VERIFY] R6. Drone mode's forced loop steps the friction envelope.** The
-  Decay→Sustain loop restarts Decay at peak: 0.5 → 0.75 every 0.3 s at the
-  defaults (`src/lib.rs:716`, `src/dsp/envelopes/mod.rs:309`). *Accept:*
-  decided by ear (smooth restart, ramp, or no forced loop), bank tests and Wiki
-  Drone page updated.
 - [ ] **[CHORE] O6. Split the largest files.** `editor.rs`, `voice/mod.rs`,
   `lib.rs`, `params.rs` and `core.rs` are 2 700–6 900 lines; move test modules
   to sibling files and split the editor by panel. *Accept:* no behaviour

@@ -86,31 +86,69 @@ The same, as a list (`Stage` and `MSEG::process_sample`):
 | Release | the level at the gate's closing | 0 | MSEG Release (0.01–5 s, 0.1) | Curve |
 
 - **Gate.** `trigger` opens it, `release()` closes it. Closing it in any stage jumps to Release, starting from the current level (`release_level`), so releasing mid-Attack doesn't first jump to Sustain (`release_starts_from_the_current_level`).
-- **Transitions.** A stage ends when its time is up (Onset also when its time is 0). Several zero-length stages can end in one sample; `process_sample` resolves them in a loop capped at `MAX_TRANSITIONS` (8); the longest legitimate chain is four. Each new stage starts at `step`, not 0.
+- **Transitions.** A stage ends when its time is up (Onset also when its time is 0). Several zero-length stages can end in one sample; `process_sample` resolves them in a loop capped at `MAX_TRANSITIONS` (8); the longest legitimate chain is four. Each new stage starts at `step`, not 0; a stage restarted by a loop through a glide (below) has its clock held at 0 during the glide, and it starts counting after it.
 - **Curve** (`apply_curve`, `curve_tension`, −1 to 1): `t^(1 + |c|)` for negative `c` (slow start), `1 − (1 − t)^(1 + c)` for positive (fast start), linear near 0. The voice sets the same curve on Onset, Attack, Decay and Release.
 - **Output:** `clamp(level · gain, 0, 1) · env_amount`, with `gain = (1 − vtl) + vtl · (0.5 + 0.5·v)`. Velocity is a pure gain, so a zero level is silent at any velocity.
 - **Peak level.** Despite its name, Vel To Peak doesn't read velocity: it sets the peak to `0.5 + 0.5·velocity_to_peak` (0.75 at the default 0.5). Velocity reaches the level through Vel To Level.
 
 ### Looping
 
-With the gate held, when a stage hands over to the loop's **end** stage, the MSEG jumps to the loop's **start** stage instead (`advance_stage`). The end stage itself is never played. Stage indices follow the host parameters: 0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release; Onset and Release are never looped, so 0 acts as 1 and 5 as 4 (`set_loop` and `loop_region` clamp to 1–4).
+With the gate held, when a stage hands over to the loop's **end** stage, the MSEG goes back to the loop's **start** stage instead (`advance_stage`). The end stage itself is never played. Stage indices follow the host parameters: 0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release; Onset and Release are never looped, so 0 acts as 1 and 5 as 4 (`set_loop` and `loop_region` clamp to 1–4).
 
 | Loop | Region | What repeats |
 |---|---|---|
 | Off | none | play once, hold Sustain |
-| Forward, start < end | start … end − 1 | e.g. the default 3 → 4 repeats Decay: a sawtooth from the peak down to Sustain, every MSEG Decay |
+| Forward, start < end | start … end − 1 | e.g. the default 3 → 4 repeats Decay: a ramp from the peak down to Sustain, then a 2 ms glide back up, every MSEG Decay plus 2 ms |
 | Forward, start ≥ end | empty | as Off (`start_after_end_matches_loop_off`) |
 | Ping-Pong | always 3 → 4 | the same as Forward 3 → 4; it ignores Start and End and doesn't reverse |
 
-A loop jumps, it doesn't glide: Attack restarts from Onset Level, Decay from the peak. Closing the gate leaves the loop at the next transition into Release.
+A loop restarts Attack from Onset Level and Decay from the peak, but it doesn't jump there: it glides over 2 ms ([The loop restart glide](#the-loop-restart-glide)). Closing the gate leaves the loop at once: `release()` moves any stage, or a running glide, to Release from the current level.
 
 **Safety.** A loop whose stages all have zero length would hand over forever within one sample. The transition cap stops it there; `every_loop_configuration_is_bounded` runs every mode × start × end, with normal and zero-length stages, on a thread with a deadline, and requires output in [0, 1] and Idle after release. `loop_start_at_sustain_does_not_recurse` and `tests/mseg_loop_safety.rs` (through `VoiceManager`) guard the start-at-Sustain case that once hung the audio thread; `default_and_drone_loops_never_hit_transition_cap` checks the normal loops stay under the cap; `loop_output_matches_golden` pins the output bit-for-bit on Linux (it depends on the platform's `powf`).
 
 *History:* [the loop-recursion fix](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-10-05-fix-mseg-loop-recursion) and [the velocity-gain fix](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-10-05-fix-mseg-velocity-scaling).
 
+### The loop restart glide
+
+A restarted stage begins at its own start level: Attack at Onset Level, Decay at the peak. The loop arrives there from wherever the stage before it ended, which for the default 3 → 4 loop is MSEG Sustain. Going straight to the start level, as the MSEG used to, is a one-sample step in the force, once per pulse: 0.5 → 0.75 at the defaults, a step of 0.25 before the velocity gain (0.223 at velocity 100). The object rings on a step like that, and it was heard as a click or a kick on every pulse of a Drone note. So the MSEG glides there instead:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    Decay --> Glide: Decay ends, gate held<br/>(loop 3 → 4)
+    Glide --> Decay: after 2 ms<br/>(Sustain level → peak, linear)
+    Glide --> Release: gate off<br/>(from the glide's level)
+    Decay --> Release: gate off
+```
+
+The same, step by step (the default 3 → 4 loop; other regions work the same way with their own stages):
+
+1. Decay falls from the peak to MSEG Sustain over MSEG Decay.
+2. When it ends with the gate held, `advance_stage` sets the stage back to Decay and, if Decay's start level (`stage_start_level`) differs from the current level, starts a glide: `glide_from` is the current level, `glide_to` the start level, and `glide_len` = `glide_left` = `round(LOOP_RESTART_GLIDE / dt)` samples. `LOOP_RESTART_GLIDE` is 2 ms: 96 samples at 48 kHz, 88 at 44.1 kHz, 384 at 192 kHz.
+3. While `glide_left` is above 0, `process_sample` returns the glide before anything else (`glide_sample`): `from + (to − from)·t`, with `t` rising by `1 / glide_len` per sample and reaching 1 on the glide's last sample. The restarted stage's clock doesn't run meanwhile.
+4. After the glide, Decay runs from its start, exactly as it did after the old jump.
+5. A note-off during the glide (`release()`) ends it, and Release starts from the level the glide had reached. `trigger` ends it too.
+
+- **Only when the level changes.** A restart whose start level equals the current level takes no glide and renders bit for bit as the jump did (`a_restart_without_a_level_change_is_unchanged`). A Forward 2 → 3 loop, which repeats Hold at the peak, never glides.
+- **Every loop glides:** Drone's forced loop, a preset's own Forward loop in any note mode, and Ping-Pong, which is the same 3 → 4 restart today.
+- **The period grows by the glide; the depth doesn't change.** At the Drone defaults the pulse goes from 0.305 s to 0.307 s at velocity 100 (MSEG Decay 0.3 s, slowed a little by Vel To Time, plus 2 ms).
+- **The glide runs in real time.** Its length comes from `dt` alone, so Global Time and Vel To Time don't stretch or shrink it. On a fast loop the glide can be most of the period: MSEG Decay 0.01 s at Global Time 10 is 1 ms of Decay against the glide's 2 ms.
+- **Why 2 ms.** It takes the largest step on the Drone presets from 0.223 to 0.0023. Longer glides were rendered and rejected by ear: the old step's kick re-gripped the bow or the drag on every pulse, and a slower return lets it settle, so the friction drones lost level and character (Chain Drag Drone −6.7 dB at 5 ms and −9.7 dB at 10 ms, Bowed Beam Drone −0.7 and −4.0 dB). Even at 2 ms the bowed chords play a few dB quieter; the factory bank's levelling took that back ([Factory Bank](Factory-Bank)).
+- **Real-time safe.** The glide is four plain fields on `MSEG` (`glide_left`, `glide_len`, `glide_from`, `glide_to`); nothing allocates.
+- `MSEG::set_restart_glide` (test-only) sets another length; 0 brings the jump back, which the tests use as the reference.
+
+Tests: `loop_restart_glides_to_the_peak` (the MSEG's own default loop, Sustain 0.5 to peak 1.0, rises over exactly 96 samples at 48 kHz with no step larger than 0.5 / 96), `the_restart_glide_lasts_the_same_time_at_every_rate` (44.1, 48, 96 and 192 kHz), `release_during_a_glide_starts_from_the_glide_level` (the step at note-off is under 0.01, and the envelope is Idle within Release plus 512 samples), `a_restart_without_a_level_change_is_unchanged`, and in `src/lib.rs` `drone_loop_restart_has_no_step` (a held Drone Bow note on a Plate rises 0.5 → 0.75 over 2–20 ms, never in one sample). `loop_output_matches_golden`'s hashes were re-captured when the glide arrived: every looping case changed, and loop Off kept its hash.
+
 ### Drone mode
 
 `note_setup` (in `src/lib.rs`) forces `loop_mode = Forward`, start 3, end 4 for every note in Drone mode, whatever the preset stores (`drone_mode_forces_mseg_loop_on`). Only the friction models use the MSEG, so Drone changes nothing for Hit and Specialty models. The point: in Tonal with the loop off, a held friction note sits at a constant MSEG Sustain, the push is nearly constant and the object is held almost still; the Decay loop keeps the force moving.
+
+So a Drone friction note pulses at the MSEG Decay's rate: the force falls from the peak (0.75 at the default Vel To Peak) to MSEG Sustain (0.5) over MSEG Decay, then glides back up over 2 ms ([The loop restart glide](#the-loop-restart-glide)); about 0.307 s per pulse at the defaults and velocity 100. Two alternatives were rendered and turned down by ear:
+
+- **Dropping the forced loop.** A held bow then sits nearly still: Bowed Beam Drone fell 13 dB (−16.5 → −29.5 dBFS), and Grinding Beam lost its pulse.
+- **A longer glide** (5 or 10 ms). The friction drones lost level, as above.
+
+`drone_loop_restart_has_no_step` checks the pulse through the plugin's own note setup: between 0.5 and 0.75, back up in 2–20 ms.
 
 ### The Gesture Modifiers
 
@@ -159,8 +197,8 @@ The envelopes are configured at note-on from the `VoiceControls` snapshot and do
 
 ## Source files
 
-- [`src/dsp/envelopes/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/envelopes/mod.rs): `MSEG`, `Stage`, `LoopMode`: the six stages, looping and its transition cap, curves, velocity response, and their tests.
+- [`src/dsp/envelopes/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/envelopes/mod.rs): `MSEG`, `Stage`, `LoopMode`, `LOOP_RESTART_GLIDE`: the six stages, looping, the loop restart glide and the transition cap, curves, velocity response, and their tests.
 - [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `configure_envelope`, `process_force_envelope` and `release_force_envelope` (the AR, the ADSR and the MSEG wiring), Position Envelope.
 - [`src/dsp/interaction.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/interaction.rs): the effective strike position and the wander sine.
-- [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `note_setup`, which builds the controls and forces the Drone loop.
+- [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `note_setup`, which builds the controls and forces the Drone loop; `drone_mode_forces_mseg_loop_on` and `drone_loop_restart_has_no_step`.
 - [`tests/mseg_loop_safety.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/mseg_loop_safety.rs): a bow note whose loop starts at Sustain renders in bounded time.
