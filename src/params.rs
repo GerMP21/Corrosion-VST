@@ -2847,11 +2847,14 @@ impl Default for CorrosionParams {
 
             // Master controls
             drive: drive_param(0.0),
-            output: output_param(util::db_to_gain(0.0)),
+            // +20 dB makes up the level BODY 0 gives back: the default note
+            // peaks 0.82–0.92 at velocity 100 (`default-patch-decay`).
+            output: output_param(util::db_to_gain(20.0)),
             width: width_param(0.5),
-            // 2.62 reproduces the pre-C5 default-note level (peak 0.118) with
-            // the parallel body routing; see `c5_measurements::c5_default_body`.
-            body: body_param(2.62),
+            // 0: at 2.62 the body's ±1 clamp held every default note at one
+            // level for seconds (`default-patch-decay`; older state keeps 2.62
+            // through `migrate_default_patch` / `migrate_host_default_patch`).
+            body: body_param(0.0),
 
             // UI scale (percentage display)
             ui_scale: ui_scale_param(1),

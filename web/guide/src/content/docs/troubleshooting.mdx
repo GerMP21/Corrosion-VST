@@ -49,6 +49,14 @@ You set **Loop** to **Ping-Pong** on a bowed or dragged sound, and it sinks to a
 
 A struck or specialty sound (Hand Strike, the mallets, Pneumatic Jet, the drum kits…) now follows the [gesture modifiers](/wiki/exciters/gesture-modifiers/) like the friction sounds always did. At their defaults, **Vel To Level** 1 makes soft notes quieter (down to about half the force), **Vel To Peak** 0.5 strikes a little softer than full, and **Vel To Time** 0.15 slows soft notes slightly. Play with real dynamics and the quiet notes sit back; the factory sounds were re-levelled for it. For every note at the same strength, set **Vel To Level** and **Vel To Time** to 0; for a harder strike, raise **Vel To Peak**. Presets and projects saved before the change load with the modifiers at the values that keep their old sound.
 
+## A new instance sounds different
+
+A fresh Corrosion now starts with **BODY** at 0 and **OUTPUT** at +20 dB. It used to start with BODY at 2.62 and OUTPUT at 0 dB, and that body ran into its limit on every default note, so the note sat at one buzzy level for a second or two before it started to fade. Now the pipe fades from the strike, at about the same loudness. Your projects and presets keep the BODY and OUTPUT they were saved with, so they don't change. For the old start, set **BODY** to 2.62 and **OUTPUT** to 0 dB.
+
+## A ringing note holds at one level, then drops
+
+You hit a pipe, beam or cable hard with **BODY** up, and instead of fading the note stays put, a little buzzy, then falls away. That's the body at its limit ([Dispersion and BODY](/wiki/output-chain/dispersion/#body)). Lowering **OUTPUT** doesn't help, and lowering BODY only turns the plateau down with the note. Set BODY to 0, play softer, or give the object more **Damping**.
+
 ## Old projects sound different
 
 - **Output, Softness, Pos Wander or gesture modifier automation** recorded with an older version plays back at different values. Output is now in dB, Diode Softness now shapes a real knee, Pos Wander's drift at a given value is half what it was (its whole range acts now), and the gesture modifiers now act on struck and specialty exciters, where they used to do nothing. Re-record those lanes. See [DAW projects](/wiki/presets/daw-projects/#automation-changes).

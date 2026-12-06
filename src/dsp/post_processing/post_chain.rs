@@ -1013,10 +1013,9 @@ mod tests {
 
     #[test]
     fn cutoff_shapes_broadband_output() {
-        // At the factory BODY (default 2.62 → mix 0.524), so the parallel
-        // body path is in the measurement too.
-        let factory_body = crate::CorrosionParams::default().body.value() / 5.0;
-        assert!(factory_body > 0.5, "factory BODY mix {factory_body}");
+        // At the factory bank's base BODY (2.62 → mix 0.524), so the
+        // parallel body path is in the measurement too.
+        let factory_body = crate::presets::factory::BANK_BASE_BODY / 5.0;
         let render = |cutoff: f32| {
             let mut chain = routing_chain_with_cutoff(factory_body, 0.5, cutoff);
             let mut seed = 0x1234_5678_u32;

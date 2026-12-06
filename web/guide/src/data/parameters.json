@@ -214,7 +214,7 @@
           "shown": "always"
         }
       ],
-      "default": "0.00 dB",
+      "default": "20.00 dB",
       "group": "Header",
       "id": "output",
       "kind": "float",
@@ -252,7 +252,7 @@
           "shown": "always"
         }
       ],
-      "default": "2.62",
+      "default": "0",
       "group": "Header",
       "id": "body",
       "kind": "float",

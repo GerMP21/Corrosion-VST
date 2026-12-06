@@ -49,6 +49,14 @@ Pones **Loop** en **Ping-Pong** en un sonido de arco o de arrastre, y se hunde e
 
 Un sonido golpeado o especial (Hand Strike, las mazas, Pneumatic Jet, los kits de batería…) sigue ahora los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/), como siempre hicieron los de fricción. Con sus valores por defecto, **Vel To Level** a 1 hace más bajas las notas suaves (hasta la mitad de la fuerza, más o menos), **Vel To Peak** a 0.5 golpea algo menos que a tope y **Vel To Time** a 0.15 ralentiza un poco las notas suaves. Toca con dinámica de verdad y las notas flojas se quedan atrás; los sonidos de fábrica se han re-nivelado para ello. Si quieres todas las notas igual de fuertes, pon **Vel To Level** y **Vel To Time** a 0; para un golpe más duro, sube **Vel To Peak**. Los presets y proyectos guardados antes del cambio se cargan con los modificadores en los valores que conservan su sonido.
 
+## Una instancia nueva suena distinto
+
+Un Corrosion recién abierto empieza ahora con **BODY** en 0 y **OUTPUT** en +20 dB. Antes empezaba con BODY en 2.62 y OUTPUT en 0 dB, y ese cuerpo chocaba con su tope en cada nota por defecto, así que la nota se quedaba en un nivel fijo y zumbón durante un segundo o dos antes de empezar a apagarse. Ahora el tubo se apaga desde el golpe, con más o menos el mismo volumen. Tus proyectos y presets conservan el BODY y el OUTPUT con que se guardaron, así que no cambian. Para el arranque antiguo, pon **BODY** en 2.62 y **OUTPUT** en 0 dB.
+
+## Una nota que resuena se queda en un nivel y luego cae
+
+Golpeas fuerte un tubo, una viga o un cable con **BODY** subido y, en vez de apagarse, la nota se queda quieta, algo zumbona, y luego cae. Es el cuerpo en su tope ([Dispersion y BODY](/wiki/es/output-chain/dispersion/#body)). Bajar **OUTPUT** no sirve, y bajar BODY solo baja la meseta junto con la nota. Pon BODY en 0, toca más suave o dale al objeto más **Damping**.
+
 ## Los proyectos antiguos suenan distinto
 
 - **La automatización de Output, de Softness, de Pos Wander o de los modificadores de gesto** grabada con una versión anterior suena con otros valores. Output está ahora en dB, Diode Softness da forma ahora a una rodilla de verdad, la deriva de Pos Wander a un valor dado es la mitad que antes (ahora actúa todo su recorrido) y los modificadores de gesto actúan ahora sobre los excitadores golpeados y especiales, donde antes no hacían nada. Vuelve a grabar esas pistas. Consulta [Proyectos de DAW](/wiki/es/presets/daw-projects/#cambios-en-la-automatización).

@@ -75,7 +75,29 @@ pub fn migrate_preset_json(mut value: serde_json::Value) -> serde_json::Value {
     migrate_old_kit_mode(&mut value);
     migrate_position_wander(&mut value);
     migrate_gesture_modifiers(&mut value);
+    migrate_default_patch(&mut value);
     value
+}
+
+/// BODY and Output as the default patch had them before
+/// `default-patch-decay` (BODY 0, Output +20 dB since).
+pub(crate) const OLD_DEFAULT_BODY: f32 = 2.62;
+/// Output's old default gain (0 dB); see [`OLD_DEFAULT_BODY`].
+pub(crate) const OLD_DEFAULT_OUTPUT: f32 = 1.0;
+
+/// A preset file without BODY or Output (hand-written: every saved preset
+/// stores both) gets the old defaults, so it sounds as it did before
+/// `default-patch-decay` changed them.
+fn migrate_default_patch(value: &mut serde_json::Value) {
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    object
+        .entry("body")
+        .or_insert(serde_json::json!(OLD_DEFAULT_BODY));
+    object
+        .entry("output")
+        .or_insert(serde_json::json!(OLD_DEFAULT_OUTPUT));
 }
 
 /// The Gesture Modifiers' neutral values, where the Hit and Specialty

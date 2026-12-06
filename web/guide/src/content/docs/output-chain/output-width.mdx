@@ -13,7 +13,7 @@ Two controls in the header that do exactly what they say: **OUTPUT** is the fina
 
 ## OUTPUT
 
-The final volume, in dB, from silence up to <Data param="output" field="max" />. The default is <Data param="output" field="default" />, which leaves the presets at their levelled loudness.
+The final volume, in dB, from silence up to <Data param="output" field="max" />. A new instance starts at <Data param="output" field="default" />, which makes up the level the body adds when it's on: with **BODY** at 0 the default note would otherwise be about 20 dB quieter. Every preset stores its own Output, and that's how the factory bank is levelled.
 
 The fader's travel is curved so the useful region gets plenty of room: 0 dB sits a little above the middle, and the whole −20 to +6 dB range takes about a fifth of the travel. Fine adjustments are easy; you don't have to nudge it by a pixel.
 

@@ -9,7 +9,7 @@ import Data from '../../../../components/Data.astro';
 
 Una placa golpeada colgando en el aire no suena igual que la misma placa atornillada a una máquina. **BODY** es esa máquina: un chasis que resuena bajo todo lo que tocas. Los controles de **Dispersion** deciden luego lo ancho que es el sonido y lo cerca que estás.
 
-**Pruébalo:** toca un golpe con **BODY** en 0 y luego en su valor por defecto. Con el cuerpo, la nota suena más llena y parece más un objeto físico.
+**Pruébalo:** toca un golpe con **BODY** en 0, donde empieza una instancia nueva, y luego en 2.5. Con el cuerpo, la nota suena más llena y parece más un objeto físico.
 
 ## BODY
 
@@ -22,6 +22,7 @@ Más alto suena más lleno, más a madera y más físico.
 **Consejos:**
 - El chasis no cambia de altura con las notas, así que sus resonancias pueden chocar con los acordes. Por eso los acordes de fábrica dejan **BODY** en 0: sus parciales siguen siendo armónicos.
 - En baterías y golpes sueltos, BODY suele marcar la diferencia entre «un sonido» y «una cosa». Ahí no te cortes.
+- **El cuerpo tiene un tope.** Golpea fuerte un objeto que suena mucho rato (un tubo, una viga, un cable) y el cuerpo choca con él: su salida se aplana en un tono zumbón, casi cuadrado, a un nivel fijo, y la nota deja de apagarse durante un segundo o dos antes de soltarse. Ese cuerpo aplanado suena más fuerte que la propia nota, así que bajar BODY baja la meseta junto con la nota en vez de dejar que se apague; solo BODY en 0 la quita. Una nota más suave, más **Damping** o un objeto que se apaga antes (una placa) la acortan. Muchos presets de fábrica se apoyan en ella para sostener, y por eso una instancia nueva empieza con BODY en 0.
 
 ## Chassis Mat
 

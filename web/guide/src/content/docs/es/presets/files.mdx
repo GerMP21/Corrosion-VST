@@ -39,6 +39,7 @@ Corrosion sigue cargando los presets de versiones anteriores, y hace que suenen 
 - **Wander Rate:** los presets de antes de que existiera reciben la velocidad que fijaba su **Pos Env**, y Pos Env queda en 0.
 - **Modificadores de gesto:** antes solo actuaban sobre los excitadores de fricción y ahora dan forma a la envolvente de todos. Los presets antiguos con un excitador golpeado o especial (y esos pads de kit) se cargan con ellos en los valores que conservan su sonido: Env Amount, Vel To Peak y Global Time en 1, Vel To Level, Vel To Time y Curve en 0. Los presets de fricción conservan los suyos.
 - **Pos Wander:** ahora actúa todo su recorrido (la mitad de arriba no hacía nada), así que la misma deriva queda al doble de valor. Los presets antiguos se cargan con el valor doblado, la deriva que siempre tuvieron.
+- **BODY y OUTPUT:** todo preset guardado guarda los dos. Un archivo escrito a mano sin ellos recibe BODY 2.62 y OUTPUT 0 dB, los valores por defecto con que se escribió, no el BODY 0 y los +20 dB con que empieza una instancia nueva.
 - **Modo Kit:** los presets que usaban el modo Kit antiguo, que asignaba objetos a las teclas, se cargan en **Tonal**.
 
 Hay cuatro cambios de sonido que no se convierten: **Spread**, el reinicio del bucle del MSEG, el modo de bucle **Ping-Pong** y **Env Amount**. Consulta [Los proyectos antiguos suenan distinto](/wiki/es/troubleshooting/#los-proyectos-antiguos-suenan-distinto) para ver qué cambió y cómo acercarte al sonido antiguo.

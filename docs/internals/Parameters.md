@@ -146,9 +146,9 @@ Ranges and defaults as the code builds them (the user Wiki's `web/guide/src/data
 | `rust` | Rust | 0..5 | 0 | N |
 | `damage` | Damage | 0..10 | 0 | N |
 | `drive` | Drive | 0..5 | 0 | B |
-| `output` | Output | 0..+40 dB | 0 dB | B |
+| `output` | Output | 0..+40 dB | +20 dB | B |
 | `width` | Width | −2..3 | 0.5 | B |
-| `body` | Body | 0..5 | 2.62 | B |
+| `body` | Body | 0..5 | 0 | B |
 | `ui_scale` | UI Scale | 0..20 | 1 (75 %) | editor |
 | `macro_mass`, `macro_corrosion`, `macro_violence`, `macro_brightness` | Mass, Corrosion, Violence, Macro Brightness | 0..1 | 0.5 | see the macro table |
 

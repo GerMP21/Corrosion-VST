@@ -194,7 +194,7 @@ The fixed context:
 | `SILENCE_DB` | −60 dBFS RMS counts as silent |
 | `COMPARISON_OBJECT`, `COMPARISON_EXCITER` | Tank, Felt Mallet |
 
-`guide_base_patch()` is the default patch (Hand Strike) on Plate, Space off, Render quality. `with_values(preset, values)` sets parameters by ID through the preset loader, so values clamp as a loaded file's do.
+`guide_base_patch()` is the default patch (Hand Strike, BODY 0, Output +20 dB) on Plate, Space off, Render quality. Since BODY is 0 there, `fixed_setup` opens it (BODY 2.5) for Chassis Material and Chassis Volume, which only tune the body, and pushes Analog Ceiling's clips to +30 dB of Output so the note reaches the ceiling. `with_values(preset, values)` sets parameters by ID through the preset loader, so values clamp as a loaded file's do.
 
 The sets, 511 clips in all:
 

@@ -41,7 +41,7 @@ In words:
 
 ## Curated presets (`curated.rs`)
 
-Each folder is a function (`bass()`, `lead()`, `chords()`, `drones()`, `percussion()`) returning 12 presets made with `make(name, object, exciter, size, play_mode, edit)`. `make` starts from `base(name)`, which is `Preset::from_params(name, &CorrosionParams::default())`, so a preset only states what gives it its identity; a comment above each says what it is for. Output is never set by hand: levelling sets it.
+Each folder is a function (`bass()`, `lead()`, `chords()`, `drones()`, `percussion()`) returning 12 presets made with `make(name, object, exciter, size, play_mode, edit)`. `make` starts from `base(name)`, which is `Preset::from_params(name, &CorrosionParams::default())` with BODY at `BANK_BASE_BODY` (2.62, the default the bank was designed on before `default-patch-decay` moved it to 0) and Output 1.0, so a preset only states what gives it its identity; a comment above each says what it is for. Output is never set by hand: levelling sets it.
 
 The top of the file holds measured tuning notes, which are worth reading before designing a preset:
 

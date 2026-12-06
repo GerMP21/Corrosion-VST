@@ -36,11 +36,6 @@ Each item notes the relevant file(s) and an acceptance check.
   subharmonic, partials up to 600 cents off, −16 to −35 dB). *Accept:* a
   stick-slip bow with the bowed presets re-voiced by ear, passing the bank's
   character checks.
-- [ ] **[VERIFY] The default patch sits at the voice clamp for ~3 s.** A struck
-  Pipe, I-Beam or Taut Cable rings at the voice's safety clamp (~0.31 RMS) for
-  2–3 s, the default patch included (`reorganize-factory-presets` design).
-  The percussion presets add Rust and Sludge to make strikes decay. *Accept:*
-  decide by ear whether the default should decay sooner.
 - [ ] **[VERIFY] The preset browser names a preset the editor hasn't loaded.**
   At startup the header shows "Bass / Bowed Cable Sub"
   (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch
