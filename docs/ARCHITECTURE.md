@@ -558,6 +558,28 @@ and its voice never ended, and above a low Sustain the release took
 note-off check, unreachable since `note_off` moves the ADSR to Release, is gone
 (review N6).
 
+The six Gesture Modifiers shape the AR and the ADSR too (`scope-gesture-modifiers`,
+2026-12-06; they used to configure only the MSEG while the panel showed for every
+exciter). `EnvShape`, built at note-on, carries the MSEG's laws: time scale
+`global · (1 − vtt·(1 − vs))` on every stage's step, gain `(1 − vtl) + vtl·vs`, Env
+Amount's blend with a flat gate that rises over the Attack and holds while the key
+is down (a hit then rests at `1 − a` after its fall, in a new `Rest` phase, until
+note-off), and Release from the shaped level at note-off. The AR's peak is
+`0.5 + 0.5·vtp`; the ADSR's is `1 − (1 − S)·(1 − vtp)`, relative to Sustain, because
+with the AR's law the default peak (0.75) sat on the default Sustain (0.7) and Env
+Decay stopped acting (maintainer). Curve bends the falls, and the attacks only above
+0: a strike's contact lands in the Attack's first milliseconds, and a slow-starting
+bend silenced it (Hand Strike −60 dB at Curve −1). At neutral values (Env Amount 1,
+Vel To Peak 1, Global Time 1, Vel To Level 0, Vel To Time 0, Curve 0) both envelopes
+are bit-identical to the old ones (`neutral_modifiers_leave_the_ad_bit_identical`,
+`..._adsr_...`); old presets, kit pads and projects with a Hit or Specialty exciter
+load at those values (`migrate_gesture_modifiers`, `migrate_host_gesture_modifiers`,
+marker `gesture_modifiers_all_families`). At the defaults a Hit or Specialty note
+at velocity 100 is 0.3–3.4 dB quieter and follows velocity; 132 factory presets and
+every kit pad were re-levelled, Beam Anvil's Damping went 0.7 → 0.8 to keep its
+decay, and every guide clip was regenerated. BREAKING for the six parameters'
+automation on Hit and Specialty patches.
+
 The friction MSEG's onset stage rises from 0 to **Onset Level**
 (`mseg_onset_level`, 0–1, default 0.01) over **Onset Time** (`mseg_onset`,
 0.001–1 s). Onset Time used to set the level too, clamped to 0–1; the new

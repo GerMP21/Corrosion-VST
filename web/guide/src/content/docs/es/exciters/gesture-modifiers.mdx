@@ -7,42 +7,50 @@ sidebar:
 import Clips from '../../../../components/Clips.astro';
 import Data from '../../../../components/Data.astro';
 
-Los modificadores de gesto remodelan el [MSEG](/wiki/es/exciters/envelopes/#mseg-fricción) de los excitadores de fricción: cuánta fuerza da, a qué velocidad corre y cómo lo cambia tu manera de tocar. Solo actúan sobre los excitadores de fricción (Bow, Stiff Point Scrape, Heavy Grinding, Corrugated Drag y Tension Rise). El panel aparece con todos los excitadores, pero con los demás no hace nada.
+Los modificadores de gesto remodelan la envolvente de fuerza de todos los excitadores: la [AD](/wiki/es/exciters/envelopes/#envolvente-ad-golpeados) de los golpeados, el [MSEG](/wiki/es/exciters/envelopes/#mseg-fricción) de los de fricción y la [ADSR](/wiki/es/exciters/envelopes/#envolvente-adsr-especiales) de los especiales. Deciden cuánta fuerza da la envolvente, a qué velocidad corre y cómo la cambia tu manera de tocar.
 
-Piensa en ellos como la diferencia entre un golpe de arco siempre idéntico y un intérprete que carga más en las notas fuertes y entra con delicadeza en las suaves.
+Piensa en ellos como la diferencia entre un golpe siempre idéntico y un intérprete que carga más en las notas fuertes y entra con delicadeza en las suaves.
 
-**Pruébalo:** elige **Bow**, sube **Vel To Time** y toca una nota suave y luego una fuerte. La suave entra despacio; la fuerte suena enseguida.
+**Pruébalo:** elige **Bow**, sube **Vel To Time** y toca una nota suave y luego una fuerte. La suave entra despacio; la fuerte suena enseguida. Con el **Hand Strike** por defecto, toca esas dos notas con **Vel To Level** en 0 y luego en 1: en 1 la suave es un toquecito y la fuerte una palmada.
+
+**En los golpes manda el ataque.** Un excitador golpeado toca el objeto unos pocos milisegundos, justo al principio del Attack de la envolvente. Todo lo que cambia esos primeros milisegundos de fuerza cambia lo fuerte que pega, así que en los golpeados (y en Tension Snap) **Vel To Peak**, **Global Time** y los controles de velocidad cambian sobre todo *con qué fuerza* se golpea la nota, y poco más.
 
 ## Env Amount
 
-Cuánto da forma la envolvente de fricción a la fuerza, de <Data param="env_amount" field="min" /> a <Data param="env_amount" field="max" />. En 1 la fuerza sigue la envolvente entera: la subida hasta el máximo, la bajada al **Sustain**, cada bucle. En 0 la forma de la envolvente desaparece y el excitador simplemente empuja de forma constante: el empuje sube con la etapa Onset, así que la nota sigue sin arrancar de golpe, se queda fijo mientras mantienes la tecla y se apaga con el **Release** de la envolvente al soltarla. Entre medias tienes una mezcla: algo del movimiento de la envolvente sobre un suelo constante.
+Cuánto da forma la envolvente a la fuerza, de <Data param="env_amount" field="min" /> a <Data param="env_amount" field="max" />. En 1 la fuerza sigue la envolvente entera: la subida hasta el máximo, la caída o la bajada al **Sustain**, cada bucle. En 0 la forma de la envolvente desaparece y el excitador simplemente empuja de forma constante: el empuje sube con la primera etapa (Onset, o el Attack en la AD y la ADSR), así que la nota sigue sin arrancar de golpe, se queda fijo mientras mantienes la tecla y se apaga con el **Release** de la envolvente al soltarla. Entre medias tienes una mezcla: algo del movimiento de la envolvente sobre un suelo constante.
 
 Imagina a un intérprete que carga en cada golpe de arco frente a otro que solo mantiene el arco sobre la cuerda con el brazo firme. Los valores bajos son el brazo firme.
 
-**Ojo con el nivel:** bajar Env Amount suele hacer el sonido *más fuerte*, no más flojo. El empuje constante va a fuerza completa, mientras que la envolvente pasa casi toda una nota mantenida abajo, en su Sustain (la mitad del total en el patch por defecto). En el patch por defecto, Env Amount en 0 suena unos 9 dB más fuerte que en 1 con Bow sobre Plate, y unos 14 dB más fuerte con Corrugated Drag sobre Pipe. Baja **Pressure** u **OUTPUT** para igualarlo.
+En un excitador golpeado, un valor por debajo de 1 convierte el golpe en un golpe *más* una mano que se queda sobre el objeto: después del impacto, la fuerza descansa en la parte constante hasta que sueltas, y luego se apaga con el **Release**. En casi todos los golpeadores se nota poco (un dB o así en Hand Strike), porque el golpe acaba en milisegundos; el que más cambia es Metal Chain, cuyos eslabones siguen traqueteando contra el objeto: unos 4 dB.
+
+**Ojo con el nivel en la fricción:** bajar Env Amount suele hacer un sonido de fricción *más fuerte*, no más flojo. El empuje constante va a fuerza completa, mientras que la envolvente pasa casi toda una nota mantenida abajo, en su Sustain (la mitad del total en el patch por defecto). En el patch por defecto, Env Amount en 0 suena unos 9 dB más fuerte que en 1 con Bow sobre Plate, y unos 14 dB más fuerte con Corrugated Drag sobre Pipe. Baja **Pressure** u **OUTPUT** para igualarlo.
 
 ## Vel To Peak
 
-El nivel máximo de la envolvente de fricción, de la mitad al total. Más alto da un ataque más marcado sobre el sostenido. A pesar del nombre, no lee la velocidad de pulsación: fija el máximo igual para todas las notas.
+El nivel al que llega el Attack de la envolvente, de la mitad al total. Más alto da un ataque más marcado sobre el sostenido y, en un excitador golpeado, un golpe más fuerte: Hand Strike sobre Plate suena unos 4 dB más fuerte en 1 que en 0. A pesar del nombre, no lee la velocidad de pulsación: fija el máximo igual para todas las notas.
+
+En el [ADSR](/wiki/es/exciters/envelopes/#envolvente-adsr-especiales) de los excitadores especiales el máximo se mide desde el **Sustain**: en 0 el Attack se para en el Sustain y no hay Decay, en 1 llega arriba del todo y el valor por defecto se queda a medio camino. Una nota sostenida de Pneumatic Jet se asienta en el Sustain tras unos cientos de milisegundos, así que ahí Vel To Peak solo colorea el principio de la nota, salvo con un Sustain bajo (con Sustain a 0 es la nota entera: unos 6 dB entre 0 y 1).
 
 ## Global Time
 
-La velocidad de toda la envolvente de fricción, de <Data param="global_time_scale" field="min" /> a <Data param="global_time_scale" field="max" />. Más alto recorre todas las etapas más rápido; más bajo estira la envolvente en crescendos largos.
+La velocidad de toda la envolvente, de <Data param="global_time_scale" field="min" /> a <Data param="global_time_scale" field="max" />. Más alto recorre todas las etapas más rápido; más bajo estira la envolvente en crescendos largos. En un excitador golpeado es un control muy potente: con un Attack más lento, el golpeador ya ha rebotado antes de que la fuerza crezca, así que Hand Strike sobre Plate suena unos 14 dB más flojo en 0,3 que en 3.
 
 ## Vel To Level
 
-Cuánto cambia la velocidad de pulsación el nivel de la envolvente de fricción. En 0 todas las notas tienen la misma fuerza; más alto hace más débiles las notas suaves, hasta la mitad.
+Cuánto cambia la velocidad de pulsación el nivel de la envolvente. En 0 todas las notas tienen la misma fuerza; más alto hace más débiles las notas suaves, hasta la mitad. Los excitadores ya responden a la velocidad por sí mismos, así que esto añade dinámica por encima.
 
 ## Vel To Time
 
-Cuánto ralentizan las notas suaves la envolvente de fricción. En 0 la velocidad de pulsación no cambia los tiempos; más alto hace las notas suaves más lentas que las fuertes, como un arco que empieza con delicadeza.
+Cuánto ralentizan las notas suaves la envolvente. En 0 la velocidad de pulsación no cambia los tiempos; más alto hace las notas suaves más lentas que las fuertes, como un arco que empieza con delicadeza o una baqueta blanda que se hunde.
 
 ## Curve
 
-La forma de los tramos de la envolvente de fricción. En el centro son rectas; girándolo hacia cualquier lado se curvan más, para arranques más rápidos o más lentos de cada etapa.
+La forma de los tramos de la envolvente. En el centro son rectas. Si lo subes, cada etapa arranca rápido y se suaviza al final, ataque incluido: los golpes pegan más fuerte (unos 3 dB en Hand Strike). Si lo bajas, las caídas (la caída de la AD, el Decay y el Release) arrancan despacio y bajan tarde, pero los ataques siguen rectos, así que un golpe conserva su fuerza. En el MSEG, los dos sentidos curvan todos los tramos.
 
 ## Consejos
 
-- **Para una parte de arco expresiva,** sube **Vel To Level** y **Vel To Time** a la vez: las notas suaves entran bajito y despacio, las fuertes hablan al instante. Toca una frase con dinámica de verdad y sonará interpretada, no programada.
+- **Para una parte expresiva,** sube **Vel To Level** y **Vel To Time** a la vez: las notas suaves entran bajito y despacio, las fuertes hablan al instante. Toca una frase con dinámica de verdad y sonará interpretada, no programada. También funciona en la batería: una caja que susurra en las notas fantasma y restalla en los acentos.
+- **Para una parte pareja, de máquina,** pon **Vel To Level** y **Vel To Time** en 0: todas las notas iguales, sea cual sea la velocidad.
+- **Si un golpe suena demasiado flojo,** mira **Global Time** y **Vel To Peak** antes de tocar Pressure: un ataque lento o bajo suele ser el culpable.
 - **Para un drone firme como un órgano,** pon **Env Amount** en 0: el arco empuja igual mientras mantengas la tecla, sin subidas ni bajadas. Ponlo hacia 0,5 si quieres un toque del vaivén de la envolvente por encima.
 - **Si un preset de fricción suena de repente más fuerte y más plano,** mira **Env Amount**: un valor bajo cambia la forma de la envolvente por un empuje constante y completo.

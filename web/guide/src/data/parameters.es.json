@@ -119,7 +119,7 @@
     }
   },
   "curve_tension": {
-    "help": "Forma de los tramos de la envolvente de fricción. Cuanto más te alejas del centro, más se curvan."
+    "help": "Forma de los tramos de la envolvente de fuerza. Cuanto más te alejas del centro, más se curvan."
   },
   "damage": {
     "help": "Abolla y agrieta el objeto: desafina sus modos y añade compañeros que zumban. Más alto suena más roto."
@@ -155,7 +155,7 @@
     }
   },
   "env_amount": {
-    "help": "Cuánto da forma la envolvente de fricción a la fuerza. A 0 el excitador empuja de forma constante; a 1 sigue la envolvente."
+    "help": "Cuánto da forma la envolvente de fuerza al empuje. A 0 el excitador empuja de forma constante mientras mantienes la tecla; a 1 sigue la envolvente."
   },
   "env_attack": {
     "help": "Tiempo que tarda la nota en llegar a su nivel máximo. Más alto entra más despacio."
@@ -231,7 +231,7 @@
     "help": "Con cuánta firmeza mantiene la fundamental su altura mientras los otros modos se mueven. Más alto mantiene las notas más afinadas."
   },
   "global_time_scale": {
-    "help": "Velocidad de toda la envolvente de fricción. Más alto recorre cada etapa más deprisa."
+    "help": "Velocidad de toda la envolvente de fuerza. Más alto recorre cada etapa más deprisa."
   },
   "grind_pressure": {
     "slots": {
@@ -631,13 +631,13 @@
     "help": "Tamaño de la ventana del editor."
   },
   "velocity_to_level": {
-    "help": "Cuánto cambia la velocidad de pulsación el nivel de la envolvente de fricción. Más alto hace más suaves las notas flojas, hasta la mitad."
+    "help": "Cuánto cambia la velocidad de pulsación el nivel de la envolvente de fuerza. Más alto hace más suaves las notas flojas, hasta la mitad."
   },
   "velocity_to_peak": {
-    "help": "Nivel del pico de la envolvente de fricción, de la mitad al máximo. Más alto da un ataque más marcado sobre el sostenido."
+    "help": "Nivel del pico de la envolvente de fuerza, de la mitad al máximo (en los Specialty, del Sustain al máximo). Más alto da un ataque más marcado."
   },
   "velocity_to_time": {
-    "help": "Cuánto ralentizan las notas suaves la envolvente de fricción. Más alto hace las notas suaves más lentas que las fuertes."
+    "help": "Cuánto ralentizan las notas suaves la envolvente de fuerza. Más alto hace las notas suaves más lentas que las fuertes."
   },
   "voltage_sag": {
     "slots": {

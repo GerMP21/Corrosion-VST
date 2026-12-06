@@ -817,7 +817,7 @@ fn percussion() -> Vec<Preset> {
         ),
         // A metal pipe striking a beam: a clanging anvil.
         make("Beam Anvil", Object::IBeam, METAL_PIPE, 1.0, TONAL, |p| {
-            short(p, 0.7);
+            short(p, 0.8);
             p.rust = 0.2;
         }),
         // A snapping hook on a chain.

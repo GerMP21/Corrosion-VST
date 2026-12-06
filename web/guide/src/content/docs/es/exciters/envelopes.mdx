@@ -18,6 +18,8 @@ Los excitadores golpeados usan dos controles, **Attack** y **Release**. Al empez
 - **Attack** es corto por defecto, así que el contacto llega de inmediato. Un Attack largo hace el golpe más suave y mucho más débil, porque el excitador ya rebotó antes de que la fuerza llegue a su máximo.
 - **Release** fija cuánto dura la fuerza después del máximo. En la mayoría de los golpes el contacto termina mucho antes, así que importa sobre todo en los excitadores que siguen tocando, como Wire Brush y Metal Chain.
 
+Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) también dan forma a esta envolvente: **Vel To Peak** fija el nivel al que llega el Attack, **Global Time** y **Vel To Time** su velocidad, **Vel To Level** cuánto la escala la velocidad de pulsación y **Curve** la forma de la caída (y la del ataque, por encima del centro). Como el golpe cae durante el Attack, cambian sobre todo lo fuerte que se golpea la nota. **Env Amount** por debajo de 1 añade un empuje constante que se queda sobre el objeto mientras mantienes la tecla y se apaga con el **Release** al soltarla.
+
 <Clips param="env_attack" />
 <Clips param="env_release" />
 
@@ -32,7 +34,7 @@ Los excitadores de fricción usan una envolvente de seis etapas, el MSEG:
 5. **Sustain:** se mantiene ahí mientras la tecla esté pulsada.
 6. **Release:** al soltar la tecla, se apaga durante **Release**.
 
-Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) dan forma a esta envolvente: cuánto de ella llega a la fuerza, su máximo, su velocidad, cómo la cambia la velocidad de pulsación y la forma de sus tramos.
+Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) dan forma a esta envolvente, igual que a las otras dos: cuánto de ella llega a la fuerza, su máximo, su velocidad, cómo la cambia la velocidad de pulsación y la forma de sus tramos.
 
 **Chasquido al soltar.** Un Bow, un Stiff Point Scrape o un Corrugated Drag sostenidos sacan al objeto de su posición de reposo. Cuando la fuerza desaparece de golpe, el objeto vuelve de un salto y resuena, y la cola puede sonar más fuerte que la nota sostenida: con Corrugated Drag sobre un Plate y el **Release** por defecto de <Data param="mseg_release" field="default" /> s, el medio segundo después de soltar suena unos 15 dB más fuerte. Un **Release** de medio segundo o más suelta el objeto con suavidad. Se mantiene como una característica; consulta [Solución de problemas](/wiki/es/troubleshooting/).
 
@@ -65,7 +67,9 @@ Al soltar la tecla siempre se sale del bucle y suena el Release, aunque sea a mi
 
 ## Envolvente ADSR (especiales)
 
-Los excitadores especiales usan un ADSR clásico: la fuerza sube durante **Attack**, cae durante **Decay** hasta el nivel de **Sustain**, se mantiene ahí mientras la tecla esté pulsada y se apaga durante **Release** al soltarla. Pneumatic Jet, Electromagnetic Hum y Particle Rain suenan mientras dura su fuerza; Tension Snap da un chasquido por nota.
+Los excitadores especiales usan un ADSR clásico: la fuerza sube durante **Attack**, cae durante **Decay** hasta el nivel de **Sustain**, se mantiene ahí mientras la tecla esté pulsada y se apaga durante **Release** al soltarla. Pneumatic Jet, Electromagnetic Hum y Particle Rain suenan mientras dura su fuerza; Tension Snap da un chasquido por nota. Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) también le dan forma: el máximo al que llega el Attack, la velocidad de cada etapa, lo que pinta la velocidad de pulsación en el nivel y los tiempos, la curva de los tramos y, con **Env Amount** por debajo de 1, un empuje constante por debajo de todo.
+
+En esta envolvente **Vel To Peak** fija cuánto se pasa el Attack del **Sustain**: en 0 se para en el Sustain, así que no queda Decay que oír; en 1 sube hasta arriba; el valor por defecto, 0.5, se queda a medio camino (0.85 con el Sustain por defecto de 0.7). Si **Decay** parece no hacer nada, la culpa es de esa distancia: sube Vel To Peak o baja el Sustain y la caída vuelve.
 
 **Release** es lo que tarda la fuerza en llegar a cero desde donde estuviera cuando soltaste la tecla. Suelta a mitad del Attack o en plena Decay y la fuerza tarda exactamente **Release** en apagarse, ni más ni menos. Por eso **Sustain** a <Data param="env_sustain" field="min" /> es un ajuste muy práctico: la Decay da forma a toda la nota, como un soplo de aire o una ráfaga de zumbido, y si sueltas antes de que acabe, lo que queda se apaga durante **Release**. Después el objeto sigue resonando por su cuenta, como siempre.
 

@@ -36,14 +36,6 @@ Each item notes the relevant file(s) and an acceptance check.
   subharmonic, partials up to 600 cents off, −16 to −35 dB). *Accept:* a
   stick-slip bow with the bowed presets re-voiced by ear, passing the bank's
   character checks.
-- [ ] **[PARTIAL] Gesture Modifiers show for every exciter but act only on the
-  friction ones.** Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To
-  Time and Curve configure the friction MSEG only (`Voice::configure_envelope`);
-  the struck exciters' AD and the specialty exciters' ADSR ignore them, yet the
-  panel is drawn for all 16. Found while writing the guide's exciter pages
-  (`write-user-guide-content`; the help texts now say "friction envelope").
-  *Accept:* the panel shows only for friction exciters, or the modifiers act
-  on the AD and ADSR envelopes too (a sound change), with a test either way.
 - [ ] **[VERIFY] The default patch sits at the voice clamp for ~3 s.** A struck
   Pipe, I-Beam or Taut Cable rings at the voice's safety clamp (~0.31 RMS) for
   2–3 s, the default patch included (`reorganize-factory-presets` design).

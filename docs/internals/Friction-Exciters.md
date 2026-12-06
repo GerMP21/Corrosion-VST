@@ -2,7 +2,7 @@
 
 The Friction family is everything that rubs, scrapes or pulls: Bow, Stiff Point Scrape, Heavy Grinding, Corrugated Drag and Tension Rise. They are continuous: they push for as long as their force envelope, the six-stage `MSEG`, is above zero, and the key being held is what keeps the MSEG up.
 
-What they share with the other families (dispatch, drive levels, the governor, Speed and Roughness) is on [Exciters](Exciters). The MSEG itself, its loop and the Gesture Modifiers that only it obeys are on [Envelopes and Modulation](Envelopes-and-Modulation#friction-the-six-stage-mseg).
+What they share with the other families (dispatch, drive levels, the governor, Speed and Roughness) is on [Exciters](Exciters). The MSEG itself, its loop and the Gesture Modifiers (which also shape the other families' envelopes) are on [Envelopes and Modulation](Envelopes-and-Modulation#friction-the-six-stage-mseg).
 
 ## Conventions on this page
 

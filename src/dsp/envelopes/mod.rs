@@ -555,8 +555,10 @@ impl MSEG {
         }
     }
 
-    /// Apply a curve tension to linear progress.
-    fn apply_curve(t: f32, curve: f32) -> f32 {
+    /// Apply a curve tension to linear progress. Shared with the Hit and
+    /// Specialty envelopes, which Curve bends the same way
+    /// (`scope-gesture-modifiers`).
+    pub(crate) fn apply_curve(t: f32, curve: f32) -> f32 {
         if curve.abs() < 0.001 {
             return t;
         }

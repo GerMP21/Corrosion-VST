@@ -87,7 +87,7 @@ A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `Pr
 | `"3"` | set `"4"` (v4's new fields all have serde defaults) |
 | anything else | stop (a newer or unknown version is left for serde to accept or reject) |
 
-**Field migrations.** Then, whatever the version, five functions run on the value. Each is keyed on a field being absent and writes that field, so a file saved by the current plugin is never touched and running the migration twice changes nothing (`migration_idempotent_on_current_version`).
+**Field migrations.** Then, whatever the version, six functions run on the value. Each is keyed on a field being absent and writes that field, so a file saved by the current plugin is never touched and running the migration twice changes nothing (`migration_idempotent_on_current_version`).
 
 | Function | Trigger | What it writes | Why |
 |---|---|---|---|
@@ -96,6 +96,7 @@ A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `Pr
 | `migrate_diode_stage` | `extra` has no `diode_asymmetry` | `diode_softness = 0`, `diode_asymmetry = 0`, whatever the old Softness | The old clipper had a hard, symmetric knee; 0/0 is the closest setting of the new diode stage ([Output Protection](Output-Protection)) |
 | `migrate_old_kit_mode` | no `kit` key and `play_mode` = Kit (1) | `play_mode = 0` (Tonal) | Old Kit mode mapped keys to objects in 10-note slots; an empty per-key kit would be silent, so the preset plays as Tonal instead |
 | `migrate_position_wander` | `extra` has no `position_wander_full_range: true` | `extra.position_wander` and every kit pad's `position_wander` = `legacy_position_wander(v)` = `min(2v, 1)`, then the marker | Pos Wander's depth is now half its value (the top half of the range used to do nothing); doubling keeps the old depth exactly. `Preset::from_params` always writes the marker. |
+| `migrate_gesture_modifiers` | `extra` has no `gesture_modifiers_all_families: true` | when the preset's `exciter` (or a kit pad's `exciter`; missing means Hand Strike) is a Hit or Specialty model (`gestures_were_inert`), the six Gesture Modifiers at `NEUTRAL_GESTURE_MODIFIERS` (Env Amount, Vel To Peak, Global Time 1; Vel To Level, Vel To Time, Curve 0); then the marker | The modifiers used to act only on the friction MSEG; at the neutral values the AR and ADSR are bit-identical to the old ones ([Envelopes and Modulation](Envelopes-and-Modulation#the-gesture-modifiers-on-the-ar-and-the-adsr-envshape)). Friction presets keep their values. The 50 legacy fixture presets render bit-identically. |
 
 The first three need an `extra` object to act on. A v1 or v2 file always has one after the version loop; a v3 or v4 file without `extra` skips them and gets the defaults.
 
@@ -114,11 +115,13 @@ flowchart LR
     W --> O["migrate_host_onset_level"]
     O --> D["migrate_host_diode_stage"]
     D --> K["migrate_host_old_kit_mode"]
-    K --> R["nih-plug restores parameters by ID"]
+    K --> P["migrate_host_position_wander"]
+    P --> G["migrate_host_gesture_modifiers"]
+    G --> R["nih-plug restores parameters by ID"]
     R --> I["Plugin::initialize, then prepare: kit_table rebuilt from params.kit"]
 ```
 
-In order: wander rate, onset level, diode stage, old Kit mode, wander depth; then nih-plug restores the values, and `initialize` calls `prepare`, which rebuilds `kit_table` from the restored kit.
+In order: wander rate, onset level, diode stage, old Kit mode, wander depth, gesture modifiers; then nih-plug restores the values, and `initialize` calls `prepare`, which rebuilds `kit_table` from the restored kit.
 
 | Host function | Trigger | What it writes |
 |---|---|---|
@@ -127,6 +130,7 @@ In order: wander rate, onset level, diode stage, old Kit mode, wander depth; the
 | `migrate_host_diode_stage` | the parameter map is **not empty** and has no `diode_asymmetry` | Softness 0, Asymmetry 0 |
 | `migrate_host_old_kit_mode` | no `"kit"` persist field, and `play_mode` is `I32(1)` | `play_mode = 0` |
 | `migrate_host_position_wander` | no `"position-wander-full-range"` persist field, and a non-empty state | `position_wander` and every pad in the `kit` field doubled with `legacy_position_wander`, then the field |
+| `migrate_host_gesture_modifiers` | no `"gesture-modifiers-all-families"` persist field, and a non-empty state | for a Hit or Specialty `exciter` (missing means Hand Strike), and every such pad in the `kit` field, the six Gesture Modifiers at `NEUTRAL_GESTURE_MODIFIERS`; then the field |
 
 The rules are shared, not copied: `legacy_wander_rate` and `legacy_onset_level` are public functions of `presets` called by both paths. The two paths differ in small ways: the host wander migration needs `position_envelope` in the state (the preset one treats it as 0), and the host diode migration leaves an empty state alone, so a host that restores nothing gets the new defaults (Asymmetry 0.25) instead of 0/0. The host-side tests are in `src/lib.rs` (they call `Corrosion::filter_state` on hand-built states); `src/kit/tests.rs` covers the old Kit project.
 

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::params::{object_param, CorrosionParams, Object};
+use crate::params::{object_param, CorrosionParams, ExciterType, Object};
 
 /// Preset schema version. Bumped whenever the JSON shape changes in a way
 /// that requires a migration step beyond what serde defaults can patch.
@@ -74,7 +74,85 @@ pub fn migrate_preset_json(mut value: serde_json::Value) -> serde_json::Value {
     migrate_diode_stage(&mut value);
     migrate_old_kit_mode(&mut value);
     migrate_position_wander(&mut value);
+    migrate_gesture_modifiers(&mut value);
     value
+}
+
+/// The Gesture Modifiers' neutral values, where the Hit and Specialty
+/// envelopes sound as they did before the modifiers reached them
+/// (`scope-gesture-modifiers`). Shared by the preset and host-state
+/// migrations.
+pub const NEUTRAL_GESTURE_MODIFIERS: [(&str, f32); 6] = [
+    ("env_amount", 1.0),
+    ("velocity_to_peak", 1.0),
+    ("global_time_scale", 1.0),
+    ("velocity_to_level", 0.0),
+    ("velocity_to_time", 0.0),
+    ("curve_tension", 0.0),
+];
+
+/// Whether an exciter value (a missing one plays the default, Hand Strike)
+/// is a Hit or Specialty model, whose envelope ignored the Gesture
+/// Modifiers before `scope-gesture-modifiers`.
+pub fn gestures_were_inert(exciter: Option<f64>) -> bool {
+    let exciter = exciter.map_or(ExciterType::HandStrike, |v| {
+        ExciterType::from_int(v.round() as i32)
+    });
+    exciter.family() != crate::params::ExciterFamily::Friction
+}
+
+/// Sets the six modifiers in a JSON object of values to their neutral
+/// values.
+fn neutralize_gestures(values: &mut serde_json::Map<String, serde_json::Value>) {
+    for (id, value) in NEUTRAL_GESTURE_MODIFIERS {
+        values.insert(id.into(), serde_json::json!(value));
+    }
+}
+
+/// A preset without `gesture_modifiers_all_families` is from before the
+/// Gesture Modifiers acted on the Hit and Specialty envelopes: a Hit or
+/// Specialty preset, and each such kit pad, gets their neutral values so it
+/// keeps its sound. Friction presets and pads are left alone (the modifiers
+/// already acted there). The field is optional, so the schema version stays
+/// at 4.
+fn migrate_gesture_modifiers(value: &mut serde_json::Value) {
+    let marked = value
+        .get("extra")
+        .and_then(|extra| extra.get("gesture_modifiers_all_families"))
+        .and_then(serde_json::Value::as_bool)
+        == Some(true);
+    if marked {
+        return;
+    }
+    let inert = gestures_were_inert(value.get("exciter").and_then(serde_json::Value::as_f64));
+    if let Some(extra) = value
+        .get_mut("extra")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        if inert {
+            neutralize_gestures(extra);
+        }
+        extra.insert(
+            "gesture_modifiers_all_families".into(),
+            serde_json::json!(true),
+        );
+    }
+    if let Some(pads) = value
+        .get_mut("kit")
+        .and_then(|kit| kit.get_mut("pads"))
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for pad in pads {
+            if let Some(values) = pad
+                .get_mut("values")
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                if gestures_were_inert(values.get("exciter").and_then(serde_json::Value::as_f64)) {
+                    neutralize_gestures(values);
+                }
+            }
+        }
+    }
 }
 
 /// Position Wander's value as stored before its depth became half the value
@@ -326,6 +404,12 @@ pub struct PresetParameters {
     /// their value doubled on load (`migrate_position_wander`).
     #[serde(default)]
     pub position_wander_full_range: bool,
+    /// Marks the Gesture Modifiers as acting on every family's envelope.
+    /// Hit and Specialty presets without it are from before, when the
+    /// modifiers did nothing there, and load with them at their neutral
+    /// values (`migrate_gesture_modifiers`).
+    #[serde(default)]
+    pub gesture_modifiers_all_families: bool,
     pub fundamental_anchor: f32,
     pub res_damping: f32,
     pub res_brightness: f32,
@@ -491,6 +575,7 @@ impl PresetParameters {
             position_envelope: params.position_envelope.value(),
             position_wander_rate: params.position_wander_rate.value(),
             position_wander_full_range: true,
+            gesture_modifiers_all_families: true,
             fundamental_anchor: params.fundamental_anchor.value(),
             res_damping: params.res_damping.value(),
             res_brightness: params.res_brightness.value(),

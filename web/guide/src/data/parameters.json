@@ -1745,7 +1745,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "How much the friction envelope shapes the force. At 0 the exciter pushes steadily; at 1 it follows the envelope.",
+          "help": "How much the force envelope shapes the push. At 0 the exciter pushes steadily while the key is held; at 1 it follows the envelope.",
           "label": "Env Amount",
           "shown": "always"
         }
@@ -1764,7 +1764,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Peak level of the friction envelope, from half to full. Higher gives a stronger attack over the sustain.",
+          "help": "Peak level of the force envelope, from half to full (on Specialty, from Sustain to full). Higher gives a stronger attack.",
           "label": "Vel To Peak",
           "shown": "always"
         }
@@ -1783,7 +1783,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Speed of the whole friction envelope. Higher plays every stage faster.",
+          "help": "Speed of the whole force envelope. Higher plays every stage faster.",
           "label": "Global Time",
           "shown": "always"
         }
@@ -1802,7 +1802,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "How much velocity changes the friction envelope's level. Higher makes soft notes quieter, down to half.",
+          "help": "How much velocity changes the force envelope's level. Higher makes soft notes quieter, down to half.",
           "label": "Vel To Level",
           "shown": "always"
         }
@@ -1821,7 +1821,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "How much soft notes slow the friction envelope. Higher makes soft notes slower than hard ones.",
+          "help": "How much soft notes slow the force envelope. Higher makes soft notes slower than hard ones.",
           "label": "Vel To Time",
           "shown": "always"
         }
@@ -1840,7 +1840,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Shape of the friction envelope's segments. Turning it away from the middle bends them more.",
+          "help": "Shape of the force envelope's segments. Turning it away from the middle bends them more.",
           "label": "Curve",
           "shown": "always"
         }

@@ -7,42 +7,50 @@ sidebar:
 import Clips from '../../../components/Clips.astro';
 import Data from '../../../components/Data.astro';
 
-The gesture modifiers reshape the friction exciters' [MSEG](/wiki/exciters/envelopes/#mseg-friction): how much force it gives, how fast it runs, and how the way you play changes it. They act only on the friction exciters (Bow, Stiff Point Scrape, Heavy Grinding, Corrugated Drag and Tension Rise). The panel shows for every exciter, but on the others it does nothing.
+The gesture modifiers reshape the force envelope of every exciter: the struck exciters' [AD](/wiki/exciters/envelopes/#ad-envelope-struck), the friction exciters' [MSEG](/wiki/exciters/envelopes/#mseg-friction) and the specialty exciters' [ADSR](/wiki/exciters/envelopes/#adsr-envelope-specialty). They set how much force the envelope gives, how fast it runs, and how the way you play changes it.
 
-Think of them as the difference between a bow stroke that's always identical and a player who leans in harder on the loud notes and eases in on the quiet ones.
+Think of them as the difference between a stroke that's always identical and a player who leans in harder on the loud notes and eases in on the quiet ones.
 
-**Try it:** pick **Bow**, set **Vel To Time** high and play a soft note, then a hard one. The soft note swells in slowly; the hard one speaks at once.
+**Try it:** pick **Bow**, set **Vel To Time** high and play a soft note, then a hard one. The soft note swells in slowly; the hard one speaks at once. On the default **Hand Strike**, play the same two notes with **Vel To Level** at 0 and then at 1: at 1 the soft note is a light tap and the hard one a slap.
+
+**Strikes are about the attack.** A struck exciter touches the object for a few milliseconds, right at the start of the envelope's Attack. Anything that changes the first milliseconds of the force changes how hard it lands, so on the struck exciters (and on Tension Snap) **Vel To Peak**, **Global Time** and the velocity controls mostly change *how hard* the note is struck, and little else.
 
 ## Env Amount
 
-How much the friction envelope shapes the force, from <Data param="env_amount" field="min" /> to <Data param="env_amount" field="max" />. At 1 the force follows the envelope all the way: the swell up to the peak, the dip to **Sustain**, every loop. At 0 the envelope's shape is gone and the exciter simply pushes steadily: the push rises with the Onset stage, so the note still doesn't start with a step, stays put while you hold the key, and fades with the envelope's **Release** when you let go. In between you get a mix: some of the envelope's movement over a steady floor.
+How much the envelope shapes the force, from <Data param="env_amount" field="min" /> to <Data param="env_amount" field="max" />. At 1 the force follows the envelope all the way: the swell up to the peak, the fall or the dip to **Sustain**, every loop. At 0 the envelope's shape is gone and the exciter simply pushes steadily: the push rises with the first stage (Onset, or the Attack on AD and ADSR), so the note still doesn't start with a step, stays put while you hold the key, and fades with the envelope's **Release** when you let go. In between you get a mix: some of the envelope's movement over a steady floor.
 
 Picture a player who leans into every stroke against one who just holds the bow on the string with an even arm. Lower values are the even arm.
 
-**Careful with the level:** turning Env Amount down usually makes the sound *louder*, not quieter. The steady push sits at full force, while the envelope spends most of a held note down at its Sustain (half of full on the default patch). On the default patch, Env Amount 0 is about 9 dB louder than 1 with Bow on Plate, and about 14 dB louder with Corrugated Drag on Pipe. Pull **Pressure** or **OUTPUT** down to match.
+On a struck exciter, a value below 1 turns the strike into a strike *plus* a hand that stays on the object: after the hit the force rests at the steady share until you let go, then fades over **Release**. On most strikers that's subtle (a dB or so on Hand Strike), because the strike is over in milliseconds; Metal Chain, whose links keep rattling against the object, changes the most, about 4 dB.
+
+**Careful with the level on friction:** turning Env Amount down usually makes a friction sound *louder*, not quieter. The steady push sits at full force, while the envelope spends most of a held note down at its Sustain (half of full on the default patch). On the default patch, Env Amount 0 is about 9 dB louder than 1 with Bow on Plate, and about 14 dB louder with Corrugated Drag on Pipe. Pull **Pressure** or **OUTPUT** down to match.
 
 ## Vel To Peak
 
-The peak level of the friction envelope, from half to full. Higher gives a stronger attack over the sustain. Despite its name, it doesn't read velocity: it sets the peak the same way for every note.
+The level the envelope's Attack reaches, from half to full. Higher gives a stronger attack over the sustain, and on a struck exciter a harder strike: Hand Strike on Plate is about 4 dB louder at 1 than at 0. Despite its name, it doesn't read velocity: it sets the peak the same way for every note.
+
+On the specialty exciters' [ADSR](/wiki/exciters/envelopes/#adsr-envelope-specialty) the peak is measured from **Sustain** instead: at 0 the Attack stops at Sustain and there's no Decay, at 1 it reaches full, and the default sits halfway. A held Pneumatic Jet note settles at Sustain after a few hundred milliseconds, so there Vel To Peak only colours the start of the note, unless Sustain is low (with Sustain at 0 it's the whole note: about 6 dB between 0 and 1).
 
 ## Global Time
 
-The speed of the whole friction envelope, from <Data param="global_time_scale" field="min" /> to <Data param="global_time_scale" field="max" />. Higher plays every stage faster; lower stretches the envelope into long swells.
+The speed of the whole envelope, from <Data param="global_time_scale" field="min" /> to <Data param="global_time_scale" field="max" />. Higher plays every stage faster; lower stretches the envelope into long swells. On a struck exciter it's a strong control: a slower Attack means the striker has bounced off before the force builds, so Hand Strike on Plate is about 14 dB quieter at 0.3 than at 3.
 
 ## Vel To Level
 
-How much velocity changes the friction envelope's level. At 0 every note is equally strong; higher makes soft notes quieter, down to half.
+How much velocity changes the envelope's level. At 0 every note is equally strong; higher makes soft notes quieter, down to half. The exciters already respond to velocity by themselves, so this adds dynamics on top.
 
 ## Vel To Time
 
-How much soft notes slow the friction envelope. At 0 velocity doesn't change the timing; higher makes soft notes slower than hard ones, like a bow that starts gently.
+How much soft notes slow the envelope. At 0 velocity doesn't change the timing; higher makes soft notes slower than hard ones, like a bow that starts gently, or a soft mallet that sinks in.
 
 ## Curve
 
-The shape of the friction envelope's segments. In the middle they're straight lines; turning it either way bends them more, for faster or slower starts to each stage.
+The shape of the envelope's segments. In the middle they're straight lines. Turning it up makes every stage start fast and ease out, the attack included: strikes land harder (about 3 dB on Hand Strike). Turning it down makes the falls (the AD's fall, Decay and Release) start slow and drop late, but leaves the attacks straight, so a strike keeps its force. On the MSEG, both directions bend every segment.
 
 ## Tips
 
-- **For an expressive bowed part,** raise **Vel To Level** and **Vel To Time** together: soft notes come in quietly and slowly, hard ones speak at once. Play a phrase with real dynamics and it'll sound performed rather than programmed.
+- **For an expressive part,** raise **Vel To Level** and **Vel To Time** together: soft notes come in quietly and slowly, hard ones speak at once. Play a phrase with real dynamics and it'll sound performed rather than programmed. It works on drums too: a snare that whispers on ghost notes and cracks on accents.
+- **For an even, machine-like part,** set **Vel To Level** and **Vel To Time** to 0: every note the same, whatever the velocity.
+- **If a strike is too soft,** check **Global Time** and **Vel To Peak** before reaching for Pressure: a slow or low attack is the usual culprit.
 - **For an organ-steady drone,** set **Env Amount** to 0: the bow pushes evenly for as long as you hold the key, with no swell and no dip. Set it to about 0.5 if you want a hint of the envelope's lean on top.
 - **If a friction preset suddenly gets louder and flatter,** check **Env Amount**: a low value trades the envelope's shape for a steady, full push.

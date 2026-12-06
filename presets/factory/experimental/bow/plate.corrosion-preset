@@ -103,6 +103,7 @@
     "position_envelope": 0.3796,
     "position_wander_rate": 1.889,
     "position_wander_full_range": true,
+    "gesture_modifiers_all_families": true,
     "fundamental_anchor": 0.4145,
     "res_damping": 0.4725,
     "res_brightness": 0.4349,

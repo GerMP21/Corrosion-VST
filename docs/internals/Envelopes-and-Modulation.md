@@ -1,6 +1,6 @@
 # Envelopes and Modulation
 
-Every exciter's force is multiplied by a force envelope, and which envelope depends on the exciter's family: a one-shot AR for struck models, a linear ADSR for the specialty models, a six-stage looping MSEG for the friction models. The envelope shapes how hard the exciter pushes, not the output level: the object answers that push and rings on after it ends.
+Every exciter's force is multiplied by a force envelope, and which envelope depends on the exciter's family: a one-shot AR for struck models, a linear ADSR for the specialty models, a six-stage looping MSEG for the friction models. The six Gesture Modifiers shape all three with the same laws. The envelope shapes how hard the exciter pushes, not the output level: the object answers that push and rings on after it ends.
 
 The same envelope also moves the strike point (Position Envelope), and a slow sine moves it too (Position Wander). That is all the modulation there is in the engine: there is no LFO, no modulation matrix and no tempo sync on any of these. The only tempo-synced thing in Corrosion is the Echo's Sync in the post chain ([Body, Spread and Space](Body-Spread-and-Space)).
 
@@ -13,7 +13,10 @@ flowchart TD
     N["note-on"] --> F{"ExciterFamily"}
     F -- Hit --> A["One-shot AR<br/>Attack, Release<br/>(OneShotEnvelopePhase)"]
     F -- Specialty --> D["Linear ADSR<br/>Attack, Decay, Sustain, Release<br/>(AdsrPhase)"]
-    F -- Friction --> M["MSEG, 6 stages, loopable<br/>+ the six Gesture Modifiers<br/>(dsp::envelopes::MSEG)"]
+    F -- Friction --> M["MSEG, 6 stages, loopable<br/>(dsp::envelopes::MSEG)"]
+    G["the six Gesture Modifiers<br/>(EnvShape for AR and ADSR)"] --> A
+    G --> D
+    G --> M
     A --> O["envelope level 0..1"]
     D --> O
     M --> O
@@ -25,15 +28,27 @@ The same, as a table:
 
 | Family | Envelope | Lives in | Host controls |
 |---|---|---|---|
-| Hit | one-shot AR | fields on `Voice` (`one_shot_*`) | Attack (`env_attack`, 0.001–2 s, 0.05), Release (`env_release`, 0.01–5 s, 0.5) |
-| Specialty | linear ADSR | fields on `Voice` (`adsr_*`) | Attack, Decay (`env_decay`, 0.01–5 s, 0.3), Sustain (`env_sustain`, 0–1, 0.7), Release |
+| Hit | one-shot AR | fields on `Voice` (`one_shot_*`, `env_shape`) | Attack (`env_attack`, 0.001–2 s, 0.05), Release (`env_release`, 0.01–5 s, 0.5), and the Gesture Modifiers |
+| Specialty | linear ADSR | fields on `Voice` (`adsr_*`, `env_shape`) | Attack, Decay (`env_decay`, 0.01–5 s, 0.3), Sustain (`env_sustain`, 0–1, 0.7), Release, and the Gesture Modifiers |
 | Friction | `MSEG` | `src/dsp/envelopes/mod.rs` | Onset Time and Level, MSEG Attack, Hold, MSEG Decay, MSEG Sustain, MSEG Release, Loop, Start, End, and the Gesture Modifiers |
 
 Attack and Release are shared by the Hit and Specialty families. The envelopes are plain fields and a struct inside each `Voice`, rebuilt at note-on without allocating. All three advance once per sample in `Voice::process_force_envelope`. Their times are seconds at any host rate: the MSEG caches its step `1 / rate` in `set_sample_rate`, which the voice calls when it builds a friction note's MSEG and again in `Voice::set_rate` if the host rate changes while it plays (`mseg_times_its_stages_in_seconds_at_96_khz`).
 
+## The Gesture Modifiers on the AR and the ADSR: `EnvShape`
+
+The AR and the ADSR read the six Gesture Modifiers through `EnvShape`, built at note-on in `configure_envelope` with the MSEG's laws (`vs = 0.5 + 0.5·velocity`): the AR's peak `p = 0.5 + 0.5·vtp`, a time scale `ts = global · (1 − vtt·(1 − vs))` on every stage's step, a gain `(1 − vtl) + vtl·vs`, Env Amount `a`, and Curve. Each sample the envelope's own (linear) level is bent by Curve, blended with a flat gate `g` as `shaped = a·level + (1 − a)·g`, and output as `clamp(shaped · gain, 0, 1)`. `g` rises with the attack, then stays 1 while the key is held. Release ramps from the shaped level at note-off (`env_last_shaped`), so the flat share fades with the envelope.
+
+**Neutral values.** At Env Amount 1, Vel To Peak 1, Global Time 1, Vel To Level 0, Vel To Time 0 and Curve 0 every operation is an exact identity (`x·1`, `x + 0`, a straight segment returns the level untouched), so the AR and the ADSR are bit-identical to the envelopes from before the modifiers reached them. `neutral_modifiers_leave_the_ad_bit_identical` and `..._adsr_...` compare against in-test copies of those envelopes, at three velocities and with note-offs in every stage. Old presets and projects load at these values ([Presets and Migrations](Presets-and-Migrations)).
+
+**The ADSR's peak is relative to Sustain.** `EnvShape::adsr_peak` gives `1 − (1 − S)·(1 − vtp)`: Sustain at Vel To Peak 0 (no overshoot, so no Decay), 1.0 at 1, 0.85 at the defaults (Vel To Peak 0.5, Sustain 0.7). Why not the AR's law: its default peak, 0.75, sat on the default Sustain, 0.7, and Env Decay stopped changing the note (the control-response check caught it). The formula is written so the neutral value gives exactly 1.0, keeping the neutral ADSR bit-identical. With Sustain 0 and Vel To Peak 0 the peak is 0; it is floored at 1e-6 so the Attack's step and gate stay finite (the note is then only Env Amount's flat push, if any).
+
+**Curve is asymmetric on these attacks.** A strike's contact lands in the first milliseconds of the Attack, and the envelope scales its force, so a slow-starting bend all but silenced it (Hand Strike −60 dB, Drumstick and Tension Snap −16 dB at Curve −1). `EnvShape::bend_attack` therefore bends the Attack only for Curve above 0 (a fast start, about +3 dB on Hand Strike); below 0 Curve bends the falls only (the AR's fall, Decay, Release). The MSEG bends every segment both ways.
+
+**Trap: on hits, the modifiers mostly change how hard the note is struck.** Anything that changes the Attack's first milliseconds moves the strike level: on Hand Strike on Plate, Global Time 0.3 against 3 is 14 dB, Vel To Peak 0 against 1 about 4 dB. The parameter defaults (Vel To Peak 0.5, Vel To Level 1, Vel To Time 0.15) are not neutral, so a default Hit or Specialty note is 0.3–3.4 dB quieter at velocity 100 than with the neutral values, and velocity now scales it.
+
 ## Hit: the one-shot AR
 
-A struck model only needs its force to start and stop. The AR rises linearly from 0 to 1 over Attack, then falls linearly to 0 over Release, **whether or not the key is still held** (there is no sustain). A note-off during the rise jumps straight to the fall from the current level.
+A struck model only needs its force to start and stop. The AR rises linearly from 0 to the peak over Attack, then falls linearly to 0 over Release (`Fall`), **whether or not the key is still held** (there is no sustain); both stage times run from the peak to 0. Below Env Amount 1 the note then rests at the flat share `1 − a` (`Rest`) until note-off, which keeps the voice alive. A note-off in any stage but Idle moves to `Release`, which falls from the shaped level at the fall's slope `p·ts / Release`; at Env Amount 1 that is exactly the old jump from the rise to the fall.
 
 - **Attack sampled at sample centres.** The first step is half a step (`one_shot_first_step`), so a short attack has the same area at every rate (`hit_attack_has_the_same_area_at_every_rate`).
 - Minimums: Attack and Release are floored at 1 ms in `configure_envelope`.
@@ -41,10 +56,10 @@ A struck model only needs its force to start and stop. The AR rises linearly fro
 
 ## Specialty: the linear ADSR
 
-Attack rises linearly from 0 to 1, Decay falls linearly to Sustain, Sustain holds while the key is down, Release falls to 0.
+Attack rises linearly from 0 to the peak, Decay moves linearly to Sustain, Sustain holds while the key is down, Release falls to 0.
 
-- Decay's slope is `(1 − sustain) / decay` per second, so Decay is the time from 1 to Sustain.
-- Release is the time **from the level at note-off** to 0, whatever the stage and the Sustain level. `release_force_envelope` stores that level in `adsr_release_from` as it moves Attack, Decay or Sustain to Release, and Release falls at `adsr_release_from / release` per second, as the MSEG ramps from its `release_level`.
+- Decay's slope is `(peak − sustain) / decay` per second, so Decay is the time from the peak to Sustain; with Sustain above a low peak it rises.
+- Release is the time **from the level at note-off** to 0, whatever the stage and the Sustain level. `release_force_envelope` stores the shaped level in `adsr_release_from` as it moves Attack, Decay or Sustain to Release, and Release falls at `adsr_release_from / release` per second, as the MSEG ramps from its `release_level`.
 - A note released in Sustain releases from the Sustain level, so its slope is `sustain / release`, the same value the ADSR used before Release started from the note-off level.
 - A note released at level 0 (on its first sample, or with Sustain 0 after Decay ended) goes Idle on the next sample.
 - `note_off` moves the ADSR to Release itself; the Sustain stage just holds the level.
@@ -221,18 +236,18 @@ So a Drone friction note pulses at the MSEG Decay's rate: the force falls from t
 
 ### The Gesture Modifiers
 
-Six host parameters configure the MSEG only (`set_velocity_response`, `set_env_amount`, `set_global_time_scale`, `set_curves`, and the peak):
+Six host parameters configure the MSEG (`set_velocity_response`, `set_env_amount`, `set_global_time_scale`, `set_curves`, and the peak), and the AR and the ADSR through `EnvShape` (above):
 
 | Control | Range, default | Effect |
 |---|---|---|
 | Env Amount (`env_amount`) | 0–1, 1 | the envelope's depth: blends a flat push (0) with the stages (1), see Output above. Lower is usually **louder**: the flat push holds full force while the default envelope sits at Sustain 0.5 (Bow · Plate +9.4 dB, Corrugated Drag · Pipe +13.6 dB at 0 against 1) |
-| Vel To Peak (`velocity_to_peak`) | 0–1, 0.5 | the peak level, `0.5 + 0.5·x` (no velocity involved) |
+| Vel To Peak (`velocity_to_peak`) | 0–1, 0.5 | the peak level, `0.5 + 0.5·x` on the MSEG and the AR, `1 − (1 − S)·(1 − x)` on the ADSR (no velocity involved) |
 | Global Time (`global_time_scale`) | 0.1–10, 1 | multiplies the envelope's **speed**: 10 runs every stage ten times faster, 0.1 ten times slower |
 | Vel To Level (`velocity_to_level`) | 0–1, 1 | how much velocity scales the level |
 | Vel To Time (`velocity_to_time`) | 0–1, 0.15 | how much soft notes slow the envelope down: speed × `1 − x·(1 − (0.5 + 0.5·v))` |
 | Curve (`curve_tension`) | −1–1, 0 | the stage curve above |
 
-**Trap: they show for every exciter but act only on friction ones.** The editor draws the Gesture Modifiers panel for all 16 models; the AR and the ADSR ignore them. This is an open item in `docs/BACKLOG.md`, and the help texts say "friction envelope". The guide's clips for these six controls render on Hand Strike for the same reason, so their minimum, middle and maximum sound identical.
+The editor draws the Gesture Modifiers panel for all 16 models, and they act on all of them. The guide's clips for these six controls render on the base patch (Hand Strike), so they show the strike-level effect described above. `gesture_modifiers_act_on_struck_and_specialty_notes` checks that each one changes a Hand Strike note and a Pneumatic Jet note by the control-response floor (Vel To Peak on the jet with Sustain 0.3: at the default 0.7 it only shapes the first 350 ms).
 
 The MSEG also has three preset constructors, `hit_envelope`, `scrape_envelope` and `tension_rise_envelope`; nothing outside the module's tests uses them.
 

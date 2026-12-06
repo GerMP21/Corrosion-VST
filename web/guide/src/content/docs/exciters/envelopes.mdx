@@ -18,6 +18,8 @@ Struck exciters use two controls, **Attack** and **Release**. When a note starts
 - **Attack** is short by default, so the contact lands at once. A long Attack makes the strike softer and much quieter, because the exciter has already bounced off before the force reaches its peak.
 - **Release** sets how long the force lasts after its peak. For most strikes the contact is over long before, so it matters mostly for exciters that keep touching, like Wire Brush and Metal Chain.
 
+The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape this envelope too: **Vel To Peak** sets the level the Attack reaches, **Global Time** and **Vel To Time** its speed, **Vel To Level** how much velocity scales it, and **Curve** the shape of the fall (and of the attack, above the middle). Because the strike lands during the Attack, they mostly change how hard the note is struck. **Env Amount** below 1 adds a steady push that stays on the object while you hold the key and fades over **Release** when you let go.
+
 <Clips param="env_attack" />
 <Clips param="env_release" />
 
@@ -32,7 +34,7 @@ Friction exciters use a six-stage envelope, the MSEG:
 5. **Sustain:** it holds there for as long as the key is down.
 6. **Release:** after the key comes up, it fades out over **Release**.
 
-The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape this envelope: how much of it reaches the force, its peak, its speed, how velocity changes it and the shape of its segments.
+The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape this envelope, as they shape the other two: how much of it reaches the force, its peak, its speed, how velocity changes it and the shape of its segments.
 
 **Release snap.** A held Bow, Stiff Point Scrape or Corrugated Drag pushes the object out of its rest position. When the force goes away quickly, the object springs back and rings, and the tail can be louder than the held note: with Corrugated Drag on a Plate and the default **Release** of <Data param="mseg_release" field="default" /> s, the half second after you let go is about 15 dB louder. A **Release** of half a second or more lets the object go gently. It's kept as a feature; see [Troubleshooting](/wiki/troubleshooting/).
 
@@ -65,7 +67,9 @@ Releasing the key always leaves the loop and plays the Release, even in the midd
 
 ## ADSR envelope (specialty)
 
-Specialty exciters use a classic ADSR: the force rises over **Attack**, falls over **Decay** to the **Sustain** level, holds there while the key is down, and fades over **Release** once it comes up. Pneumatic Jet, Electromagnetic Hum and Particle Rain play for as long as their force lasts; Tension Snap makes one snap per note.
+Specialty exciters use a classic ADSR: the force rises over **Attack**, falls over **Decay** to the **Sustain** level, holds there while the key is down, and fades over **Release** once it comes up. Pneumatic Jet, Electromagnetic Hum and Particle Rain play for as long as their force lasts; Tension Snap makes one snap per note. The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape it too: the peak the Attack reaches, the speed of every stage, velocity's say in level and timing, the curve of the segments, and a steady push under it all with **Env Amount** below 1.
+
+On this envelope **Vel To Peak** sets how far the Attack overshoots **Sustain**: at 0 it stops at Sustain, so there's no Decay left to hear; at 1 it climbs all the way; the default 0.5 lands halfway (0.85 with the default Sustain of 0.7). If **Decay** seems to do nothing, that gap is why: raise Vel To Peak or lower Sustain and the fall comes back.
 
 **Release** is the time from wherever the force was when you let go down to nothing. Let go halfway up the Attack or in the middle of the Decay and the force still takes **Release** to die away, no more, no less. That makes **Sustain** at <Data param="env_sustain" field="min" /> a handy setting: the Decay shapes the whole note, like a puff of air or a burst of hum, and if you let go before it's over, what's left fades over **Release**. The object then rings on by itself, as it always does.
 

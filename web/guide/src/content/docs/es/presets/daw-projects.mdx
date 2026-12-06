@@ -10,7 +10,7 @@ Tu DAW guarda el estado de Corrosion con el proyecto: todos los controles, los p
 
 ## Proyectos guardados
 
-Los proyectos guardados con versiones anteriores de Corrosion reciben las mismas conversiones que los [presets antiguos](/wiki/es/presets/files/#presets-antiguos), así que conservan su sonido: la etapa de diodo, Onset Level, Wander Rate, Pos Wander y el modo Kit antiguo se migran al abrir el proyecto.
+Los proyectos guardados con versiones anteriores de Corrosion reciben las mismas conversiones que los [presets antiguos](/wiki/es/presets/files/#presets-antiguos), así que conservan su sonido: la etapa de diodo, Onset Level, Wander Rate, Pos Wander, el modo Kit antiguo y los modificadores de gesto se migran al abrir el proyecto. Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) antes solo actuaban sobre los excitadores de fricción; ahora dan forma a la envolvente de todos, así que un proyecto con un excitador golpeado o especial (o un pad de kit así) se abre con ellos en los valores que dejan su sonido como estaba: Env Amount, Vel To Peak y Global Time en 1, Vel To Level, Vel To Time y Curve en 0.
 
 Hay cuatro cosas que no se pueden trasladar. La primera es **Spread**. Antes estrechaba la imagen al subirlo; ahora [la ensancha](/wiki/es/output-chain/dispersion/#spread), y el estrechamiento antiguo no se puede conseguir con el mando nuevo. Un proyecto antiguo suena más ancho, y sus graves algo más fuertes, con el mismo Spread. Baja **Spread** o **WIDTH** si quieres recuperar la imagen antigua, más centrada.
 
@@ -30,6 +30,7 @@ La automatización es lo único que no se puede convertir. El DAW reproduce los 
 - **Diode Softness** apenas movía el recortador antiguo; ahora da forma a una rodilla de verdad. La automatización antigua de Softness suena distinta; vuelve a grabarla si importa.
 - La automatización de **Note Mode** que cambiaba al modo Kit antiguo cambia ahora al nuevo, donde las teclas sin pad no suenan.
 - **Spread** ahora ensancha donde antes estrechaba. La automatización antigua de Spread va al revés en el estéreo: una subida que antes llevaba el sonido al centro ahora lo abre.
+- **Modificadores de gesto** (Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To Time, Curve): ahora actúan también sobre los excitadores golpeados y especiales. Su automatización en un patch así, que antes no hacía nada, ahora cambia el sonido.
 - **Pos Wander** usa ahora todo su recorrido: la deriva a un valor dado es la mitad que antes, y la mitad de arriba, que no hacía nada, ahora sigue ensanchándola. La automatización antigua de Pos Wander deriva menos; vuelve a grabarla o dobla sus valores.
 
 Si nunca automatizaste estos controles, no hay nada que hacer.

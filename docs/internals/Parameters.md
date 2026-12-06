@@ -97,7 +97,7 @@ A voice copies most parameters into a `VoiceControls` snapshot at note-on, so a 
 | **Both** | Quality Mode: the clipper's oversampling changes at once; the mode count (Eco 0.5×, Normal 1×, High 1.5×, Render 2×) is taken at note-on into `VoiceControls::mode_count_scale` |
 | **Editor only** | UI Scale |
 
-The Gesture Modifiers (Env Amount, Velocity To Peak, Global Time Scale, Velocity To Level, Velocity To Time, Curve Tension) and the MSEG parameters only configure the friction MSEG; Hit exciters use Attack and Release, Specialty exciters Attack, Decay, Sustain and Release ([Envelopes and Modulation](Envelopes-and-Modulation)). The macro routing is tabled on [Signal Chain](Signal-Chain#macros-where-they-enter-the-chain).
+The MSEG parameters only configure the friction MSEG; Hit exciters use Attack and Release, Specialty exciters Attack, Decay, Sustain and Release. The Gesture Modifiers (Env Amount, Velocity To Peak, Global Time Scale, Velocity To Level, Velocity To Time, Curve Tension) shape all three envelopes ([Envelopes and Modulation](Envelopes-and-Modulation)). The macro routing is tabled on [Signal Chain](Signal-Chain#macros-where-they-enter-the-chain).
 
 ## Persisted state that is not a parameter
 
@@ -106,6 +106,7 @@ The Gesture Modifiers (Env Amount, Velocity To Peak, Global Time Scale, Velocity
 | `editor_state` | `#[persist = "editor-state"]`, `gui` feature only | `Arc<EguiState>` | The window size, default 810×630 (75 % of the 1080×840 base). |
 | `kit` | `#[persist = "kit"]` | `Arc<RwLock<KitState>>` | Kit mode's pads, saved with the project; touched only off the audio thread. |
 | `position_wander_full_range` | `#[persist = "position-wander-full-range"]` | `Arc<AtomicBool>` | Always `true`: marks the state's Pos Wander values as on the half-value-depth scale. State without it is from before and is doubled on restore (`migrate_host_position_wander`). |
+| `gesture_modifiers_all_families` | `#[persist = "gesture-modifiers-all-families"]` | `Arc<AtomicBool>` | Always `true`: marks the state as from after the Gesture Modifiers reached the Hit and Specialty envelopes. State without it, with a Hit or Specialty exciter (or such kit pads), gets the modifiers' neutral values on restore (`migrate_host_gesture_modifiers`). |
 | `kit_table` | none (not saved) | `Arc<KitTable>` | The audio thread's lock-free copy of the pads, rebuilt from `kit` in `initialize`. See [Kit Mode](Kit-Mode). |
 
 ## Enums and their integers

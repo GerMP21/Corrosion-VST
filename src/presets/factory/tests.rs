@@ -766,15 +766,18 @@ fn drum_kits_have_drum_character() {
 
 /// `experimental/felt_mallet/tank`'s first draw sat on a knife edge: on Linux
 /// at the target, on Windows 8 dB under it, and on Linux too when Size,
-/// Damage or Pressure moves by 0.01 %. The stability measure must reject it.
+/// Damage or Pressure moves by 0.01 %. Since `scope-gesture-modifiers` its
+/// strike follows the Gesture Modifiers and it holds (1.5 dB), so the
+/// fixture is now `experimental/metal_chain/plate`'s first draw, which the
+/// bank re-draws to try 2 (4.7 dB). The stability measure must reject it.
 #[test]
 fn level_stability_rejects_a_knife_edge_preset() {
-    let mut preset = experimental_preset(3, Object::Tank, 0);
+    let mut preset = experimental_preset(8, Object::Plate, 0);
     level(&mut preset);
     let spread = level_instability_db(&preset);
     assert!(
         spread > MAX_LEVEL_INSTABILITY_DB,
-        "felt_mallet/tank try 0 moved only {spread:.2} dB"
+        "metal_chain/plate try 0 moved only {spread:.2} dB"
     );
 }
 

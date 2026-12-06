@@ -45,9 +45,13 @@ Some people love it. To tame it:
 
 You set **Loop** to **Ping-Pong** on a bowed or dragged sound, and it sinks to a murmur that lurches up and down. That's the bow stalling. Ping-Pong climbs back to the peak as slowly as it falls, and a bow (or Corrugated Drag) needs a quick climb to grab the metal again. On the default patch with Bow it comes out about 17 dB quieter than Forward. Switch to **Forward** for a pulse with a kick, or rock between Attack and Hold with a short Attack; [loop modes](/wiki/exciters/envelopes/#loop-modes) has the numbers and more fixes. Grinders, scrapers and Tension Rise don't stall this way.
 
+## Soft notes are quieter on strikes
+
+A struck or specialty sound (Hand Strike, the mallets, Pneumatic Jet, the drum kits…) now follows the [gesture modifiers](/wiki/exciters/gesture-modifiers/) like the friction sounds always did. At their defaults, **Vel To Level** 1 makes soft notes quieter (down to about half the force), **Vel To Peak** 0.5 strikes a little softer than full, and **Vel To Time** 0.15 slows soft notes slightly. Play with real dynamics and the quiet notes sit back; the factory sounds were re-levelled for it. For every note at the same strength, set **Vel To Level** and **Vel To Time** to 0; for a harder strike, raise **Vel To Peak**. Presets and projects saved before the change load with the modifiers at the values that keep their old sound.
+
 ## Old projects sound different
 
-- **Output, Softness or Pos Wander automation** recorded with an older version plays back at different values. Output is now in dB, Diode Softness now shapes a real knee, and Pos Wander's drift at a given value is half what it was (its whole range acts now). Re-record those lanes. See [DAW projects](/wiki/presets/daw-projects/#automation-changes).
+- **Output, Softness, Pos Wander or gesture modifier automation** recorded with an older version plays back at different values. Output is now in dB, Diode Softness now shapes a real knee, Pos Wander's drift at a given value is half what it was (its whole range acts now), and the gesture modifiers now act on struck and specialty exciters, where they used to do nothing. Re-record those lanes. See [DAW projects](/wiki/presets/daw-projects/#automation-changes).
 - **An old Kit preset or project now plays as Tonal.** The old Kit mode, which mapped keys to objects, is gone; those presets and projects load in **Tonal**. Build a new kit with [Assign](/wiki/note-modes/kit/#assign-and-clear).
 
 - **An old project sounds wider and a little louder.** **Spread** used to narrow the image as you turned it up, and took a few dB off the bass; now it widens and keeps the bass level. A project saved before the change plays with the new Spread at the same knob position. To get closer to the old, more centred sound, lower **Spread**, or **WIDTH** in the header. The factory presets were re-levelled for the new Spread. See [Spread](/wiki/output-chain/dispersion/#spread).

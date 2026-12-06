@@ -104,6 +104,14 @@ pub struct CorrosionParams {
     #[persist = "position-wander-full-range"]
     pub position_wander_full_range: Arc<std::sync::atomic::AtomicBool>,
 
+    /// Marks this state's Gesture Modifiers as acting on every family's
+    /// envelope. Always `true` when saved; host state without it is from
+    /// before, and a Hit or Specialty patch gets the modifiers' neutral
+    /// values on restore (`migrate_host_gesture_modifiers`,
+    /// `scope-gesture-modifiers`).
+    #[persist = "gesture-modifiers-all-families"]
+    pub gesture_modifiers_all_families: Arc<std::sync::atomic::AtomicBool>,
+
     /// The pads as the audio thread reads them at note-on (not a parameter).
     pub kit_table: Arc<crate::kit::KitTable>,
 
@@ -2822,6 +2830,7 @@ impl Default for CorrosionParams {
             editor_state: EguiState::from_size(810, 630),
             kit: Arc::default(),
             position_wander_full_range: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            gesture_modifiers_all_families: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             kit_table: Arc::default(),
 
             // Sound generation defaults

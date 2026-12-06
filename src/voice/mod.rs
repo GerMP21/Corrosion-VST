@@ -97,11 +97,13 @@ pub struct VoiceControls {
     pub mseg_sustain: f32,
     /// Release stage time for the friction MSEG, in seconds.
     pub mseg_release: f32,
-    /// Scales the overall envelope contribution for friction voices.
+    /// Env Amount: every force envelope's depth against a flat push held
+    /// while the key is down (the MSEG, and the Hit and Specialty envelopes
+    /// through `EnvShape`, `scope-gesture-modifiers`).
     pub env_amount: f32,
-    /// Sets the friction MSEG's peak level: `0.5 + 0.5·velocity_to_peak`.
+    /// Sets every force envelope's peak level: `0.5 + 0.5·velocity_to_peak`.
     /// Despite the name it does not read velocity; velocity scales the whole
-    /// envelope through the MSEG's velocity-to-level gain.
+    /// envelope through the velocity-to-level gain.
     pub velocity_to_peak: f32,
     /// Selects the MSEG loop mode: off, forward, or ping-pong.
     pub loop_mode: i32,
@@ -109,13 +111,13 @@ pub struct VoiceControls {
     pub loop_start_stage: i32,
     /// Index of the last stage included in the MSEG loop.
     pub loop_end_stage: i32,
-    /// Multiplies every MSEG stage time for global slow/fast control.
+    /// Divides every force envelope stage's time (MSEG, AD and ADSR).
     pub global_time_scale: f32,
-    /// Velocity-to-level response used by the MSEG trigger.
+    /// Velocity-to-level response of every force envelope.
     pub velocity_to_level: f32,
-    /// Velocity-to-time response used by the MSEG trigger.
+    /// Velocity-to-time response of every force envelope.
     pub velocity_to_time: f32,
-    /// Curvature applied to the MSEG stage ramps.
+    /// Curvature applied to every force envelope's segments.
     pub curve_tension: f32,
     /// Exciter pressure amount used to shape force and contact intensity.
     pub exciter_pressure: f32,
@@ -475,10 +477,108 @@ pub(crate) fn apply_global_exciter_controls(controls: VoiceControls) -> VoiceCon
 enum OneShotEnvelopePhase {
     /// Envelope is silent and inactive.
     Idle,
-    /// Envelope is rising toward full level.
+    /// Envelope is rising toward its peak.
     Attack,
-    /// Envelope is falling back to silence.
+    /// Envelope is falling from its peak by itself, key held or not.
+    Fall,
+    /// The fall is over and the key is still held: below Env Amount 1 the
+    /// flat push holds the note here until note-off.
+    Rest,
+    /// Envelope is falling back to silence after note-off.
     Release,
+}
+
+/// The Gesture Modifiers as the Hit and Specialty envelopes read them, fixed
+/// at note-on with the MSEG's laws (`scope-gesture-modifiers`). At the
+/// neutral values (`NEUTRAL`) every use below is an exact identity, so the
+/// envelopes are bit-identical to the ones before the modifiers reached
+/// them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EnvShape {
+    /// The level the AD's Attack reaches, `0.5 + 0.5 · Vel To Peak`.
+    peak: f32,
+    /// Vel To Peak itself: how far the ADSR's Attack overshoots Sustain
+    /// ([`EnvShape::adsr_peak`]).
+    overshoot: f32,
+    /// Every stage's time step multiplier, `Global Time · (1 − Vel To Time ·
+    /// (1 − vs))` with `vs = 0.5 + 0.5 · velocity`.
+    time_scale: f32,
+    /// The level's velocity gain, `(1 − Vel To Level) + Vel To Level · vs`.
+    gain: f32,
+    /// Env Amount: the envelope's share against a flat push.
+    amount: f32,
+    /// Curve, bending every segment as `MSEG::apply_curve` does.
+    curve: f32,
+}
+
+impl EnvShape {
+    const NEUTRAL: Self = Self {
+        peak: 1.0,
+        overshoot: 1.0,
+        time_scale: 1.0,
+        gain: 1.0,
+        amount: 1.0,
+        curve: 0.0,
+    };
+
+    /// The MSEG's laws (`configure_envelope`'s Friction arm and `MSEG`),
+    /// with the same clamps.
+    fn new(controls: &VoiceControls, velocity_norm: f32) -> Self {
+        let vs = 0.5 + velocity_norm * 0.5;
+        let vtl = controls.velocity_to_level.clamp(0.0, 1.0);
+        let vtt = controls.velocity_to_time.clamp(0.0, 1.0);
+        Self {
+            peak: (0.5 + controls.velocity_to_peak.clamp(0.0, 1.0) * 0.5).clamp(0.0, 1.0),
+            overshoot: controls.velocity_to_peak.clamp(0.0, 1.0),
+            time_scale: controls.global_time_scale.clamp(0.1, 10.0) * (1.0 - vtt * (1.0 - vs)),
+            gain: (1.0 - vtl) + vtl * vs,
+            amount: controls.env_amount.clamp(0.0, 1.0),
+            curve: controls.curve_tension.clamp(-1.0, 1.0),
+        }
+    }
+
+    /// The level the ADSR's Attack reaches over `sustain`:
+    /// `1 − (1 − S)·(1 − Vel To Peak)`, Sustain at 0 (no overshoot) and 1.0
+    /// at 1 (exactly, so the neutral ADSR is unchanged). Relative to
+    /// Sustain, not the AD's `0.5 + 0.5·v`, so the default 0.5 keeps a Decay
+    /// to fall: with the AD's law the peak (0.75) sat on the default Sustain
+    /// (0.7) and Decay did nothing (maintainer, 2026-12-06).
+    fn adsr_peak(&self, sustain: f32) -> f32 {
+        1.0 - (1.0 - sustain) * (1.0 - self.overshoot)
+    }
+
+    /// A linear segment's level from `start` to `end`, bent by Curve on its
+    /// progress. Straight (Curve 0) it is `level` itself, untouched.
+    fn bend(&self, level: f32, start: f32, end: f32) -> f32 {
+        if self.curve.abs() < 0.001 || start == end {
+            return level;
+        }
+        let progress = ((level - start) / (end - start)).clamp(0.0, 1.0);
+        start + (end - start) * MSEG::apply_curve(progress, self.curve)
+    }
+
+    /// An attack's level from 0 to `peak`. Curve bends it only when above 0
+    /// (a fast start): the attack scales the contact force of strikes that
+    /// land in its first milliseconds, and a slow-starting bend all but
+    /// silenced them (Hand Strike −60 dB, Tension Snap −16 dB at Curve −1;
+    /// maintainer, 2026-12-06). Below 0, Curve bends the falls only.
+    fn bend_attack(&self, level: f32, peak: f32) -> f32 {
+        if self.curve > 0.0 {
+            self.bend(level, 0.0, peak)
+        } else {
+            level
+        }
+    }
+
+    /// Env Amount's blend of the envelope with the flat gate.
+    fn shaped(&self, envelope: f32, gate: f32) -> f32 {
+        self.amount * envelope + (1.0 - self.amount) * gate
+    }
+
+    /// The force level: the shaped level times velocity's gain.
+    fn output(&self, shaped: f32) -> f32 {
+        (shaped * self.gain).clamp(0.0, 1.0)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -616,6 +716,13 @@ pub struct Voice {
     /// to 0 over `adsr_release`, whatever the Sustain level
     /// (`fix-specialty-adsr-release`).
     adsr_release_from: f32,
+    /// The Gesture Modifiers for the Hit and Specialty envelopes.
+    env_shape: EnvShape,
+    /// The Hit or Specialty envelope's last shaped level (before velocity's
+    /// gain): a note-off releases from it.
+    env_last_shaped: f32,
+    /// The one-shot's shaped level at note-off; Release falls from it.
+    one_shot_release_from: f32,
     mseg: MSEG,
 
     // MIDI expression state. The voice combines per-channel and per-note
@@ -830,6 +937,9 @@ impl Voice {
             adsr_sustain: 0.7,
             adsr_release: 0.5,
             adsr_release_from: 0.0,
+            env_shape: EnvShape::NEUTRAL,
+            env_last_shaped: 0.0,
+            one_shot_release_from: 0.0,
             mseg: MSEG::new(),
 
             pitch_bend_semitones: 0.0,
@@ -851,6 +961,8 @@ impl Voice {
         controls: VoiceControls,
     ) {
         self.exciter_family = ExciterType::from_int(exciter_type).family();
+        self.env_shape = EnvShape::new(&controls, velocity_norm);
+        self.env_last_shaped = 0.0;
 
         // Each family gets a different envelope model so the voice can
         // remain allocation-free while still matching the exciter behavior.
@@ -923,11 +1035,18 @@ impl Voice {
     fn process_force_envelope(&mut self) -> f32 {
         // Each family gets a different envelope model so the voice can
         // remain allocation-free while still matching the exciter behavior.
+        // The Hit and Specialty envelopes follow the Gesture Modifiers with
+        // the MSEG's laws (`scope-gesture-modifiers`, `EnvShape`).
+        let shape = self.env_shape;
         match self.exciter_family {
             ExciterFamily::Hit => {
                 let dt = 1.0 / self.sample_rate.max(1.0);
-                match self.one_shot_phase {
-                    OneShotEnvelopePhase::Idle => 0.0,
+                // Stage times run from the peak to 0, as before, at every
+                // peak; Global Time and Vel To Time scale the step.
+                let peak = shape.peak;
+                let step_dt = peak * (dt * shape.time_scale);
+                let (envelope, gate) = match self.one_shot_phase {
+                    OneShotEnvelopePhase::Idle => return 0.0,
                     OneShotEnvelopePhase::Attack => {
                         // Sampled at sample centres: the first step is half
                         // a step, so a short strike on the ramp has the same
@@ -938,56 +1057,101 @@ impl Voice {
                             1.0
                         };
                         self.one_shot_level =
-                            (self.one_shot_level + step * dt / self.one_shot_attack).min(1.0);
-                        if self.one_shot_level >= 1.0 {
-                            self.one_shot_phase = OneShotEnvelopePhase::Release;
+                            (self.one_shot_level + step * step_dt / self.one_shot_attack).min(peak);
+                        if self.one_shot_level >= peak {
+                            self.one_shot_phase = OneShotEnvelopePhase::Fall;
                         }
-                        self.one_shot_level
+                        // The flat gate rises with the attack.
+                        (
+                            shape.bend_attack(self.one_shot_level, peak),
+                            self.one_shot_level / peak,
+                        )
                     }
-                    OneShotEnvelopePhase::Release => {
+                    OneShotEnvelopePhase::Fall => {
                         self.one_shot_level =
-                            (self.one_shot_level - dt / self.one_shot_release).max(0.0);
+                            (self.one_shot_level - step_dt / self.one_shot_release).max(0.0);
+                        if self.one_shot_level <= 0.0 {
+                            self.one_shot_phase = if shape.amount < 1.0 {
+                                OneShotEnvelopePhase::Rest
+                            } else {
+                                OneShotEnvelopePhase::Idle
+                            };
+                        }
+                        (shape.bend(self.one_shot_level, peak, 0.0), 1.0)
+                    }
+                    OneShotEnvelopePhase::Rest => (0.0, 1.0),
+                    OneShotEnvelopePhase::Release => {
+                        // From the shaped level at note-off, at the fall's
+                        // slope; the flat push fades with it.
+                        self.one_shot_level =
+                            (self.one_shot_level - step_dt / self.one_shot_release).max(0.0);
                         if self.one_shot_level <= 0.0 {
                             self.one_shot_phase = OneShotEnvelopePhase::Idle;
                         }
-                        self.one_shot_level
+                        let from = self.one_shot_release_from;
+                        return shape.output(shape.bend(self.one_shot_level, from, 0.0));
                     }
-                }
+                };
+                let shaped = shape.shaped(envelope, gate);
+                self.env_last_shaped = shaped;
+                shape.output(shaped)
             }
             ExciterFamily::Specialty => {
                 let dt = 1.0 / self.sample_rate.max(1.0);
-                match self.adsr_phase {
-                    AdsrPhase::Idle => 0.0,
+                let step_dt = dt * shape.time_scale;
+                let sustain = self.adsr_sustain;
+                // At Sustain 0 with no overshoot the peak is 0; keep the
+                // Attack's division and gate finite.
+                let peak = shape.adsr_peak(sustain).max(1e-6);
+                let (envelope, gate) = match self.adsr_phase {
+                    AdsrPhase::Idle => return 0.0,
                     AdsrPhase::Attack => {
-                        self.adsr_level = (self.adsr_level + dt / self.adsr_attack).min(1.0);
-                        if self.adsr_level >= 1.0 {
+                        self.adsr_level =
+                            (self.adsr_level + peak * step_dt / self.adsr_attack).min(peak);
+                        if self.adsr_level >= peak {
                             self.adsr_phase = AdsrPhase::Decay;
                         }
-                        self.adsr_level
+                        (
+                            shape.bend_attack(self.adsr_level, peak),
+                            self.adsr_level / peak,
+                        )
                     }
                     AdsrPhase::Decay => {
-                        let decay_rate = (1.0 - self.adsr_sustain) / self.adsr_decay.max(dt);
-                        self.adsr_level =
-                            (self.adsr_level - decay_rate * dt).max(self.adsr_sustain);
-                        if self.adsr_level <= self.adsr_sustain {
+                        // From the peak toward Sustain, down (or up, when
+                        // Sustain is above a low peak).
+                        let decay_rate = (peak - sustain) / self.adsr_decay.max(dt);
+                        let next = self.adsr_level - decay_rate * step_dt;
+                        let reached = if peak >= sustain {
+                            self.adsr_level = next.max(sustain);
+                            self.adsr_level <= sustain
+                        } else {
+                            self.adsr_level = next.min(sustain);
+                            self.adsr_level >= sustain
+                        };
+                        if reached {
                             self.adsr_phase = AdsrPhase::Sustain;
                         }
-                        self.adsr_level
+                        (shape.bend(self.adsr_level, peak, sustain), 1.0)
                     }
                     // `note_off` moves Sustain to Release itself.
-                    AdsrPhase::Sustain => self.adsr_sustain,
+                    AdsrPhase::Sustain => (sustain, 1.0),
                     AdsrPhase::Release => {
-                        // From the level at note-off, so every released note
-                        // reaches 0 in Release. Released in Sustain, that
-                        // level is the Sustain level: the slope is unchanged.
-                        let release_rate = self.adsr_release_from / self.adsr_release.max(dt);
-                        self.adsr_level = (self.adsr_level - release_rate * dt).max(0.0);
+                        // From the shaped level at note-off, so every
+                        // released note reaches 0 in Release. Released in
+                        // Sustain at neutral modifiers, that level is the
+                        // Sustain level: the slope is unchanged.
+                        let from = self.adsr_release_from;
+                        let release_rate = from / self.adsr_release.max(dt);
+                        self.adsr_level = (self.adsr_level - release_rate * step_dt).max(0.0);
                         if self.adsr_level <= 0.0 {
                             self.adsr_phase = AdsrPhase::Idle;
                         }
-                        self.adsr_level
+                        return shape.output(shape.bend(self.adsr_level, from, 0.0));
                     }
-                }
+                };
+                let shaped = shape.shaped(envelope, gate);
+                self.env_last_shaped = shaped;
+                shape.output(shaped)
             }
             ExciterFamily::Friction => self.mseg.process_sample(),
         }
@@ -996,16 +1160,24 @@ impl Voice {
     fn release_force_envelope(&mut self) {
         // Each family gets a different envelope model so the voice can
         // remain allocation-free while still matching the exciter behavior.
+        // Hit and Specialty release from their shaped level, so Env Amount's
+        // flat push fades with the envelope.
         match self.exciter_family {
             ExciterFamily::Hit => {
-                if self.one_shot_phase != OneShotEnvelopePhase::Idle {
+                if !matches!(
+                    self.one_shot_phase,
+                    OneShotEnvelopePhase::Idle | OneShotEnvelopePhase::Release
+                ) {
                     self.one_shot_phase = OneShotEnvelopePhase::Release;
+                    self.one_shot_release_from = self.env_last_shaped;
+                    self.one_shot_level = self.env_last_shaped;
                 }
             }
             ExciterFamily::Specialty => {
                 if self.adsr_phase != AdsrPhase::Idle && self.adsr_phase != AdsrPhase::Release {
                     self.adsr_phase = AdsrPhase::Release;
-                    self.adsr_release_from = self.adsr_level;
+                    self.adsr_release_from = self.env_last_shaped;
+                    self.adsr_level = self.env_last_shaped;
                 }
             }
             ExciterFamily::Friction => self.mseg.release(),
@@ -1584,6 +1756,8 @@ impl Voice {
         self.adsr_phase = AdsrPhase::Idle;
         self.adsr_level = 0.0;
         self.adsr_release_from = 0.0;
+        self.env_last_shaped = 0.0;
+        self.one_shot_release_from = 0.0;
         self.mseg = MSEG::new();
         self.pitch_bend_semitones = 0.0;
         self.channel_pressure = 0.0;
@@ -2094,8 +2268,16 @@ mod tests {
         for sample_rate in [44_100.0f32, 48_000.0, 96_000.0] {
             let mut voice = Voice::new();
             voice.set_rate(sample_rate);
+            // The Gesture Modifiers at their neutral values: the ramp itself
+            // (`scope-gesture-modifiers` scales its time and peak).
             let controls = VoiceControls {
                 env_attack: attack,
+                env_amount: 1.0,
+                velocity_to_peak: 1.0,
+                global_time_scale: 1.0,
+                velocity_to_level: 0.0,
+                velocity_to_time: 0.0,
+                curve_tension: 0.0,
                 ..VoiceControls::default()
             };
             voice.configure_envelope(0, 0.8, controls);
@@ -2109,6 +2291,32 @@ mod tests {
             assert!(
                 (area / expected - 1.0).abs() < 0.005,
                 "{sample_rate}: area {area:.4e}, continuous {expected:.4e}"
+            );
+        }
+        // At the default Gesture Modifiers (a lower peak, velocity's gain
+        // and time scale) the area is the same at every rate too.
+        let area_at = |sample_rate: f32| {
+            let mut voice = Voice::new();
+            voice.set_rate(sample_rate);
+            let controls = VoiceControls {
+                env_attack: attack,
+                ..VoiceControls::default()
+            };
+            voice.configure_envelope(0, 0.8, controls);
+            let samples = (window * sample_rate).round() as usize;
+            let area: f32 = (0..samples)
+                .map(|_| voice.process_force_envelope())
+                .sum::<f32>()
+                / sample_rate;
+            let duration = samples as f32 / sample_rate;
+            area / (duration / window).powi(2)
+        };
+        let reference = area_at(48_000.0);
+        for sample_rate in [44_100.0f32, 96_000.0] {
+            let area = area_at(sample_rate);
+            assert!(
+                (area / reference - 1.0).abs() < 0.005,
+                "default modifiers, {sample_rate}: area {area:.4e}, 48 kHz {reference:.4e}"
             );
         }
     }
@@ -2789,6 +2997,35 @@ mod tests {
     /// Render Pipe C4 at velocity 100 with `exciter`: `held` seconds held,
     /// then `released` seconds after note-off. Returns the voice output.
     fn render_pipe_note(exciter: i32, sample_rate: u32, held: f32, released: f32) -> Vec<f32> {
+        render_pipe_note_with(
+            exciter,
+            sample_rate,
+            held,
+            released,
+            VoiceControls::default(),
+        )
+    }
+
+    /// `controls` with the Gesture Modifiers at their neutral values.
+    fn neutral_gestures() -> VoiceControls {
+        VoiceControls {
+            env_amount: 1.0,
+            velocity_to_peak: 1.0,
+            global_time_scale: 1.0,
+            velocity_to_level: 0.0,
+            velocity_to_time: 0.0,
+            curve_tension: 0.0,
+            ..VoiceControls::default()
+        }
+    }
+
+    fn render_pipe_note_with(
+        exciter: i32,
+        sample_rate: u32,
+        held: f32,
+        released: f32,
+        controls: VoiceControls,
+    ) -> Vec<f32> {
         let mut voice = Voice::new();
         voice.note_on_with_controls(
             60,
@@ -2799,7 +3036,7 @@ mod tests {
             0.0,
             0.0,
             exciter,
-            VoiceControls::default(),
+            controls,
         );
         let held_n = (held * sample_rate as f32) as usize;
         let total = held_n + (released * sample_rate as f32) as usize;
@@ -2947,8 +3184,13 @@ mod tests {
         // (from 22 ms at the default Restitution Bounciness) can ring the
         // pipe as loud as the first contact did, and which one wins is a
         // near-tie that moves with the sample rate (`fix-inert-controls`).
+        // At the default Gesture Modifiers the first contact's own maxima
+        // tie too (Drumstick's around 6 and 11 ms differ by 0.3 %), so this
+        // runs at their neutral values, where the envelope is the one the
+        // test was written for; `hit_attack_has_the_same_area_at_every_rate`
+        // covers the modifiers across rates (`scope-gesture-modifiers`).
         let time_to_peak = |exciter: i32, sample_rate: u32| {
-            let out = render_pipe_note(exciter, sample_rate, 0.5, 0.0);
+            let out = render_pipe_note_with(exciter, sample_rate, 0.5, 0.0, neutral_gestures());
             let attack = sample_rate as usize / 50;
             let peak = out[..attack]
                 .iter()
@@ -3271,10 +3513,14 @@ mod tests {
             // only pull a driven note down to about that threshold, so a
             // note quieter than it at default drive ends up louder on
             // average while its peak stays bounded (`resolve-exciter-tradeoffs`).
+            // The bound is 5 dB (was 3): since the Gesture Modifiers shape the
+            // hit envelopes, a default hit sits further under the threshold
+            // (Hand Strike on Chain +3.2 dB, Wire Brush on Coil Spring +4.9 dB;
+            // maintainer, `scope-gesture-modifiers`).
             let (default_peak, _) = note_at_drive(profile, exciter as i32, note, 1.0);
             let (peak, _) = note_at_drive(profile, exciter as i32, note, 4.0);
             let diff = 20.0 * (peak / default_peak).log10();
-            if peak > 1.0 || !peak.is_finite() || diff.abs() > 3.0 || !diff.is_finite() {
+            if peak > 1.0 || !peak.is_finite() || diff.abs() > 5.0 || !diff.is_finite() {
                 failures.push(format!(
                     "exciter {exciter} {}: peak {peak:.2}, {diff:+.1} dB vs default drive",
                     sweep_note_name(loudest)
@@ -4577,6 +4823,349 @@ mod adsr_release_tests {
     }
 }
 
+/// `scope-gesture-modifiers`: the Gesture Modifiers shape the Hit (AD) and
+/// Specialty (ADSR) force envelopes with the MSEG's laws, and leave them
+/// bit-identical at the neutral values.
+#[cfg(test)]
+mod gesture_envelope_tests {
+    use super::*;
+
+    const RATE: f32 = 48_000.0;
+    const HAND_STRIKE: i32 = 2;
+    const PNEUMATIC_JET: i32 = 13;
+    /// One model per Hit exciter and per Specialty exciter.
+    const HIT: [i32; 7] = [2, 3, 4, 5, 6, 7, 8];
+    const SPECIALTY: [i32; 4] = [13, 14, 15, 16];
+
+    /// The six modifiers at their neutral values, with an envelope long
+    /// enough to measure: Attack 0.05 s, Decay 0.3 s, Sustain 0.7, Release
+    /// 0.5 s.
+    fn neutral() -> VoiceControls {
+        VoiceControls {
+            env_attack: 0.05,
+            env_decay: 0.3,
+            env_sustain: 0.7,
+            env_release: 0.5,
+            env_amount: 1.0,
+            velocity_to_peak: 1.0,
+            global_time_scale: 1.0,
+            velocity_to_level: 0.0,
+            velocity_to_time: 0.0,
+            curve_tension: 0.0,
+            ..VoiceControls::default()
+        }
+    }
+
+    fn triggered(exciter: i32, velocity: f32, controls: VoiceControls) -> Voice {
+        let mut voice = Voice::new();
+        voice.set_rate(RATE);
+        voice.active = true;
+        voice.configure_envelope(exciter, velocity, controls);
+        voice
+    }
+
+    /// The envelope's samples over `seconds`, released after `hold_s`.
+    fn run(mut voice: Voice, hold_s: f32, seconds: f32) -> Vec<f32> {
+        let off = (hold_s * RATE).round() as usize;
+        (0..(seconds * RATE) as usize)
+            .map(|i| {
+                if i == off {
+                    voice.note_off();
+                }
+                voice.process_force_envelope()
+            })
+            .collect()
+    }
+
+    fn peak(samples: &[f32]) -> f32 {
+        samples.iter().copied().fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn vel_to_peak_sets_the_hit_peak() {
+        for (vtp, expected) in [(0.0, 0.5), (1.0, 1.0)] {
+            let controls = VoiceControls {
+                velocity_to_peak: vtp,
+                ..neutral()
+            };
+            let top = peak(&run(triggered(HAND_STRIKE, 0.8, controls), 1.0, 1.0));
+            assert!(
+                (top - expected).abs() < 1e-3,
+                "Vel To Peak {vtp}: peak {top}, expected {expected}"
+            );
+        }
+    }
+
+    /// On the ADSR, Vel To Peak sets how far Attack overshoots Sustain:
+    /// the peak is `1 − (1 − S)·(1 − v)`, Sustain at 0 and 1.0 at 1, so the
+    /// default (0.5) keeps a Decay to fall (maintainer, 2026-12-06).
+    #[test]
+    fn vel_to_peak_sets_the_adsr_overshoot() {
+        for (vtp, expected) in [(0.0, 0.7), (0.5, 0.85), (1.0, 1.0)] {
+            let controls = VoiceControls {
+                velocity_to_peak: vtp,
+                ..neutral()
+            };
+            let top = peak(&run(triggered(PNEUMATIC_JET, 0.8, controls), 1.0, 1.0));
+            assert!(
+                (top - expected).abs() < 1e-3,
+                "Vel To Peak {vtp}: peak {top}, expected {expected}"
+            );
+        }
+    }
+
+    /// Below 0, Curve bends a hit's fall but not its attack, whose force
+    /// sets the strike; above 0 it bends both (maintainer, 2026-12-06).
+    #[test]
+    fn curve_bends_the_attack_only_above_zero() {
+        let render = |curve: f32| {
+            let controls = VoiceControls {
+                curve_tension: curve,
+                ..neutral()
+            };
+            run(triggered(HAND_STRIKE, 0.8, controls), 1.0, 1.0)
+        };
+        let (straight, bent) = (render(0.0), render(-1.0));
+        let attack_end = (0.05 * RATE) as usize - 1;
+        assert_eq!(straight[..attack_end], bent[..attack_end], "attack");
+        let fast = render(1.0);
+        let mid_attack = (0.025 * RATE) as usize;
+        assert!(
+            fast[mid_attack] > straight[mid_attack] + 0.05,
+            "attack at 25 ms: {} at Curve 1, {} straight",
+            fast[mid_attack],
+            straight[mid_attack]
+        );
+        let mid_fall = (0.3 * RATE) as usize;
+        assert!(
+            bent[mid_fall] > straight[mid_fall] + 0.05,
+            "fall at 0.3 s: {} bent, {} straight",
+            bent[mid_fall],
+            straight[mid_fall]
+        );
+    }
+
+    /// Samples until the ADSR first sits in Sustain.
+    fn samples_to_sustain(controls: VoiceControls) -> usize {
+        let mut voice = triggered(PNEUMATIC_JET, 0.8, controls);
+        (1..(5.0 * RATE) as usize)
+            .find(|_| {
+                let _ = voice.process_force_envelope();
+                voice.adsr_phase == AdsrPhase::Sustain
+            })
+            .expect("reaches Sustain")
+    }
+
+    #[test]
+    fn global_time_halves_the_adsr_stages() {
+        let normal = samples_to_sustain(neutral());
+        let fast = samples_to_sustain(VoiceControls {
+            global_time_scale: 2.0,
+            ..neutral()
+        });
+        let ratio = fast as f32 / normal as f32;
+        assert!(
+            (ratio - 0.5).abs() < 0.01,
+            "Attack + Decay: {normal} samples at Global Time 1, {fast} at 2 (ratio {ratio})"
+        );
+    }
+
+    #[test]
+    fn env_amount_zero_holds_a_hit_until_note_off() {
+        let controls = VoiceControls {
+            env_amount: 0.0,
+            ..neutral()
+        };
+        let samples = run(triggered(HAND_STRIKE, 0.8, controls), 2.0, 3.0);
+        let held = samples[(1.5 * RATE) as usize];
+        assert!((held - 1.0).abs() < 1e-6, "held at 1.5 s: {held}");
+        let silent_after = (0.5 + 0.01) * RATE;
+        let end = samples[(2.0 * RATE) as usize..]
+            .iter()
+            .position(|&s| s <= 0.0)
+            .expect("falls to silence");
+        assert!(
+            (end as f32) <= silent_after,
+            "silent {end} samples after note-off, Release 0.5 s"
+        );
+    }
+
+    /// The one-shot AD as it was before this change.
+    struct OldAd {
+        phase: OneShotEnvelopePhase,
+        level: f32,
+        first: bool,
+    }
+
+    impl OldAd {
+        fn new() -> Self {
+            Self {
+                phase: OneShotEnvelopePhase::Attack,
+                level: 0.0,
+                first: true,
+            }
+        }
+
+        fn note_off(&mut self) {
+            if self.phase != OneShotEnvelopePhase::Idle {
+                self.phase = OneShotEnvelopePhase::Release;
+            }
+        }
+
+        fn step(&mut self, attack: f32, release: f32) -> f32 {
+            let dt = 1.0 / RATE.max(1.0);
+            match self.phase {
+                OneShotEnvelopePhase::Idle => 0.0,
+                OneShotEnvelopePhase::Attack => {
+                    let step = if std::mem::take(&mut self.first) {
+                        0.5
+                    } else {
+                        1.0
+                    };
+                    self.level = (self.level + step * dt / attack).min(1.0);
+                    if self.level >= 1.0 {
+                        self.phase = OneShotEnvelopePhase::Release;
+                    }
+                    self.level
+                }
+                _ => {
+                    self.level = (self.level - dt / release).max(0.0);
+                    if self.level <= 0.0 {
+                        self.phase = OneShotEnvelopePhase::Idle;
+                    }
+                    self.level
+                }
+            }
+        }
+    }
+
+    /// The specialty ADSR as it was before this change.
+    struct OldAdsr {
+        phase: AdsrPhase,
+        level: f32,
+        from: f32,
+    }
+
+    impl OldAdsr {
+        fn new() -> Self {
+            Self {
+                phase: AdsrPhase::Attack,
+                level: 0.0,
+                from: 0.0,
+            }
+        }
+
+        fn note_off(&mut self) {
+            if self.phase != AdsrPhase::Idle && self.phase != AdsrPhase::Release {
+                self.phase = AdsrPhase::Release;
+                self.from = self.level;
+            }
+        }
+
+        fn step(&mut self, c: &VoiceControls) -> f32 {
+            let (attack, decay, sustain, release) = (
+                c.env_attack.max(0.001),
+                c.env_decay.max(0.001),
+                c.env_sustain.clamp(0.0, 1.0),
+                c.env_release.max(0.001),
+            );
+            let dt = 1.0 / RATE.max(1.0);
+            match self.phase {
+                AdsrPhase::Idle => 0.0,
+                AdsrPhase::Attack => {
+                    self.level = (self.level + dt / attack).min(1.0);
+                    if self.level >= 1.0 {
+                        self.phase = AdsrPhase::Decay;
+                    }
+                    self.level
+                }
+                AdsrPhase::Decay => {
+                    let decay_rate = (1.0 - sustain) / decay.max(dt);
+                    self.level = (self.level - decay_rate * dt).max(sustain);
+                    if self.level <= sustain {
+                        self.phase = AdsrPhase::Sustain;
+                    }
+                    self.level
+                }
+                AdsrPhase::Sustain => sustain,
+                AdsrPhase::Release => {
+                    let release_rate = self.from / release.max(dt);
+                    self.level = (self.level - release_rate * dt).max(0.0);
+                    if self.level <= 0.0 {
+                        self.phase = AdsrPhase::Idle;
+                    }
+                    self.level
+                }
+            }
+        }
+    }
+
+    /// Note-off times that land in each stage: Attack, Decay (Fall for the
+    /// AD), Sustain (after the AD ended), and never.
+    const HOLDS: [f32; 4] = [0.02, 0.2, 1.0, 10.0];
+
+    #[test]
+    fn neutral_modifiers_leave_the_ad_bit_identical() {
+        for exciter in HIT {
+            for velocity in [0.1, 0.8, 1.0] {
+                for hold in HOLDS {
+                    let c = neutral();
+                    let mut voice = triggered(exciter, velocity, c);
+                    let mut old = OldAd::new();
+                    let off = (hold * RATE) as usize;
+                    for i in 0..(2.0 * RATE) as usize {
+                        if i == off {
+                            voice.note_off();
+                            old.note_off();
+                        }
+                        let (new, reference) = (
+                            voice.process_force_envelope(),
+                            old.step(c.env_attack, c.env_release),
+                        );
+                        assert_eq!(
+                            new.to_bits(),
+                            reference.to_bits(),
+                            "exciter {exciter}, velocity {velocity}, hold {hold}, sample {i}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn neutral_modifiers_leave_the_adsr_bit_identical() {
+        for exciter in SPECIALTY {
+            for velocity in [0.1, 0.8, 1.0] {
+                for sustain in [0.0, 0.7, 1.0] {
+                    for hold in HOLDS {
+                        let c = VoiceControls {
+                            env_sustain: sustain,
+                            ..neutral()
+                        };
+                        let mut voice = triggered(exciter, velocity, c);
+                        let mut old = OldAdsr::new();
+                        let off = (hold * RATE) as usize;
+                        for i in 0..(2.0 * RATE) as usize {
+                            if i == off {
+                                voice.note_off();
+                                old.note_off();
+                            }
+                            let (new, reference) = (voice.process_force_envelope(), old.step(&c));
+                            assert_eq!(
+                                new.to_bits(),
+                                reference.to_bits(),
+                                "exciter {exciter}, velocity {velocity}, sustain {sustain}, \
+                                 hold {hold}, sample {i}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// `fix-specialty-adsr-release` (C1, N6): the specialty ADSR's Release ramps
 /// from the level at note-off, so every released note ends.
 #[cfg(test)]
@@ -4588,13 +5177,21 @@ mod specialty_envelope_tests {
     /// Snap and Particle Rain.
     const SPECIALTY: [i32; 4] = [13, 14, 15, 16];
 
-    /// The review's envelope: Attack 0.05 s, Decay 0.3 s, Release 0.5 s.
+    /// The review's envelope: Attack 0.05 s, Decay 0.3 s, Release 0.5 s,
+    /// with the Gesture Modifiers at their neutral values, where the ADSR is
+    /// the one this change compared against (`scope-gesture-modifiers`).
     fn controls(env_sustain: f32) -> VoiceControls {
         VoiceControls {
             env_attack: 0.05,
             env_decay: 0.3,
             env_sustain,
             env_release: 0.5,
+            env_amount: 1.0,
+            velocity_to_peak: 1.0,
+            global_time_scale: 1.0,
+            velocity_to_level: 0.0,
+            velocity_to_time: 0.0,
+            curve_tension: 0.0,
             ..VoiceControls::default()
         }
     }
