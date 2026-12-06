@@ -28,7 +28,7 @@
 ## 5. Close-out
 
 - [x] 5.1 Run fmt, clippy `-D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib`, `no_alloc` and `cargo doc`; verify all pass and record the counts
-- [ ] 5.2 Update "Current state" in `CLAUDE.md`, commit on `dev` and push; verify `git log origin/dev` shows it
+- [x] 5.2 Update "Current state" in `CLAUDE.md`, commit on `dev` and push; verify `git log origin/dev` shows it
 
 ## Workflow follow-up
 
