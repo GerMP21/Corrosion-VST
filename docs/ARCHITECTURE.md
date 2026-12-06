@@ -635,6 +635,30 @@ projects and presets with PingPong play the new loop. Tests:
 `pingpong_differs_from_forward`, `degenerate_pingpong_matches_loop_off`,
 `pingpong_releases_from_a_backward_stage`.
 
+**Env Amount** is the MSEG's depth (`env-amount-flat-envelope`, 2026-12-05;
+the maintainer chose the blend over keeping the gain, after A/B clips). It used
+to be a gain on the output, `clamp(level · gain, 0, 1) · env_amount`, so at 0
+the five friction exciters made no sound. Now, while the gate is held, the
+level is shaped first, `shaped = a · level + (1 − a) · g`, and then velocity's
+gain applies, `clamp(shaped · gain, 0, 1)`; `g` is a flat gate that rises with
+the Onset stage (1 at once if Onset is 0) and is 1 from then on. At note-off
+`release_level` stores the shaped value, so Release ramps from the blend and
+ends without a step. At Env Amount 1 the output is bit-identical (every loop
+mode × start × end, held and released, against the old law kept behind
+`MSEG::legacy_env_gain`; all 16 exciters' 48 kHz render hashes). Below 1 the
+note gets louder, not quieter, because the flat push holds full force while the
+default envelope sits at Sustain 0.5: at Env Amount 0, Bow · Plate is +9.4 dB
+and Corrugated Drag · Pipe +13.6 dB over 1 (C4, velocity 100, full chain). The
+45 experimental friction presets below 1 were re-levelled at their committed
+tries, all to a lower Output (30 by less than 3 dB, `bow/taut_cable`
+−21.7 dB); no curated preset or kit moved (all at 1). Two guide clips
+re-encoded (the Gentle Release recipe). Not BREAKING for automation (same range
+and default), but a sweep down now flattens the force instead of fading it, and
+old projects and presets below 1 sound louder. Tests: `flat_share_at_zero_level`,
+`env_amount_zero_is_a_flat_push`, `full_velocity_gives_the_stage_level`,
+`velocity_scales_level_multiplicatively`, `env_amount_one_matches_the_gain_law`,
+`bow_at_env_amount_zero_is_audible`.
+
 The per-exciter DSP models implement the formulas in
 `docs/original-specs/exciter-algorithms.md` (Kelvin–Voigt, Hertzian contact,
 micro-bouncing, Poisson impulse clusters, Stribeck friction, etc.).

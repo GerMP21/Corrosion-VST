@@ -97,3 +97,9 @@ Help: "How much the friction envelope shapes the force. At 0 the exciter pushes 
 
 `cargo fmt --check`, clippy `-D warnings`, `cargo test --workspace --no-default-features` (579 lib tests), `cargo test --lib` (661), `no_alloc` pass.
 
+### Close-out (2026-12-06)
+
+Docs: the Wiki's Gesture Modifiers, Envelopes, Bow, DAW projects, Preset files and Troubleshooting pages (EN + ES): Env Amount as depth, the level warning (+9.4 / +13.6 dB at 0), a steady-drone tip, the "friction preset gone silent" entry removed and an "old projects" entry added. No Env Amount clips were added to the page: they play on Hand Strike and sound identical (see above). ARCHITECTURE (MSEG section), Internals Envelopes and Modulation (Output law, Gesture Modifiers table and trap) and Friction Exciters (trap), README (open item removed), BACKLOG (item removed).
+
+Checks: `cargo fmt --check`, clippy `-D warnings`, `cargo test --workspace --no-default-features` (664 passed across the workspace, 0 failed), `cargo test --lib` (661 passed), `no_alloc` (15 passed), `internals_wiki` (9 passed), `cargo doc` (no warnings from the crate; the 4 deprecation warnings are the vendored `nih_log`'s), `npm run check -- --complete` (149 pages).
+

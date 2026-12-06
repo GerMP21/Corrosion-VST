@@ -36,13 +36,6 @@ Each item notes the relevant file(s) and an acceptance check.
   subharmonic, partials up to 600 cents off, −16 to −35 dB). *Accept:* a
   stick-slip bow with the bowed presets re-voiced by ear, passing the bank's
   character checks.
-- [ ] **[VERIFY] Env Amount 0 silences the friction exciters.** The MSEG output
-  is multiplied by Env Amount (`mseg-envelope` spec), so at 0 Bow, Stiff Point
-  Scrape, Heavy Grinding, Corrugated Drag and Tension Rise make no sound. The
-  tooltip said "Lower flattens it"; since 2026-11-14 it says what it does
-  (`write-user-guide-content`). Left to decide: keep it, or make Env Amount
-  blend toward a flat envelope (a sound change for presets below 1). Found by
-  `print_velocity_sweep` (`fix-pneumatic-jet-saturation`).
 - [ ] **[PARTIAL] Gesture Modifiers show for every exciter but act only on the
   friction ones.** Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To
   Time and Curve configure the friction MSEG only (`Voice::configure_envelope`);

@@ -21,14 +21,14 @@
 
 - [x] 4.1 Run `cargo run --bin export_guide_data` and update Env Amount's Spanish entry in `web/guide/src/data/parameters.es.json`; verify `guide_data_equals_the_files_on_disk` and `npm run check -- --complete` pass
 - [x] 4.2 Regenerate the guide clips (`scripts/build-guide-clips.sh`) if the sound changed; verify the Env Amount clip row now has sound at its minimum, and note the regeneration in the close-out
-- [ ] 4.3 Update the user Wiki in English and Spanish: Gesture Modifiers and envelopes pages, and Troubleshooting (remove or rewrite "my friction exciter is silent"); verify `npm run check -- --complete` passes
-- [ ] 4.4 Update `docs/ARCHITECTURE.md` and the Internals pages that describe the MSEG output law (`grep -rl envelopes/mod.rs docs/internals/`: Envelopes-and-Modulation, Friction-Exciters, Testing); verify `cargo test --no-default-features --test internals_wiki` passes
-- [ ] 4.5 Remove the Env Amount item from `docs/BACKLOG.md`; verify it is gone
+- [x] 4.3 Update the user Wiki in English and Spanish: Gesture Modifiers and envelopes pages, and Troubleshooting (remove or rewrite "my friction exciter is silent"); verify `npm run check -- --complete` passes
+- [x] 4.4 Update `docs/ARCHITECTURE.md` and the Internals pages that describe the MSEG output law (`grep -rl envelopes/mod.rs docs/internals/`: Envelopes-and-Modulation, Friction-Exciters, Testing); verify `cargo test --no-default-features --test internals_wiki` passes
+- [x] 4.5 Remove the Env Amount item from `docs/BACKLOG.md`; verify it is gone
 
 ## 5. Close-out
 
-- [ ] 5.1 Run fmt, clippy `-D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib`, `no_alloc` and `cargo doc`; verify all pass and record the counts
-- [ ] 5.2 Update "Current state" in `CLAUDE.md`, commit on `dev` and push; verify `git log origin/dev` shows it
+- [x] 5.1 Run fmt, clippy `-D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib`, `no_alloc` and `cargo doc`; verify all pass and record the counts
+- [x] 5.2 Update "Current state" in `CLAUDE.md`, commit on `dev` and push; verify `git log origin/dev` shows it
 
 ## Workflow follow-up
 

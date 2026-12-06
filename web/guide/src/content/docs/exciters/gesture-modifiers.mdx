@@ -15,9 +15,11 @@ Think of them as the difference between a bow stroke that's always identical and
 
 ## Env Amount
 
-Scales the friction envelope's force, from <Data param="env_amount" field="min" /> to <Data param="env_amount" field="max" />. Lower is quieter.
+How much the friction envelope shapes the force, from <Data param="env_amount" field="min" /> to <Data param="env_amount" field="max" />. At 1 the force follows the envelope all the way: the swell up to the peak, the dip to **Sustain**, every loop. At 0 the envelope's shape is gone and the exciter simply pushes steadily: the push rises with the Onset stage, so the note still doesn't start with a step, stays put while you hold the key, and fades with the envelope's **Release** when you let go. In between you get a mix: some of the envelope's movement over a steady floor.
 
-**At 0 the friction exciters make no sound at all**, since their force is the envelope times Env Amount. If a friction preset goes silent, check this first ([Troubleshooting](/wiki/troubleshooting/)).
+Picture a player who leans into every stroke against one who just holds the bow on the string with an even arm. Lower values are the even arm.
+
+**Careful with the level:** turning Env Amount down usually makes the sound *louder*, not quieter. The steady push sits at full force, while the envelope spends most of a held note down at its Sustain (half of full on the default patch). On the default patch, Env Amount 0 is about 9 dB louder than 1 with Bow on Plate, and about 14 dB louder with Corrugated Drag on Pipe. Pull **Pressure** or **OUTPUT** down to match.
 
 ## Vel To Peak
 
@@ -42,4 +44,5 @@ The shape of the friction envelope's segments. In the middle they're straight li
 ## Tips
 
 - **For an expressive bowed part,** raise **Vel To Level** and **Vel To Time** together: soft notes come in quietly and slowly, hard ones speak at once. Play a phrase with real dynamics and it'll sound performed rather than programmed.
-- **If a friction preset suddenly goes quiet or silent,** check **Env Amount** first.
+- **For an organ-steady drone,** set **Env Amount** to 0: the bow pushes evenly for as long as you hold the key, with no swell and no dip. Set it to about 0.5 if you want a hint of the envelope's lean on top.
+- **If a friction preset suddenly gets louder and flatter,** check **Env Amount**: a low value trades the envelope's shape for a steady, full push.

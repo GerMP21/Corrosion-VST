@@ -11,7 +11,6 @@ Something sounds wrong, or doesn't sound at all? Most surprises in Corrosion hav
 - **No MIDI reaching the plugin.** Check the track is armed or monitored and that the host shows incoming notes. In the web app, click **Start audio** first.
 - **OUTPUT at the bottom.** At its minimum it's silent. Put it back to 0 dB.
 - **Kit mode with an empty key.** In **Kit**, only keys with pads play. Try C2 to B3, or switch **NOTE MODE** to **Tonal**.
-- **A friction preset gone silent.** Check **Env Amount** in the Gesture Modifiers: at 0 the friction exciters (Bow and the scrapers) make no sound at all, because their force is the envelope times that amount. Turn it back up.
 - **A very short tap on a bowed sound.** A bow needs a moment to grab the metal. Hold the key.
 
 ## Stuck notes
@@ -55,7 +54,9 @@ You set **Loop** to **Ping-Pong** on a bowed or dragged sound, and it sinks to a
 - **A looping bowed or dragged sound is smoother, and maybe quieter.** When a looping MSEG starts over (every friction note in **Drone**, or any note with **Loop** on Forward), the force used to jump to the loop's starting level in a single sample, with a little click on every pulse. Now it glides there in 2 ms ([loop modes](/wiki/exciters/envelopes/#loop-modes)). That jump also gave the bow or drag a shove that made it grip harder, so some looping bowed and dragged sounds in older projects and your own presets now come out a few dB quieter: up to about 5 dB on the factory sounds, which were re-levelled for it. Grinders barely change. Raise **OUTPUT** to make up the difference.
 - **A friction sound with Loop on Ping-Pong moves differently.** Ping-Pong used to ignore **Start** and **End** and repeat the Decay just like Forward; now it plays its region forward, then backward ([loop modes](/wiki/exciters/envelopes/#loop-modes)). Only the friction exciters follow the loop, and Drone always loops Forward, so only friction notes outside Drone change. A bowed or dragged sound can come out much quieter (see [A Ping-Pong bow goes quiet](#a-ping-pong-bow-goes-quiet)). For the old movement, set **Loop** to **Forward** with **Start** 3 and **End** 4: that's what Ping-Pong used to play, with the smoother restart above. A few experimental factory presets use Ping-Pong too; they change little, because their long Decays turn late in the note.
 
-Apart from Spread, the smoother loops and Ping-Pong, presets and projects are converted when they load, so they keep their sound; only recorded automation can't be.
+- **A friction sound with Env Amount below 1 is louder and flatter.** **Env Amount** used to scale the friction force, so lower values were quieter and 0 was silence. It's now the envelope's depth: lower values swap the envelope's shape for a steady push at full force ([Env Amount](/wiki/exciters/gesture-modifiers/#env-amount)). An older project or preset with Env Amount below 1 comes out louder, often by several dB, with less swell; a friction note at 0 that used to be silent now plays. Turn **Env Amount** up for more of the envelope's movement, or **Pressure** or **OUTPUT** down for the old level. The experimental factory presets were re-levelled for it. Automation of Env Amount now sweeps the depth, not the level: a fade down no longer fades the bow out.
+
+Apart from Spread, the smoother loops, Ping-Pong and Env Amount, presets and projects are converted when they load, so they keep their sound; only recorded automation can't be.
 
 ## Missing presets
 

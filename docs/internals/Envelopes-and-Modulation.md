@@ -88,7 +88,7 @@ The same, as a list (`Stage` and `MSEG::process_sample`):
 - **Gate.** `trigger` opens it, `release()` closes it. Closing it in any stage jumps to Release, starting from the current level (`release_level`), so releasing mid-Attack doesn't first jump to Sustain (`release_starts_from_the_current_level`).
 - **Transitions.** A stage ends when its time is up (Onset also when its time is 0). Several zero-length stages can end in one sample; `process_sample` resolves them in a loop capped at `MAX_TRANSITIONS` (8); the longest legitimate chain is four. Each new stage starts at `step`, not 0; a stage restarted by a loop through a glide (below) has its clock held at 0 during the glide, and it starts counting after it.
 - **Curve** (`apply_curve`, `curve_tension`, −1 to 1): `t^(1 + |c|)` for negative `c` (slow start), `1 − (1 − t)^(1 + c)` for positive (fast start), linear near 0. The voice sets the same curve on Onset, Attack, Decay and Release.
-- **Output:** `clamp(level · gain, 0, 1) · env_amount`, with `gain = (1 − vtl) + vtl · (0.5 + 0.5·v)`. Velocity is a pure gain, so a zero level is silent at any velocity.
+- **Output:** `clamp(shaped · gain, 0, 1)`, with `gain = (1 − vtl) + vtl · (0.5 + 0.5·v)` and `shaped = a · level + (1 − a) · g` while the gate is held (`a` is Env Amount). `g` is a flat gate: it rises with the Onset stage (`stage_time / t_onset`, or 1 at once if Onset is 0) and is 1 from then on. So Env Amount is the envelope's **depth**: at 1, `shaped` is exactly `level` (bit-identical to the old `level · gain · env_amount` law, proved by `env_amount_one_matches_the_gain_law`); at 0 the force is a steady push that ignores the stages. At note-off `release_level` stores the shaped value, and Release and Idle use the level as it is, so Release ramps from where the blend was and ends without a step. Velocity is a pure gain, so at Env Amount 1 a zero level is silent at any velocity; below 1 the held floor is `(1 − a) · gain`.
 - **Peak level.** Despite its name, Vel To Peak doesn't read velocity: it sets the peak to `0.5 + 0.5·velocity_to_peak` (0.75 at the default 0.5). Velocity reaches the level through Vel To Level.
 
 ### Looping
@@ -225,14 +225,14 @@ Six host parameters configure the MSEG only (`set_velocity_response`, `set_env_a
 
 | Control | Range, default | Effect |
 |---|---|---|
-| Env Amount (`env_amount`) | 0–1, 1 | final gain on the MSEG output; **0 silences every friction model** |
+| Env Amount (`env_amount`) | 0–1, 1 | the envelope's depth: blends a flat push (0) with the stages (1), see Output above. Lower is usually **louder**: the flat push holds full force while the default envelope sits at Sustain 0.5 (Bow · Plate +9.4 dB, Corrugated Drag · Pipe +13.6 dB at 0 against 1) |
 | Vel To Peak (`velocity_to_peak`) | 0–1, 0.5 | the peak level, `0.5 + 0.5·x` (no velocity involved) |
 | Global Time (`global_time_scale`) | 0.1–10, 1 | multiplies the envelope's **speed**: 10 runs every stage ten times faster, 0.1 ten times slower |
 | Vel To Level (`velocity_to_level`) | 0–1, 1 | how much velocity scales the level |
 | Vel To Time (`velocity_to_time`) | 0–1, 0.15 | how much soft notes slow the envelope down: speed × `1 − x·(1 − (0.5 + 0.5·v))` |
 | Curve (`curve_tension`) | −1–1, 0 | the stage curve above |
 
-**Trap: they show for every exciter but act only on friction ones.** The editor draws the Gesture Modifiers panel for all 16 models; the AR and the ADSR ignore them. This is an open item in `docs/BACKLOG.md`, and the help texts say "friction envelope". Also, Env Amount 0 silencing the friction models is open there.
+**Trap: they show for every exciter but act only on friction ones.** The editor draws the Gesture Modifiers panel for all 16 models; the AR and the ADSR ignore them. This is an open item in `docs/BACKLOG.md`, and the help texts say "friction envelope". The guide's clips for these six controls render on Hand Strike for the same reason, so their minimum, middle and maximum sound identical.
 
 The MSEG also has three preset constructors, `hit_envelope`, `scrape_envelope` and `tension_rise_envelope`; nothing outside the module's tests uses them.
 

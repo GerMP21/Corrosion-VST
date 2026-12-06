@@ -12,11 +12,13 @@ Tu DAW guarda el estado de Corrosion con el proyecto: todos los controles, los p
 
 Los proyectos guardados con versiones anteriores de Corrosion reciben las mismas conversiones que los [presets antiguos](/wiki/es/presets/files/#presets-antiguos), así que conservan su sonido: la etapa de diodo, Onset Level, Wander Rate, Pos Wander y el modo Kit antiguo se migran al abrir el proyecto.
 
-Hay tres cosas que no se pueden trasladar. La primera es **Spread**. Antes estrechaba la imagen al subirlo; ahora [la ensancha](/wiki/es/output-chain/dispersion/#spread), y el estrechamiento antiguo no se puede conseguir con el mando nuevo. Un proyecto antiguo suena más ancho, y sus graves algo más fuertes, con el mismo Spread. Baja **Spread** o **WIDTH** si quieres recuperar la imagen antigua, más centrada.
+Hay cuatro cosas que no se pueden trasladar. La primera es **Spread**. Antes estrechaba la imagen al subirlo; ahora [la ensancha](/wiki/es/output-chain/dispersion/#spread), y el estrechamiento antiguo no se puede conseguir con el mando nuevo. Un proyecto antiguo suena más ancho, y sus graves algo más fuertes, con el mismo Spread. Baja **Spread** o **WIDTH** si quieres recuperar la imagen antigua, más centrada.
 
 La segunda es el bucle del MSEG. Cuando una nota de fricción en bucle vuelve a empezarlo (en **Drone**, o con **Loop** en Forward), la fuerza ahora se desliza hasta su nuevo nivel durante 2 ms en lugar de saltar, así que los pulsos ya no hacen clic ([modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle)). El salto antiguo no es un ajuste que puedas recuperar. Algunos sonidos de arco y de arrastre en bucle suenan por eso unos dB más bajos; sube un poco **OUTPUT** si el drone de un proyecto antiguo se queda corto en la mezcla.
 
 La tercera es el otro modo de bucle, **Ping-Pong**. Antes ignoraba **Start** y **End** y repetía la Decay igual que Forward; ahora toca su tramo hacia delante y luego hacia atrás ([modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle)). Un sonido de fricción guardado con Ping-Pong se mueve distinto, y uno de arco o de arrastre puede quedarse mucho más bajo. Pon **Loop** en **Forward**, con **Start** en 3 y **End** en 4, para recuperar el movimiento antiguo. La automatización que cambia **Loop** a Ping-Pong cambia ahora al nuevo.
+
+La cuarta es **Env Amount**. Antes escalaba la fuerza de fricción, así que el 0 era silencio; ahora fija cuánto de la forma de la envolvente de fricción llega a la fuerza, y los valores bajos empujan de forma constante a fuerza completa ([Env Amount](/wiki/es/exciters/gesture-modifiers/#env-amount)). Un sonido de arco o de raspado guardado con Env Amount por debajo de 1 suena más fuerte y más plano; baja **Pressure** u **OUTPUT** para igualarlo. La automatización de Env Amount mantiene su recorrido, pero bajarlo ahora aplana el arco en vez de apagarlo.
 
 El proyecto recuerda si usaba la versión VST3 o la CLAP. Sigue usando la misma para ese proyecto.
 
