@@ -175,7 +175,7 @@ In words:
 - **Permissions:** `contents: read` for the workflow; the merge job adds `pull-requests: write` for the comment. No secrets.
 - **Report-only:** a failed capture or upload warns and leaves that host out of the report; nothing here blocks a merge.
 
-To change the pages, edit the `pages:` list in the capture step. To upgrade Omnisnap, change the action's tag and `OMNISNAP_VERSION` together.
+To change the pages, edit the `pages:` list in the capture step. To upgrade Omnisnap, change the action's tag and `OMNISNAP_VERSION` together (the binary downloads from the release of that exact tag), and match the `actions/*` majors to the ones Omnisnap's own `report.yml` uses at that tag: the merge job copies that workflow's.
 
 ## Source files
 
