@@ -194,7 +194,7 @@ The fixed context:
 | `SILENCE_DB` | −60 dBFS RMS counts as silent |
 | `COMPARISON_OBJECT`, `COMPARISON_EXCITER` | Tank, Felt Mallet |
 
-`guide_base_patch()` is the default patch (Hand Strike) on Plate, Space off, Render quality. `with_values(preset, values)` sets parameters by ID through the preset loader, so values clamp as a loaded file's do.
+`guide_base_patch()` is the default patch (Hand Strike, BODY 0, Output +20 dB) on Plate, Space off, Render quality. Since BODY is 0 there, `fixed_setup` opens it (BODY 2.5) for Chassis Material and Chassis Volume, which only tune the body, and pushes Analog Ceiling's clips to +30 dB of Output so the note reaches the ceiling. `with_values(preset, values)` sets parameters by ID through the preset loader, so values clamp as a loaded file's do.
 
 The sets, 511 clips in all:
 
@@ -242,7 +242,7 @@ A parameter's `setup` puts it where it is heard: its model for a slot (`slot_of`
 
 `src/guide/control_response.rs` checks something the clips rely on: each sound-shaping control actually changes the sound. It measures, it doesn't listen.
 
-For each planned parameter not in `NOT_SOUND` (UI Scale, quality, note and limiter modes), `measure_points` renders a note at the parameter's Min, Mid and Max on its clip patch plus a `context(id)` it needs to act: the friction exciter (Bow) for the gesture modifiers and MSEG Release, Pneumatic Jet for envelope Release, the drive engaged for Bias Starvation and Chaos, the chain driven into the diode for Softness and Asymmetry, the echo on for its controls, two velocities (0.25 and 1.0) for velocity-sensitive controls, a 3 s hold for Position Wander, 120 BPM for Sync.
+For each planned parameter not in `NOT_SOUND` (UI Scale, quality, note and limiter modes), `measure_points` renders a note at the parameter's Min, Mid and Max on its clip patch plus a `context(id)` it needs to act: the friction exciter (Bow) for the gesture modifiers (Hand Strike and Pneumatic Jet in a second test, `gesture_modifiers_act_on_struck_and_specialty_notes`, through `measure_points_in`) and MSEG Release, Pneumatic Jet for envelope Release, the drive engaged for Bias Starvation and Chaos, the chain driven into the diode for Softness and Asymmetry, the echo on for its controls, two velocities (0.25 and 1.0) for velocity-sensitive controls, a 3 s hold for Position Wander, 120 BPM for Sync.
 
 `features` measures each render: RMS level; ring length (time within 40 dB of the loudest 10 ms window); nine octave-band levels of the first second (FFT, bands from 44 Hz doubling); stereo width (side over mid, dB); and the 10 ms level envelope. `compare` turns two renders into a `Response`, and `response` takes the largest over all pairs of points (with two velocities, also the change in the soft-to-hard gap). A control **acts** when any measure reaches its floor:
 

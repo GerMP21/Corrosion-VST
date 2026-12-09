@@ -214,7 +214,7 @@
           "shown": "always"
         }
       ],
-      "default": "0.00 dB",
+      "default": "20.00 dB",
       "group": "Header",
       "id": "output",
       "kind": "float",
@@ -252,7 +252,7 @@
           "shown": "always"
         }
       ],
-      "default": "2.62",
+      "default": "0",
       "group": "Header",
       "id": "body",
       "kind": "float",
@@ -1745,7 +1745,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Scales the friction envelope's force. Lower is quieter, and 0 silences the friction exciters.",
+          "help": "How much the force envelope shapes the push. At 0 the exciter pushes steadily while the key is held; at 1 it follows the envelope.",
           "label": "Env Amount",
           "shown": "always"
         }
@@ -1764,7 +1764,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Peak level of the friction envelope, from half to full. Higher gives a stronger attack over the sustain.",
+          "help": "Peak level of the force envelope, from half to full (on Specialty, from Sustain to full). Higher gives a stronger attack.",
           "label": "Vel To Peak",
           "shown": "always"
         }
@@ -1783,7 +1783,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Speed of the whole friction envelope. Higher plays every stage faster.",
+          "help": "Speed of the whole force envelope. Higher plays every stage faster.",
           "label": "Global Time",
           "shown": "always"
         }
@@ -1802,7 +1802,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "How much velocity changes the friction envelope's level. Higher makes soft notes quieter, down to half.",
+          "help": "How much velocity changes the force envelope's level. Higher makes soft notes quieter, down to half.",
           "label": "Vel To Level",
           "shown": "always"
         }
@@ -1821,7 +1821,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "How much soft notes slow the friction envelope. Higher makes soft notes slower than hard ones.",
+          "help": "How much soft notes slow the force envelope. Higher makes soft notes slower than hard ones.",
           "label": "Vel To Time",
           "shown": "always"
         }
@@ -1840,7 +1840,7 @@
       "controls": [
         {
           "group": "Gesture Modifiers",
-          "help": "Shape of the friction envelope's segments. Turning it away from the middle bends them more.",
+          "help": "Shape of the force envelope's segments. Turning it away from the middle bends them more.",
           "label": "Curve",
           "shown": "always"
         }
@@ -2059,12 +2059,12 @@
           "value": 0
         },
         {
-          "help": "The envelope jumps back to the Start stage each time it reaches the End stage.",
+          "help": "Each time the envelope reaches the End stage it swings back to the Start stage in 2 ms and plays on.",
           "name": "Forward",
           "value": 1
         },
         {
-          "help": "For now the same as Forward from stage 3 to 4, whatever Start and End say.",
+          "help": "The envelope plays from Start up to End, then backward down to Start, and again, with no jump.",
           "name": "Ping-Pong",
           "value": 2
         }
@@ -2119,7 +2119,7 @@
       "controls": [
         {
           "group": "Force Envelope (MSEG)",
-          "help": "Reaching this stage sends the loop back to Start.",
+          "help": "Reaching this stage sends the loop back toward Start.",
           "label": "End",
           "shown": "family:friction"
         }
@@ -3103,7 +3103,7 @@
       "controls": [
         {
           "group": "Dispersion",
-          "help": "Stereo spread of the image. Higher sounds wider.",
+          "help": "Widens the mix: higher raises its side signal, up to twice as wide at the top. 0 leaves the image as it is.",
           "label": "Spread",
           "shown": "always"
         }

@@ -116,3 +116,48 @@ fn slip_curve_shapes_the_bow() {
         r.envelope_db
     );
 }
+
+/// Spec "Every modifier is audible" (`scope-gesture-modifiers`): each
+/// Gesture Modifier changes a Hand Strike note and a Pneumatic Jet note on
+/// the clip patch (Plate) by the floor. Vel To Peak on the jet is measured
+/// with Sustain 0.3: at the default 0.7 the note settles at Sustain after
+/// 350 ms and the peak only shapes the start (0.25 dB level, 0.81 dB
+/// envelope; the maintainer's choice, 2026-12-06).
+#[test]
+fn gesture_modifiers_act_on_struck_and_specialty_notes() {
+    use crate::params::ExciterType;
+    let ids = [
+        "env_amount",
+        "velocity_to_peak",
+        "global_time_scale",
+        "velocity_to_level",
+        "velocity_to_time",
+        "curve_tension",
+    ];
+    let mut inert = Vec::new();
+    for exciter in [ExciterType::HandStrike, ExciterType::PneumaticJet] {
+        for id in ids {
+            let plan = parameter_plans()
+                .into_iter()
+                .find(|p| p.id == id)
+                .expect("the modifiers have clip plans");
+            let mut ctx = context(id);
+            ctx.values.retain(|(v, _)| *v != "exciter");
+            ctx.values.push(("exciter", exciter.to_int() as f32));
+            if exciter == ExciterType::PneumaticJet && id == "velocity_to_peak" {
+                ctx.values.push(("env_sustain", 0.3));
+            }
+            let r = response(&measure_points_in(&plan, &ctx));
+            if !r.acts() {
+                inert.push(format!(
+                    "{id} on {exciter:?} (level {:.2} dB, ring {:.0} %, bands {:.2} dB, envelope {:.2} dB)",
+                    r.level_db,
+                    r.ring * 100.0,
+                    r.bands_db,
+                    r.envelope_db
+                ));
+            }
+        }
+    }
+    assert!(inert.is_empty(), "{}", inert.join("\n"));
+}

@@ -389,6 +389,25 @@ fn migrate_host_onset_level(
     );
 }
 
+/// Host state without BODY or Output (nih-plug saves every parameter, so
+/// only a hand-edited or truncated state) gets their defaults from before
+/// `default-patch-decay`, as preset files do (`migrate_default_patch`). An
+/// empty state is a fresh instance and keeps the new defaults.
+fn migrate_host_default_patch(
+    params: &mut std::collections::BTreeMap<String, nih_plug::wrapper::state::ParamValue>,
+) {
+    use nih_plug::wrapper::state::ParamValue;
+    if params.is_empty() {
+        return;
+    }
+    params
+        .entry("body".into())
+        .or_insert(ParamValue::F32(crate::presets::OLD_DEFAULT_BODY));
+    params
+        .entry("output".into())
+        .or_insert(ParamValue::F32(crate::presets::OLD_DEFAULT_OUTPUT));
+}
+
 /// Host state saved before Diode Asymmetry existed has no
 /// `diode_asymmetry`; its clipper had a hard, symmetric knee, so restore
 /// Diode Softness 0 and Diode Asymmetry 0, the closest setting
@@ -428,6 +447,43 @@ fn migrate_host_position_wander(state: &mut PluginState) {
             }
             if let Ok(doubled) = serde_json::to_string(&kit) {
                 *json = doubled;
+            }
+        }
+    }
+    state.fields.insert(MARKER.into(), "true".into());
+}
+
+/// Host state saved before the Gesture Modifiers acted on the Hit and
+/// Specialty envelopes (`scope-gesture-modifiers`) has no marker: a Hit or
+/// Specialty patch, and each such kit pad, gets the modifiers' neutral
+/// values, so the project keeps its sound. Friction state is left alone.
+fn migrate_host_gesture_modifiers(state: &mut PluginState) {
+    use nih_plug::wrapper::state::ParamValue;
+    const MARKER: &str = "gesture-modifiers-all-families";
+    if state.fields.contains_key(MARKER) || (state.params.is_empty() && state.fields.is_empty()) {
+        return;
+    }
+    let exciter = match state.params.get("exciter") {
+        Some(ParamValue::I32(v)) => Some(f64::from(*v)),
+        _ => None,
+    };
+    if presets::gestures_were_inert(exciter) {
+        for (id, value) in presets::NEUTRAL_GESTURE_MODIFIERS {
+            state.params.insert(id.into(), ParamValue::F32(value));
+        }
+    }
+    if let Some(json) = state.fields.get_mut("kit") {
+        if let Ok(mut kit) = serde_json::from_str::<kit::KitState>(json) {
+            for pad in &mut kit.pads {
+                let exciter = pad.values.get("exciter").map(|&v| f64::from(v));
+                if presets::gestures_were_inert(exciter) {
+                    for (id, value) in presets::NEUTRAL_GESTURE_MODIFIERS {
+                        pad.values.insert(id.into(), value);
+                    }
+                }
+            }
+            if let Ok(migrated) = serde_json::to_string(&kit) {
+                *json = migrated;
             }
         }
     }
@@ -1540,6 +1596,8 @@ impl Plugin for Corrosion {
         migrate_host_diode_stage(&mut state.params);
         migrate_host_old_kit_mode(state);
         migrate_host_position_wander(state);
+        migrate_host_gesture_modifiers(state);
+        migrate_host_default_patch(&mut state.params);
     }
 
     /// Called once when plugin is instantiated.
@@ -1869,9 +1927,15 @@ mod tests {
     #[test]
     fn hosted_normalized_note_velocity_reaches_output_chain() {
         // The default patch through the plugin's own output path
-        // (`process_block`, H13): a host note at velocity 1.0.
+        // (`process_block`, H13): a host note at velocity 1.0, on the patch
+        // the reference was measured on (the default before
+        // `default-patch-decay`: BODY 2.62, Output 0 dB).
         let mut renderer =
-            crate::offline::PresetRenderer::from_params(crate::params::CorrosionParams::default());
+            crate::offline::PresetRenderer::from_params(crate::params::CorrosionParams {
+                body: crate::params::body_param(2.62),
+                output: crate::params::output_param(1.0),
+                ..crate::params::CorrosionParams::default()
+            });
         let peak = renderer
             .render(&[crate::offline::OfflineNote::on(0, 60, 1.0)], 48_000, 4096)
             .output
@@ -2340,6 +2404,140 @@ mod tests {
             );
             prev = delay;
         }
+    }
+
+    /// "Bow at Env Amount 0": a held Bow note on a Plate sounds (within
+    /// 12 dB of Env Amount 1) instead of going silent, and its force reaches
+    /// zero within MSEG Release plus one buffer after the note-off.
+    #[test]
+    fn bow_at_env_amount_zero_is_audible() {
+        use crate::offline::{OfflineNote, PresetRenderer};
+        use crate::params::Object;
+        use crate::presets::Preset;
+
+        let sr = 48_000usize;
+        let render = |amount: f32| {
+            let mut p = Preset::from_params("bow", &crate::params::CorrosionParams::default());
+            p.exciter = 1;
+            p.object = Object::Plate;
+            p.extra.env_amount = amount;
+            let notes = [
+                OfflineNote::on(0, 60, 100.0 / 127.0),
+                OfflineNote::off(2 * sr, 60),
+            ];
+            let out = PresetRenderer::new(&p)
+                .render(&notes, sr as u32, 2 * sr)
+                .output;
+            let held = &out[sr / 10..];
+            10.0 * (held
+                .iter()
+                .map(|&(l, r)| f64::from(l * l + r * r) / 2.0)
+                .sum::<f64>()
+                / held.len() as f64
+                + 1e-20)
+                .log10()
+        };
+        let (flat, full) = (render(0.0), render(1.0));
+        assert!(flat > -80.0, "Env Amount 0 is silent ({flat:.1} dBFS)");
+        assert!(
+            (flat - full).abs() <= 12.0,
+            "Env Amount 0 {flat:.1} vs 1 {full:.1} dBFS"
+        );
+
+        let mut plugin = Corrosion::default();
+        let params = Arc::get_mut(&mut plugin.params).unwrap();
+        params.exciter = crate::params::exciter_param(1);
+        params.env_amount = crate::params::env_amount_param(0.0);
+        let release = params.mseg_release.value();
+        handle_note_event(
+            &mut plugin,
+            NoteEvent::NoteOn {
+                timing: 0,
+                voice_id: None,
+                channel: 0,
+                note: 60,
+                velocity: 100.0 / 127.0,
+            },
+        );
+        let voice = plugin
+            .voice_manager
+            .voices_for_test()
+            .iter()
+            .find(|v| v.is_rendering())
+            .expect("voice should be active");
+        let mut mseg = voice.mseg_for_test().clone();
+        let held: Vec<f32> = (0..2 * sr).map(|_| mseg.process_sample()).collect();
+        assert!(
+            held[sr..].iter().all(|&x| x > 0.1),
+            "the force stopped while held"
+        );
+        mseg.release();
+        let limit = (release * sr as f32) as usize + 512;
+        let mut n = 0;
+        while mseg.is_active() {
+            mseg.process_sample();
+            n += 1;
+            assert!(n <= limit, "force still running {n} samples after note-off");
+        }
+    }
+
+    /// "Drone's forced loop at the defaults": a held Bow note on a Plate
+    /// returns from the sustain level (0.5) to the peak (0.75) over the
+    /// restart glide (2–20 ms), never in one sample.
+    #[test]
+    fn drone_loop_restart_has_no_step() {
+        use crate::params::{play_mode_param, PlayMode};
+
+        let mut plugin = Corrosion::default();
+        let params = Arc::get_mut(&mut plugin.params).unwrap();
+        params.play_mode = play_mode_param(PlayMode::Drone.to_int());
+        params.exciter = crate::params::exciter_param(1);
+        params.object = crate::params::object_param(crate::params::Object::Plate.to_int());
+        handle_note_event(
+            &mut plugin,
+            NoteEvent::NoteOn {
+                timing: 0,
+                voice_id: None,
+                channel: 0,
+                note: 60,
+                velocity: 1.0,
+            },
+        );
+        let voice = plugin
+            .voice_manager
+            .voices_for_test()
+            .iter()
+            .find(|v| v.is_rendering())
+            .expect("voice should be active");
+        let mut mseg = voice.mseg_for_test().clone();
+        let sr = 48_000usize;
+        let env: Vec<f32> = (0..3 * sr).map(|_| mseg.process_sample()).collect();
+        let held = &env[sr / 2..];
+        let (lo, hi) = held
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+        assert!(
+            (lo - 0.5).abs() < 0.01 && (hi - 0.75).abs() < 0.01,
+            "range {lo}..{hi}"
+        );
+        let (mut run, mut longest, mut shortest, mut step) = (0usize, 0usize, usize::MAX, 0.0f32);
+        for w in held.windows(2) {
+            step = step.max((w[1] - w[0]).abs());
+            if w[1] > w[0] {
+                run += 1;
+            } else if run > 0 {
+                longest = longest.max(run);
+                shortest = shortest.min(run);
+                run = 0;
+            }
+        }
+        assert!(longest > 0, "no restart in 2.5 s");
+        assert!(
+            shortest >= sr / 500 && longest <= sr / 50,
+            "returns to the peak took {shortest}..{longest} samples (2–20 ms)"
+        );
+        let bound = (hi - lo) / shortest as f32 * 1.001;
+        assert!(step <= bound, "largest step {step} (bound {bound})");
     }
 
     #[test]
@@ -2922,6 +3120,9 @@ mod output_ceiling_tests {
             ),
             limiter_mode: limiter_mode_param(mode),
             output: crate::params::float_param_for_test("Output", gain, 0.0, 100.0),
+            // The patch these ceilings were measured on: the default before
+            // `default-patch-decay` (BODY 2.62).
+            body: crate::params::body_param(2.62),
             ..CorrosionParams::default()
         };
         crate::offline::PresetRenderer::from_params(params)
@@ -4999,6 +5200,11 @@ mod position_wander_rescale_tests {
             fields: {
                 let mut fields = std::collections::BTreeMap::new();
                 fields.insert("kit".to_string(), kit.to_string());
+                // Only the wander migration is under test here.
+                fields.insert(
+                    "gesture-modifiers-all-families".to_string(),
+                    "true".to_string(),
+                );
                 if marker {
                     fields.insert("position-wander-full-range".to_string(), "true".to_string());
                 }
@@ -5016,5 +5222,327 @@ mod position_wander_rescale_tests {
         crate::Corrosion::filter_state(&mut new);
         assert!(matches!(new.params["position_wander"], ParamValue::F32(v) if v == 0.3));
         assert_eq!(new.fields["kit"], kit);
+    }
+}
+
+/// `scope-gesture-modifiers`: state from before the Gesture Modifiers acted
+/// on the Hit and Specialty envelopes loads with them at their neutral
+/// values, so it keeps its sound; friction state is left alone.
+#[cfg(test)]
+mod gesture_modifier_migration_tests {
+    use crate::presets::Preset;
+    use nih_plug::prelude::Plugin;
+    use nih_plug::wrapper::state::{ParamValue, PluginState};
+
+    /// The six modifiers off their neutral values.
+    fn with_exciter(exciter: i32) -> Preset {
+        let mut preset = Preset::from_params("Gestures", &crate::CorrosionParams::default());
+        preset.exciter = exciter;
+        preset.extra.env_amount = 0.4;
+        preset.extra.velocity_to_peak = 0.5;
+        preset.extra.global_time_scale = 2.0;
+        preset.extra.velocity_to_level = 1.0;
+        preset.extra.velocity_to_time = 0.15;
+        preset.extra.curve_tension = 0.6;
+        preset
+    }
+
+    /// A preset as written before this change: no marker.
+    fn old_json(preset: &Preset) -> serde_json::Value {
+        let mut json = serde_json::to_value(preset).unwrap();
+        json["extra"]
+            .as_object_mut()
+            .unwrap()
+            .remove("gesture_modifiers_all_families");
+        json
+    }
+
+    fn modifiers(p: &Preset) -> [f32; 6] {
+        let e = &p.extra;
+        [
+            e.env_amount,
+            e.velocity_to_peak,
+            e.global_time_scale,
+            e.velocity_to_level,
+            e.velocity_to_time,
+            e.curve_tension,
+        ]
+    }
+
+    const NEUTRAL: [f32; 6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0];
+    const SET: [f32; 6] = [0.4, 0.5, 2.0, 1.0, 0.15, 0.6];
+
+    /// Spec "Old Hit preset": Hit and Specialty presets get the neutral
+    /// values and the marker.
+    #[test]
+    fn an_old_hit_or_specialty_preset_loads_neutral() {
+        for exciter in [2, 5, 8, 13, 16] {
+            let json = old_json(&with_exciter(exciter)).to_string();
+            let loaded = Preset::from_json_str(&json).unwrap();
+            assert_eq!(modifiers(&loaded), NEUTRAL, "exciter {exciter}");
+            assert!(loaded.extra.gesture_modifiers_all_families);
+        }
+    }
+
+    /// Spec "Old friction preset", and new presets round-trip unchanged.
+    #[test]
+    fn an_old_friction_preset_and_a_new_preset_keep_their_values() {
+        for exciter in [1, 9, 12] {
+            let json = old_json(&with_exciter(exciter)).to_string();
+            let loaded = Preset::from_json_str(&json).unwrap();
+            assert_eq!(modifiers(&loaded), SET, "exciter {exciter}");
+        }
+        let new = serde_json::to_string(&with_exciter(2)).unwrap();
+        assert!(new.contains("gesture_modifiers_all_families"), "{new}");
+        assert_eq!(modifiers(&Preset::from_json_str(&new).unwrap()), SET);
+    }
+
+    /// An old preset's kit pads are migrated by their own exciter (a pad
+    /// without one plays the default, Hand Strike).
+    #[test]
+    fn an_old_presets_pads_follow_their_own_exciter() {
+        let mut json = old_json(&with_exciter(1));
+        json["kit"] = serde_json::json!({"pads": [
+            {"key": 36, "tune": 0, "level_db": 0.0, "values": {"velocity_to_level": 1.0}},
+            {"key": 38, "tune": 0, "level_db": 0.0, "values": {"exciter": 13.0, "curve_tension": 0.6}},
+            {"key": 40, "tune": 0, "level_db": 0.0, "values": {"exciter": 1.0, "curve_tension": 0.6}}
+        ]});
+        let loaded = Preset::from_json_str(&json.to_string()).unwrap();
+        let pads = loaded.kit.unwrap().pads;
+        assert_eq!(pads[0].values["velocity_to_level"], 0.0);
+        assert_eq!(pads[0].values["velocity_to_peak"], 1.0);
+        assert_eq!(pads[1].values["curve_tension"], 0.0);
+        assert_eq!(pads[2].values["curve_tension"], 0.6);
+        assert!(!pads[2].values.contains_key("velocity_to_level"));
+    }
+
+    fn state(exciter: i32, marker: bool) -> PluginState {
+        PluginState {
+            version: String::new(),
+            params: [
+                ("exciter".to_string(), ParamValue::I32(exciter)),
+                ("curve_tension".to_string(), ParamValue::F32(0.6)),
+                ("velocity_to_level".to_string(), ParamValue::F32(1.0)),
+            ]
+            .into_iter()
+            .collect(),
+            fields: {
+                let mut fields = std::collections::BTreeMap::new();
+                fields.insert("kit".to_string(), r#"{"pads":[]}"#.to_string());
+                fields.insert("position-wander-full-range".to_string(), "true".to_string());
+                if marker {
+                    fields.insert(
+                        "gesture-modifiers-all-families".to_string(),
+                        "true".to_string(),
+                    );
+                }
+                fields
+            },
+        }
+    }
+
+    fn f32_param(state: &PluginState, id: &str) -> f32 {
+        match state.params[id] {
+            ParamValue::F32(v) => v,
+            ref other => panic!("{id}: {other:?}"),
+        }
+    }
+
+    /// Spec "Old project restored by the host".
+    #[test]
+    fn an_old_specialty_project_loads_neutral() {
+        let mut old = state(13, false);
+        crate::Corrosion::filter_state(&mut old);
+        assert_eq!(f32_param(&old, "curve_tension"), 0.0);
+        assert_eq!(f32_param(&old, "velocity_to_level"), 0.0);
+        assert_eq!(f32_param(&old, "velocity_to_peak"), 1.0);
+        assert_eq!(old.fields["gesture-modifiers-all-families"], "true");
+    }
+
+    #[test]
+    fn an_old_friction_project_and_a_new_project_keep_their_values() {
+        for (exciter, marker) in [(1, false), (13, true)] {
+            let mut s = state(exciter, marker);
+            crate::Corrosion::filter_state(&mut s);
+            assert_eq!(f32_param(&s, "curve_tension"), 0.6, "exciter {exciter}");
+            assert_eq!(f32_param(&s, "velocity_to_level"), 1.0, "exciter {exciter}");
+        }
+    }
+}
+
+/// `m14-quality-reaches-held-notes`: Quality's mode count is a note-on
+/// choice. A sounding note keeps its bank when the quality changes, either
+/// way, and the next note gets the new count (the maintainer chose to keep
+/// this, 2026-12-04).
+#[cfg(test)]
+mod quality_and_held_notes_tests {
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::params::{quality_mode_param, CorrosionParams};
+    use std::sync::Arc;
+
+    const SR: u32 = 48_000;
+
+    fn params_at(quality: i32) -> CorrosionParams {
+        CorrosionParams {
+            quality_mode: quality_mode_param(quality),
+            ..CorrosionParams::default()
+        }
+    }
+
+    fn mode_count_of(renderer: &mut PresetRenderer, note: u8) -> usize {
+        renderer
+            .plugin_mut()
+            .voice_manager
+            .voices_for_test()
+            .iter()
+            .find(|v| v.is_rendering() && v.note() == note)
+            .map(|v| v.resonator_for_test().modes.len())
+            .expect("the note is sounding")
+    }
+
+    /// A fresh note's mode count at `quality`.
+    fn fresh_count(quality: i32, note: u8) -> usize {
+        let mut renderer = PresetRenderer::from_params(params_at(quality));
+        renderer.render(&[OfflineNote::on(0, note, 0.8)], SR, 512);
+        mode_count_of(&mut renderer, note)
+    }
+
+    #[test]
+    fn held_notes_keep_their_mode_count_on_a_quality_change() {
+        let (eco, render) = (0, 3);
+        assert!(fresh_count(eco, 48) < fresh_count(render, 48));
+        for (from, to) in [(render, eco), (eco, render)] {
+            let mut renderer = PresetRenderer::from_params(params_at(from));
+            renderer.render(&[OfflineNote::on(0, 48, 0.8)], SR, 4_800);
+            let held = mode_count_of(&mut renderer, 48);
+            Arc::get_mut(&mut renderer.plugin_mut().params)
+                .expect("unique params")
+                .quality_mode = quality_mode_param(to);
+            renderer.render(&[OfflineNote::on(0, 60, 0.8)], SR, 9_600);
+            assert_eq!(
+                mode_count_of(&mut renderer, 48),
+                held,
+                "quality {from} -> {to} changed the held note's bank"
+            );
+            assert_eq!(
+                mode_count_of(&mut renderer, 60),
+                fresh_count(to, 60),
+                "the note after the switch doesn't have quality {to}'s count"
+            );
+        }
+    }
+}
+
+/// `default-patch` (`default-patch-decay`): the patch a new instance starts
+/// with decays from its strike, and state saved under the old defaults
+/// (BODY 2.62, Output 0 dB) keeps them.
+#[cfg(test)]
+mod default_patch_tests {
+    use crate::offline::{OfflineNote, PresetRenderer};
+    use crate::presets::Preset;
+    use nih_plug::prelude::Plugin;
+    use nih_plug::wrapper::state::{ParamValue, PluginState};
+
+    const RATE: u32 = 48_000;
+
+    /// 100 ms RMS levels (dB) of a new instance's note held 4 s.
+    fn default_note_envelope(note: u8) -> Vec<f32> {
+        let notes = [
+            OfflineNote::on(0, note, 100.0 / 127.0),
+            OfflineNote::off(4 * RATE as usize, note),
+        ];
+        let out = PresetRenderer::from_params(crate::CorrosionParams::default())
+            .render(&notes, RATE, 4 * RATE as usize)
+            .output;
+        out.chunks(RATE as usize / 10)
+            .map(|c| {
+                let p = c
+                    .iter()
+                    .map(|(l, r)| (0.5 * (l + r)) as f64)
+                    .map(|m| m * m)
+                    .sum::<f64>()
+                    / c.len() as f64;
+                (10.0 * p.max(1e-24).log10()) as f32
+            })
+            .collect()
+    }
+
+    /// Spec "Default patch held" and "across the keyboard": at 1 s the note
+    /// is at least 6 dB under its loudest 100 ms, and no 1 s span of the
+    /// first 3 s stays within 1 dB.
+    #[test]
+    fn the_default_note_decays_from_its_strike() {
+        let mut failures = Vec::new();
+        for note in [36u8, 48, 60, 72] {
+            let env = default_note_envelope(note);
+            let loudest = env.iter().copied().fold(f32::MIN, f32::max);
+            let drop = loudest - env[10];
+            let flattest = (0..=20)
+                .map(|s| {
+                    let w = &env[s..s + 10];
+                    w.iter().copied().fold(f32::MIN, f32::max)
+                        - w.iter().copied().fold(f32::MAX, f32::min)
+                })
+                .fold(f32::MAX, f32::min);
+            if drop < 6.0 || flattest <= 1.0 {
+                failures.push(format!(
+                    "note {note}: {drop:.1} dB down at 1 s, flattest 1 s span {flattest:.1} dB"
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// Spec "Old preset without the field": a preset file missing BODY and
+    /// Output loads with the old defaults and renders as one that stores
+    /// them.
+    #[test]
+    fn a_preset_without_body_or_output_keeps_the_old_defaults() {
+        let mut stored = Preset::from_params("Old", &crate::CorrosionParams::default());
+        stored.body = 2.62;
+        stored.output = 1.0;
+        let mut json = serde_json::to_value(&stored).unwrap();
+        let object = json.as_object_mut().unwrap();
+        object.remove("body");
+        object.remove("output");
+        let loaded = Preset::from_json_str(&json.to_string()).expect("loads");
+        assert_eq!((loaded.body, loaded.output), (2.62, 1.0));
+        let notes = [
+            OfflineNote::on(0, 60, 0.8),
+            OfflineNote::off(RATE as usize, 60),
+        ];
+        let render = |p: &Preset| crate::offline::render_preset(p, &notes, RATE, 1.5);
+        assert_eq!(render(&loaded), render(&stored));
+    }
+
+    fn state(params: &[(&str, ParamValue)]) -> PluginState {
+        PluginState {
+            version: String::new(),
+            params: params
+                .iter()
+                .map(|(id, v)| (id.to_string(), v.clone()))
+                .collect(),
+            fields: Default::default(),
+        }
+    }
+
+    /// Spec "Old project": host state without BODY or Output gets the old
+    /// defaults; stored values and an empty state are left alone.
+    #[test]
+    fn a_project_without_body_or_output_keeps_the_old_defaults() {
+        let mut old = state(&[("exciter", ParamValue::I32(2))]);
+        crate::Corrosion::filter_state(&mut old);
+        assert!(matches!(old.params["body"], ParamValue::F32(v) if v == 2.62));
+        assert!(matches!(old.params["output"], ParamValue::F32(v) if v == 1.0));
+        let mut kept = state(&[
+            ("body", ParamValue::F32(1.0)),
+            ("output", ParamValue::F32(3.0)),
+        ]);
+        crate::Corrosion::filter_state(&mut kept);
+        assert!(matches!(kept.params["body"], ParamValue::F32(v) if v == 1.0));
+        assert!(matches!(kept.params["output"], ParamValue::F32(v) if v == 3.0));
+        let mut empty = state(&[]);
+        crate::Corrosion::filter_state(&mut empty);
+        assert!(empty.params.is_empty());
     }
 }

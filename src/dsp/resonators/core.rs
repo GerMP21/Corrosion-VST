@@ -1391,6 +1391,58 @@ impl ModalResonator {
     /// `process_sample` applies. Runs this sample's preparation, so call it
     /// at most once per sample, right before `process_sample`.
     /// Allocation-free.
+    /// The lowest mode's frequency among the modes the contact reaches (a
+    /// strike weight above 1e-3), or the lowest mode's: the pitch a bow
+    /// locks to (`bow-stick-slip`). 0 with no modes.
+    pub fn contact_fundamental_hz(&self) -> f32 {
+        let lowest = |reached: bool| {
+            self.modes
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| {
+                    !reached
+                        || self
+                            .interaction_bus
+                            .mode_coefficients
+                            .get(*i)
+                            .is_none_or(|w| w.abs() > 1e-3)
+                })
+                .map(|(_, m)| m.spec.frequency_hz)
+                .fold(f32::INFINITY, f32::min)
+        };
+        let f = lowest(true);
+        let f = if f.is_finite() { f } else { lowest(false) };
+        if f.is_finite() {
+            f
+        } else {
+            0.0
+        }
+    }
+
+    /// Test-only: each mode's (frequency, strike weight, `gain_im`, decay
+    /// seconds), for the bow measurements (`bow-stick-slip`).
+    #[cfg(test)]
+    pub(crate) fn debug_modes(&self) -> Vec<(f32, f32, f32, f32)> {
+        self.modes
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let w = self
+                    .interaction_bus
+                    .mode_coefficients
+                    .get(i)
+                    .copied()
+                    .unwrap_or(1.0);
+                (
+                    m.spec.frequency_hz,
+                    w,
+                    m.coefficients.gain_im,
+                    m.spec.decay_seconds,
+                )
+            })
+            .collect()
+    }
+
     pub fn contact_prediction(&mut self, sample_rate: u32) -> ContactPrediction {
         if !self.prepared {
             self.prepare_sample(sample_rate);

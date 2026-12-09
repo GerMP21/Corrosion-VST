@@ -11,7 +11,11 @@ covers: {"modes": {"note": ["Drone"]}}
 
 ## Notas sostenidas
 
-Drone pone en bucle el [MSEG](/wiki/es/exciters/envelopes/#mseg-fricción) de fricción entre sus etapas de caída y sustain mientras la tecla está pulsada, diga lo que diga su propio ajuste de **Loop**. Así que un arco, un raspador, una amoladora, un arrastre o un Tension Rise siguen trabajando el metal hasta que sueltas, y entonces suena su release.
+Drone pone en bucle el [MSEG](/wiki/es/exciters/envelopes/#mseg-fricción) de fricción entre sus etapas de caída y sustain mientras la tecla está pulsada, diga lo que diga su propio ajuste de **Loop**, Ping-Pong incluido: en Drone el bucle siempre es Forward. Así que un arco, un raspador, una amoladora, un arrastre o un Tension Rise siguen trabajando el metal hasta que sueltas, y entonces suena su release.
+
+¿Por qué un bucle y no quedarse sin más en el sustain? Porque un empuje constante es un empuje sin gracia. Un arco que se apoya en el metal con una fuerza perfectamente pareja acaba asentándose en un agarre que apenas lo mueve, y el drone se hunde: más de 10 dB en **Drones → Bowed Beam Drone**. Cada vez que el bucle da la vuelta, la fuerza vuelve a subir a su máximo y la Decay empuja de nuevo, así que el excitador sigue agarrando y el metal sigue cantando.
+
+Esa subida no es un salto, sino una rampa rápida de 2 ms. Si la fuerza pasara del nivel de sustain al máximo de una muestra a otra, el objeto resonaría con ese borde como con un golpecito de martillo, y oirías un pequeño clic en cada pulso. El pulso conserva su ritmo y su profundidad; solo desaparece el borde. La rampa alarga cada ciclo 2 ms, demasiado poco para cambiar el ritmo. Ping-Pong no tiene esa subida rápida: sube tan despacio como baja, y por eso puede ahogar un arco fuera de Drone ([modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle)).
 
 Las otras familias no cambian: los excitadores de golpe siguen golpeando una vez y dejando sonar, y los especiales ya se quedan en su sustain mientras la tecla está pulsada.
 
@@ -23,4 +27,6 @@ El chasquido al soltar también aplica aquí: soltar un drone largo puede hacer 
 - **Texturas sostenidas:** amolado, raspado, metal con arco que tiene que durar exactamente lo que la nota en tu DAW.
 - **Tocar en directo** con pedal de sustain: mantén el pedal y los drones se mantienen con él.
 
-**Consejo:** la forma del MSEG se convierte en el movimiento del drone. El bucle repite la etapa **Decay**, así que el drone pulsa al ritmo de la Decay: una Decay larga da un pulso lento, que respira, y una corta un latido rápido.
+**Consejo:** la forma del MSEG se convierte en el movimiento del drone. El bucle repite la etapa **Decay**, así que el drone pulsa al ritmo de la Decay: una Decay larga da un pulso lento, que respira, y una corta un latido rápido. La profundidad del pulso es la distancia entre el máximo y el **Sustain**: sube **Vel To Peak** o baja **Sustain** para un latido más marcado, y acércalos para un fondo más tranquilo.
+
+**¿Quieres que cada pulso tenga más filo?** No lo busques en el reinicio, que siempre es la misma rampa suave de 2 ms. Moldea la Decay. Sube **Curve** (en los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/#curve)) por encima del centro y cada Decay cae deprisa justo después de su máximo, así que cada pulso pasa de ser un apoyo lento a un empujón corto. Una Decay corta y mucha distancia entre el máximo y el Sustain lo vuelven aún más insistente. El efecto de Curve es moderado: no convierte el drone en un staccato.

@@ -97,7 +97,7 @@ A voice copies most parameters into a `VoiceControls` snapshot at note-on, so a 
 | **Both** | Quality Mode: the clipper's oversampling changes at once; the mode count (Eco 0.5×, Normal 1×, High 1.5×, Render 2×) is taken at note-on into `VoiceControls::mode_count_scale` |
 | **Editor only** | UI Scale |
 
-The Gesture Modifiers (Env Amount, Velocity To Peak, Global Time Scale, Velocity To Level, Velocity To Time, Curve Tension) and the MSEG parameters only configure the friction MSEG; Hit exciters use Attack and Release, Specialty exciters Attack, Decay, Sustain and Release ([Envelopes and Modulation](Envelopes-and-Modulation)). The macro routing is tabled on [Signal Chain](Signal-Chain#macros-where-they-enter-the-chain).
+The MSEG parameters only configure the friction MSEG; Hit exciters use Attack and Release, Specialty exciters Attack, Decay, Sustain and Release. The Gesture Modifiers (Env Amount, Velocity To Peak, Global Time Scale, Velocity To Level, Velocity To Time, Curve Tension) shape all three envelopes ([Envelopes and Modulation](Envelopes-and-Modulation)). The macro routing is tabled on [Signal Chain](Signal-Chain#macros-where-they-enter-the-chain).
 
 ## Persisted state that is not a parameter
 
@@ -106,6 +106,7 @@ The Gesture Modifiers (Env Amount, Velocity To Peak, Global Time Scale, Velocity
 | `editor_state` | `#[persist = "editor-state"]`, `gui` feature only | `Arc<EguiState>` | The window size, default 810×630 (75 % of the 1080×840 base). |
 | `kit` | `#[persist = "kit"]` | `Arc<RwLock<KitState>>` | Kit mode's pads, saved with the project; touched only off the audio thread. |
 | `position_wander_full_range` | `#[persist = "position-wander-full-range"]` | `Arc<AtomicBool>` | Always `true`: marks the state's Pos Wander values as on the half-value-depth scale. State without it is from before and is doubled on restore (`migrate_host_position_wander`). |
+| `gesture_modifiers_all_families` | `#[persist = "gesture-modifiers-all-families"]` | `Arc<AtomicBool>` | Always `true`: marks the state as from after the Gesture Modifiers reached the Hit and Specialty envelopes. State without it, with a Hit or Specialty exciter (or such kit pads), gets the modifiers' neutral values on restore (`migrate_host_gesture_modifiers`). |
 | `kit_table` | none (not saved) | `Arc<KitTable>` | The audio thread's lock-free copy of the pads, rebuilt from `kit` in `initialize`. See [Kit Mode](Kit-Mode). |
 
 ## Enums and their integers
@@ -125,7 +126,8 @@ Integer parameters map to enums with `from_int` / `to_int`. Out-of-range integer
 
 - `ExciterType::family()` groups the exciters: Hit (2–8), Friction (1, 9–12), Specialty (13–16). The family picks the force envelope.
 - The exciter IDs are not in the editor's order: `exciter_model_items()` lists Hand Strike first and Bow after Metal Chain. IDs are what presets and projects store; never renumber them.
-- Drone mode forces the MSEG to loop stages 3 → 4 (Forward) at note-on, so friction exciters sustain; other families are unchanged.
+- Drone mode forces the MSEG to loop stages 3 → 4 (Forward) at note-on, so a held friction note pulses at the MSEG Decay's rate instead of sitting at a constant Sustain ([Envelopes and Modulation](Envelopes-and-Modulation#drone-mode)); other families are unchanged.
+- Loop Mode, Loop Start Stage and Loop End Stage configure the friction MSEG only. Start and End number the stages (0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release; 0 acts as 1 and 5 as 4), and the loop region is the stages from Start up to the one before End; Start ≥ End is no loop. With the note held, Forward goes back to Start each time it reaches End, gliding to Start's level over 2 ms; PingPong turns back there instead, plays the region backward down to Start, then forward again, and never jumps ([Envelopes and Modulation](Envelopes-and-Modulation#looping)). Both read the same Start and End.
 
 ## Parameter reference
 
@@ -144,9 +146,9 @@ Ranges and defaults as the code builds them (the user Wiki's `web/guide/src/data
 | `rust` | Rust | 0..5 | 0 | N |
 | `damage` | Damage | 0..10 | 0 | N |
 | `drive` | Drive | 0..5 | 0 | B |
-| `output` | Output | 0..+40 dB | 0 dB | B |
+| `output` | Output | 0..+40 dB | +20 dB | B |
 | `width` | Width | −2..3 | 0.5 | B |
-| `body` | Body | 0..5 | 2.62 | B |
+| `body` | Body | 0..5 | 0 | B |
 | `ui_scale` | UI Scale | 0..20 | 1 (75 %) | editor |
 | `macro_mass`, `macro_corrosion`, `macro_violence`, `macro_brightness` | Mass, Corrosion, Violence, Macro Brightness | 0..1 | 0.5 | see the macro table |
 

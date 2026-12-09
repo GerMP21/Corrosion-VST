@@ -9,7 +9,7 @@ import Data from '../../../../components/Data.astro';
 
 La envolvente de fuerza da forma a lo fuerte que empuja el excitador a lo largo de una nota. Merece la pena pararse aquí, porque no es una envolvente de volumen como en la mayoría de los sintetizadores. Cambia la fuerza que *entra* en el objeto, y el objeto sigue sonando cuando la fuerza ya no está, igual que un platillo sigue sonando cuando la baqueta ya se ha ido. Cada [familia](/wiki/es/exciters/#familias) tiene su envolvente, y el panel bajo **MODEL TYPE** muestra la del excitador actual.
 
-**Pruébalo:** carga **Drones → Grinding Beam**, pon **Loop** en **Forward** y mantén una nota: la caída empieza una y otra vez, y el desbaste late.
+**Pruébalo:** carga **Drones → Grinding Beam** y mantén una nota: la caída empieza una y otra vez, y el desbaste late unas tres veces por segundo. Es [Drone](/wiki/es/note-modes/drone/), que pone la envolvente en bucle por ti. Pon **NOTE MODE** en **Tonal** y vuelve a mantenerla: la fuerza se queda en el Sustain, y el desbaste sigue, pero sin pulso. Pon **Loop** en **Forward** y el pulso vuelve.
 
 ## Envolvente AD (golpeados)
 
@@ -17,6 +17,8 @@ Los excitadores golpeados usan dos controles, **Attack** y **Release**. Al empez
 
 - **Attack** es corto por defecto, así que el contacto llega de inmediato. Un Attack largo hace el golpe más suave y mucho más débil, porque el excitador ya rebotó antes de que la fuerza llegue a su máximo.
 - **Release** fija cuánto dura la fuerza después del máximo. En la mayoría de los golpes el contacto termina mucho antes, así que importa sobre todo en los excitadores que siguen tocando, como Wire Brush y Metal Chain.
+
+Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) también dan forma a esta envolvente: **Vel To Peak** fija el nivel al que llega el Attack, **Global Time** y **Vel To Time** su velocidad, **Vel To Level** cuánto la escala la velocidad de pulsación y **Curve** la forma de la caída (y la del ataque, por encima del centro). Como el golpe cae durante el Attack, cambian sobre todo lo fuerte que se golpea la nota. **Env Amount** por debajo de 1 añade un empuje constante que se queda sobre el objeto mientras mantienes la tecla y se apaga con el **Release** al soltarla.
 
 <Clips param="env_attack" />
 <Clips param="env_release" />
@@ -32,7 +34,7 @@ Los excitadores de fricción usan una envolvente de seis etapas, el MSEG:
 5. **Sustain:** se mantiene ahí mientras la tecla esté pulsada.
 6. **Release:** al soltar la tecla, se apaga durante **Release**.
 
-Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) escalan esta envolvente: su cantidad total, su máximo, su velocidad, cómo la cambia la velocidad de pulsación y la forma de sus tramos.
+Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) dan forma a esta envolvente, igual que a las otras dos: cuánto de ella llega a la fuerza, su máximo, su velocidad, cómo la cambia la velocidad de pulsación y la forma de sus tramos.
 
 **Chasquido al soltar.** Un Bow, un Stiff Point Scrape o un Corrugated Drag sostenidos sacan al objeto de su posición de reposo. Cuando la fuerza desaparece de golpe, el objeto vuelve de un salto y resuena, y la cola puede sonar más fuerte que la nota sostenida: con Corrugated Drag sobre un Plate y el **Release** por defecto de <Data param="mseg_release" field="default" /> s, el medio segundo después de soltar suena unos 15 dB más fuerte. Un **Release** de medio segundo o más suelta el objeto con suavidad. Se mantiene como una característica; consulta [Solución de problemas](/wiki/es/troubleshooting/).
 
@@ -42,19 +44,32 @@ Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) escalan esta 
 
 ## Modos de bucle
 
-El MSEG puede repetir una parte de sí mismo mientras mantienes la tecla. **Loop** elige el modo, y **Start** y **End** eligen las etapas, numeradas de 0 (Onset) a 5 (Release).
+El MSEG puede repetir una parte de sí mismo mientras mantienes la tecla. **Loop** elige el modo, y **Start** y **End** eligen las etapas, numeradas de 0 (Onset) a 5 (Release). Solo pueden repetirse las de en medio, así que 0 cuenta como 1 y 5 como 4. Si Start no está antes que End, no hay bucle, elijas el modo que elijas. En [Drone](/wiki/es/note-modes/drone/) el bucle es siempre Forward de 3 a 4, digan lo que digan estos tres controles.
 
 - **Off:** la envolvente suena una vez y se queda en Sustain.
-- **Forward:** cada vez que la envolvente llega a la etapa **End**, salta de vuelta a la etapa **Start**. La etapa End en sí no suena. Solo pueden repetirse las etapas 1 a 4 (de Attack a Sustain); 0 y 5 se llevan a ese rango. Con los valores por defecto, Start 3 y End 4, se repite el Decay y la nota late al ritmo del Decay. Si Start no está antes que End, no hay bucle.
-- **Ping-Pong:** por ahora es igual que Forward de la etapa 3 a la 4, digan lo que digan Start y End.
+- **Forward:** cada vez que la envolvente llega a la etapa **End**, vuelve a la etapa **Start** y la toca de nuevo desde el principio. La etapa End en sí no suena. Con los valores por defecto (Start en la Decay, End en el Sustain), se repite la Decay: la fuerza vuelve enseguida al máximo, baja apoyándose hasta el **Sustain** y vuelve a subir, un pulso en diente de sierra al ritmo de la Decay.
+- **Ping-Pong:** la envolvente toca las etapas desde **Start** hasta la anterior a **End**, luego da media vuelta y toca esas mismas etapas hacia atrás, hasta Start, y otra vez hacia delante, mientras mantengas la tecla. Hacia atrás, una etapa va de su nivel final a su nivel inicial en su propio tiempo, con su [curva](/wiki/es/exciters/gesture-modifiers/#curve) invertida, como el mismo trozo de cinta reproducido al revés. Los giros ocurren donde los niveles ya coinciden, así que Ping-Pong nunca salta y no necesita el deslizamiento del reinicio que verás más abajo. Con los valores por defecto, la Decay cae del máximo al **Sustain** y vuelve a subir en el mismo tiempo: un triángulo, una Decay por pendiente. Pon **Start** en 1 y **End** en 3 para otra forma. Ahora se mece entre el Attack y el Hold: sube desde **Onset Lvl** hasta el máximo, descansa un instante ahí y vuelve a bajar, sin llegar nunca a la Decay ni al Sustain mientras mantengas la tecla.
 
-Al soltar la tecla siempre se sale del bucle y suena el Release.
+**Ping-Pong puede ahogar un arco.** La subida rápida de Forward hasta el máximo es algo más que una forma: es un empujón que hace que el arco vuelva a agarrar el metal. Ping-Pong sube tan despacio como baja, y en esa subida suave el arco se desliza hacia un agarre flojo y pierde mordiente, que es lo que le pasaría a [Drone](/wiki/es/note-modes/drone/#notas-sostenidas) sin su bucle. Medido en el patch por defecto con Bow, en C4: Ping-Pong de 3 a 4 suena unos 17 dB más bajo que Forward, más o menos como con el bucle apagado, y el nivel da tumbos en vez de latir. Corrugated Drag pierde más o menos lo mismo. Heavy Grinding, Stiff Point Scrape y Tension Rise no dependen del empujón: en el patch por defecto mantuvieron su nivel con Off, Forward y Ping-Pong por igual. El ahogo se oye en los clips de abajo, donde Ping-Pong queda casi tan bajo como Off.
+
+Si un patch de arco o de arrastre con Ping-Pong se queda bajo:
+
+- **¿Quieres un pulso con pegada?** Eso es cosa de Forward. Vuelve a él y el arco agarra de nuevo.
+- **¿Quieres Ping-Pong de todos modos?** Usa el vaivén entre Attack y Hold de arriba, y deja el Attack corto. La fuerza cae casi a cero y el arco vuelve a agarrar en cada ciclo, así que el patch por defecto suena unos 2 dB más fuerte que con Forward, como un aleteo rápido. Cuanto más lenta la subida, más se ahoga: con un tercio de segundo suena más de 20 dB más bajo que con la subida corta. Con Corrugated Drag funciona igual.
+- **Una Decay mucho más corta ayuda,** porque la subida también se acorta. Cincuenta milisegundos en lugar de <Data param="mseg_decay" field="default" /> s recuperan unos 13 dB, aunque se queda unos 4 dB por debajo del Forward por defecto.
+- **Apretar más ayuda menos de lo que crees:** **Bow Pressure** al máximo solo recupera más o menos una cuarta parte de lo perdido, y ni mover el **Sustain** ni empezar el bucle una etapa antes te devuelve más de un dB.
+
+**El reinicio de Forward se desliza.** Cuando el bucle Forward vuelve atrás, la fuerza casi siempre tiene que cambiar de nivel: con los valores por defecto está en el Sustain, y la Decay empieza desde el máximo. En lugar de saltar hasta allí de una muestra a otra, se desliza en línea recta durante 2 ms, y luego la etapa sigue como siempre. El salto ponía un pequeño clic en cada pulso, porque el objeto resuena con cualquier borde brusco de la fuerza igual que con un mazazo. El deslizamiento conserva el ritmo y la profundidad del pulso y solo le quita el borde; cada ciclo dura 2 ms más, algo que no notarás en el ritmo. Va hacia donde empiece la etapa Start: el máximo para Hold o Decay, **Onset Lvl** para Attack. Si la fuerza ya está en ese nivel, no hay nada que deslizar y el bucle sigue sin más. Ping-Pong no necesita el deslizamiento, porque nunca vuelve atrás: da media vuelta.
+
+Al soltar la tecla siempre se sale del bucle y suena el Release, aunque sea a mitad de un deslizamiento o en el camino de vuelta de Ping-Pong: el Release empieza desde donde haya llegado la fuerza, así que ahí tampoco hay salto.
 
 <Clips param="loop_mode" />
 
 ## Envolvente ADSR (especiales)
 
-Los excitadores especiales usan un ADSR clásico: la fuerza sube durante **Attack**, cae durante **Decay** hasta el nivel de **Sustain**, se mantiene ahí mientras la tecla esté pulsada y se apaga durante **Release** al soltarla. Pneumatic Jet, Electromagnetic Hum y Particle Rain suenan mientras dura su fuerza; Tension Snap da un chasquido por nota.
+Los excitadores especiales usan un ADSR clásico: la fuerza sube durante **Attack**, cae durante **Decay** hasta el nivel de **Sustain**, se mantiene ahí mientras la tecla esté pulsada y se apaga durante **Release** al soltarla. Pneumatic Jet, Electromagnetic Hum y Particle Rain suenan mientras dura su fuerza; Tension Snap da un chasquido por nota. Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) también le dan forma: el máximo al que llega el Attack, la velocidad de cada etapa, lo que pinta la velocidad de pulsación en el nivel y los tiempos, la curva de los tramos y, con **Env Amount** por debajo de 1, un empuje constante por debajo de todo.
+
+En esta envolvente **Vel To Peak** fija cuánto se pasa el Attack del **Sustain**: en 0 se para en el Sustain, así que no queda Decay que oír; en 1 sube hasta arriba; el valor por defecto, 0.5, se queda a medio camino (0.85 con el Sustain por defecto de 0.7). Si **Decay** parece no hacer nada, la culpa es de esa distancia: sube Vel To Peak o baja el Sustain y la caída vuelve.
 
 **Release** es lo que tarda la fuerza en llegar a cero desde donde estuviera cuando soltaste la tecla. Suelta a mitad del Attack o en plena Decay y la fuerza tarda exactamente **Release** en apagarse, ni más ni menos. Por eso **Sustain** a <Data param="env_sustain" field="min" /> es un ajuste muy práctico: la Decay da forma a toda la nota, como un soplo de aire o una ráfaga de zumbido, y si sueltas antes de que acabe, lo que queda se apaga durante **Release**. Después el objeto sigue resonando por su cuenta, como siempre.
 
@@ -68,3 +83,5 @@ Los excitadores especiales usan un ADSR clásico: la fuerza sube durante **Attac
 - **Una nota que suena demasiado no es un problema de envolvente.** Acortar la fuerza no para el objeto; usa la amortiguación del objeto, **Rust** o **Sludge**.
 - **Para pads con arco,** un **Attack** lento y un **Release** de medio segundo o más dan las entradas y salidas más suaves, y el release largo además doma el chasquido al soltar.
 - **Para fricción rítmica,** pon el MSEG en bucle: una amoladora en bucle ya es medio groove.
+- **Para una subida y una bajada parejas en una amoladora, un raspador o Tension Rise,** prueba Ping-Pong: la fuerza sube al mismo ritmo que baja, sin reinicio, y esos excitadores mantienen su nivel. En un arco o un arrastre, quédate con Forward o con el vaivén corto entre Attack y Hold de arriba.
+- **Para un acento más duro en cada pulso,** moldea la Decay, no el reinicio: su deslizamiento es siempre el mismo. Abre la distancia entre el máximo y el **Sustain** con **Vel To Peak** y **Sustain**, y sube [**Curve**](/wiki/es/exciters/gesture-modifiers/#curve) por encima del centro para que la fuerza caiga deprisa justo después de cada máximo. El pulso pasa de apoyarse a empujar: más firme, pero sin clic.

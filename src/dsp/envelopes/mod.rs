@@ -53,10 +53,34 @@ pub struct MSEG {
     velocity_scale: f32,
     env_amount: f32,
 
+    /// Length of the glide a loop restart takes from the current level to
+    /// the restart stage's start level, in seconds (`LOOP_RESTART_GLIDE`;
+    /// tests set 0 to compare with a jump).
+    restart_glide: f32,
+    /// Samples left in a running restart glide, its length, and its ends.
+    glide_left: u32,
+    glide_len: u32,
+    glide_from: f32,
+    glide_to: f32,
+    /// Ping-Pong: the loop region is playing backward.
+    loop_backward: bool,
+
+    /// Test-only: Env Amount as the old output gain instead of the blend,
+    /// to prove Env Amount 1 renders as before.
+    #[cfg(test)]
+    legacy_env_gain: bool,
+
     /// Most stage transitions resolved in a single sample since creation.
     #[cfg(test)]
     peak_transitions: usize,
 }
+
+/// How long a loop restart takes to reach the restart stage's start level,
+/// in seconds. A jump there was a one-sample step in the force (0.25 at the
+/// defaults, every pulse of a Drone note); 2 ms removes it without changing
+/// the pulse (chosen by ear, `decide-drone-loop-step`). A duration, so the
+/// same in seconds at every rate.
+pub(crate) const LOOP_RESTART_GLIDE: f32 = 0.002;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Individual envelope stages.
@@ -114,6 +138,14 @@ impl MSEG {
             dt: 1.0 / 48_000.0,
             velocity_scale: 1.0,
             env_amount: 1.0,
+            restart_glide: LOOP_RESTART_GLIDE,
+            glide_left: 0,
+            glide_len: 0,
+            glide_from: 0.0,
+            glide_to: 0.0,
+            loop_backward: false,
+            #[cfg(test)]
+            legacy_env_gain: false,
             #[cfg(test)]
             peak_transitions: 0,
         }
@@ -232,19 +264,26 @@ impl MSEG {
         self.stage_time = 0.0;
         self.velocity_scale = 0.5 + velocity * 0.5;
         self.current_level = 0.0;
+        self.glide_left = 0;
+        self.loop_backward = false;
     }
 
     /// Enter the release stage if the envelope is active.
     pub fn release(&mut self) {
         self.gate = false;
+        self.glide_left = 0;
+        self.loop_backward = false;
         if self.stage != Stage::Idle && self.stage != Stage::Release {
-            self.release_level = self.current_level;
+            // Release ramps from the shaped level, so the blend's flat share
+            // fades with the envelope instead of stepping away.
+            self.release_level = self.shaped(self.current_level);
             self.stage = Stage::Release;
             self.stage_time = 0.0;
         }
     }
 
-    /// Set the final output amount.
+    /// Set Env Amount, the envelope's depth: at 1 the output follows the
+    /// stages, at 0 it is a flat push (`shaped`).
     pub fn set_env_amount(&mut self, amount: f32) {
         self.env_amount = amount.clamp(0.0, 1.0);
     }
@@ -257,8 +296,17 @@ impl MSEG {
     /// here instead of spinning.
     const MAX_TRANSITIONS: usize = 8;
 
+    /// Test-only: the restart glide in seconds (0 restores the old jump).
+    #[cfg(test)]
+    pub(crate) fn set_restart_glide(&mut self, seconds: f32) {
+        self.restart_glide = seconds;
+    }
+
     /// Process one sample and return the envelope level.
     pub fn process_sample(&mut self) -> f32 {
+        if self.glide_left > 0 {
+            return self.glide_sample();
+        }
         let dt = self.dt;
         let time_scale =
             self.global_time_scale * (1.0 - self.velocity_to_time * (1.0 - self.velocity_scale));
@@ -282,6 +330,12 @@ impl MSEG {
             self.advance_stage();
             self.stage_time = step;
             transitions += 1;
+            if self.glide_left > 0 {
+                // A loop restart glides to the restart stage's start level;
+                // the stage runs from 0 once the glide is over.
+                self.stage_time = 0.0;
+                return self.glide_sample();
+            }
         }
         #[cfg(test)]
         {
@@ -301,7 +355,12 @@ impl MSEG {
             Stage::Release => (self.l_end, self.t_release, self.c_release),
         };
 
-        let progress = (self.stage_time / stage_duration).clamp(0.0, 1.0);
+        let mut progress = (self.stage_time / stage_duration).clamp(0.0, 1.0);
+        if self.loop_backward {
+            // Ping-Pong's way back: the stage mirrored in time, from its end
+            // level to its start level.
+            progress = 1.0 - progress;
+        }
         let curved_progress = Self::apply_curve(progress, curve);
 
         let start_level = match self.stage {
@@ -319,15 +378,67 @@ impl MSEG {
         self.velocity_scaled(self.current_level)
     }
 
-    /// Apply velocity as a pure gain: `level · ((1 − vtl) + vtl · velocity_scale)`.
+    /// One sample of a restart glide: linear from `glide_from` to
+    /// `glide_to` over `glide_len` samples.
+    fn glide_sample(&mut self) -> f32 {
+        self.glide_left -= 1;
+        let t = 1.0 - self.glide_left as f32 / self.glide_len as f32;
+        self.current_level = self.glide_from + (self.glide_to - self.glide_from) * t;
+        self.velocity_scaled(self.current_level)
+    }
+
+    /// The level stage `stage` starts from.
+    fn stage_start_level(&self, stage: Stage) -> f32 {
+        match stage {
+            Stage::Onset | Stage::Idle => 0.0,
+            Stage::Attack => self.l_onset,
+            Stage::Hold | Stage::Decay => self.l_peak,
+            Stage::Sustain => self.l_sustain,
+            Stage::Release => self.release_level,
+        }
+    }
+
+    /// Shape `level` by Env Amount, then apply velocity as a pure gain:
+    /// `shaped · ((1 − vtl) + vtl · velocity_scale)`.
     ///
-    /// A zero level stays silent at any velocity. The previous formula,
-    /// `0.5 + (level − 0.5)·velocity_scale·vtl + level·(1 − vtl)`, left a
-    /// floor under low-velocity notes and stepped to 0 when Release ended
-    /// (review C4).
+    /// At Env Amount 1 a zero level stays silent at any velocity. The
+    /// previous velocity formula, `0.5 + (level − 0.5)·velocity_scale·vtl +
+    /// level·(1 − vtl)`, left a floor under low-velocity notes and stepped
+    /// to 0 when Release ended (review C4). Release and Idle use `level` as
+    /// it is: Release ramps from the shaped level stored at note-off.
     fn velocity_scaled(&self, level: f32) -> f32 {
         let gain = (1.0 - self.velocity_to_level) + self.velocity_to_level * self.velocity_scale;
-        (level * gain).clamp(0.0, 1.0) * self.env_amount
+        #[cfg(test)]
+        if self.legacy_env_gain {
+            return (level * gain).clamp(0.0, 1.0) * self.env_amount;
+        }
+        let shaped = match self.stage {
+            Stage::Release | Stage::Idle => level,
+            _ => self.shaped(level),
+        };
+        (shaped * gain).clamp(0.0, 1.0)
+    }
+
+    /// Env Amount's blend of a stage level with a flat gate: the envelope at
+    /// Env Amount 1 (exactly `level`), a steady push at 0.
+    fn shaped(&self, level: f32) -> f32 {
+        #[cfg(test)]
+        if self.legacy_env_gain {
+            return level;
+        }
+        let a = self.env_amount;
+        a * level + (1.0 - a) * self.flat_gate()
+    }
+
+    /// The flat gate Env Amount blends toward: it rises with the Onset stage
+    /// (so a flat push doesn't start with a step), then stays at 1 while the
+    /// key is held.
+    fn flat_gate(&self) -> f32 {
+        match self.stage {
+            Stage::Idle => 0.0,
+            Stage::Onset if self.t_onset > 0.0 => (self.stage_time / self.t_onset).clamp(0.0, 1.0),
+            _ => 1.0,
+        }
     }
 
     /// Whether the current stage has run its course and should hand over.
@@ -345,6 +456,25 @@ impl MSEG {
 
     fn advance_stage(&mut self) {
         self.stage_time = 0.0;
+        if self.loop_mode == LoopMode::PingPong && self.gate {
+            if let Some((start, end)) = self.loop_region() {
+                if self.loop_backward {
+                    // Walk back to the start stage, then turn forward and
+                    // play it again; each turn meets the level it left.
+                    if self.stage == start {
+                        self.loop_backward = false;
+                    } else {
+                        self.stage = Self::previous_stage(self.stage);
+                    }
+                    return;
+                }
+                if Self::next_stage(self.stage) == end {
+                    // Reaching the end stage turns back into the last stage.
+                    self.loop_backward = true;
+                    return;
+                }
+            }
+        }
         let next = match self.stage {
             Stage::Onset => Stage::Attack,
             Stage::Attack => Stage::Hold,
@@ -363,7 +493,17 @@ impl MSEG {
         }
         // Reaching the loop end stage with the gate held restarts the loop.
         self.stage = match self.loop_region() {
-            Some((start, end)) if self.gate && next == end => start,
+            Some((start, end)) if self.gate && next == end => {
+                let to = self.stage_start_level(start);
+                let len = (self.restart_glide / self.dt).round() as u32;
+                if len > 0 && to != self.current_level {
+                    self.glide_from = self.current_level;
+                    self.glide_to = to;
+                    self.glide_len = len;
+                    self.glide_left = len;
+                }
+                start
+            }
             _ => next,
         };
     }
@@ -375,14 +515,35 @@ impl MSEG {
     fn loop_region(&self) -> Option<(Stage, Stage)> {
         let (start, end) = match self.loop_mode {
             LoopMode::Off => return None,
-            // PingPong is still partial: it always loops Decay → Sustain.
-            LoopMode::PingPong => (3, 4),
-            LoopMode::Forward => (
+            LoopMode::Forward | LoopMode::PingPong => (
                 self.loop_start_stage.clamp(1, 4),
                 self.loop_end_stage.clamp(1, 4),
             ),
         };
         (start < end).then(|| (Self::loop_stage(start), Self::loop_stage(end)))
+    }
+
+    /// The stage after `stage` while the gate is held (Decay hands over to
+    /// Sustain).
+    fn next_stage(stage: Stage) -> Stage {
+        match stage {
+            Stage::Onset => Stage::Attack,
+            Stage::Attack => Stage::Hold,
+            Stage::Hold => Stage::Decay,
+            Stage::Decay | Stage::Sustain => Stage::Sustain,
+            Stage::Release | Stage::Idle => Stage::Idle,
+        }
+    }
+
+    /// The stage before `stage` inside a loop region (Attack is the first
+    /// stage a region can hold).
+    fn previous_stage(stage: Stage) -> Stage {
+        match stage {
+            Stage::Hold => Stage::Attack,
+            Stage::Decay => Stage::Hold,
+            Stage::Sustain => Stage::Decay,
+            other => other,
+        }
     }
 
     fn loop_stage(index: u8) -> Stage {
@@ -394,8 +555,10 @@ impl MSEG {
         }
     }
 
-    /// Apply a curve tension to linear progress.
-    fn apply_curve(t: f32, curve: f32) -> f32 {
+    /// Apply a curve tension to linear progress. Shared with the Hit and
+    /// Specialty envelopes, which Curve bends the same way
+    /// (`scope-gesture-modifiers`).
+    pub(crate) fn apply_curve(t: f32, curve: f32) -> f32 {
         if curve.abs() < 0.001 {
             return t;
         }
@@ -474,7 +637,13 @@ mod tests {
     /// Re-captured again when Release started ramping from the current level
     /// instead of the sustain level: only the looping cases changed, since
     /// they release mid-Decay; loop Off releases from Sustain and kept its
-    /// hash.
+    /// hash. Re-captured for `decide-drone-loop-step`, when a loop restart
+    /// started gliding to the peak over `LOOP_RESTART_GLIDE` (2 ms) instead
+    /// of jumping: every looping case changed (the scrape envelope loops
+    /// too); loop Off kept its hash. Re-captured for `mseg-pingpong-loop`,
+    /// when Ping-Pong started playing its region forward and backward: only
+    /// the `pingpong` row changed (the Off, Forward and scrape rows prove the
+    /// other modes are untouched).
     ///
     /// Linux only: `powf` comes from the platform's libm, and Windows and
     /// macOS round it differently (`extend-ci-windows-linux-macos`, CI
@@ -498,10 +667,10 @@ mod tests {
         ];
         let golden = [
             0x6545_734c_fe98_dcb4_u64,
-            0xd903_68da_df52_8eb3,
-            0x67c9_5244_0a15_cb77,
-            0xdb6d_60e5_9cfa_29e9,
-            0xd903_68da_df52_8eb3,
+            0xabbc_8e4a_20c9_eaa9,
+            0xbfd9_63fc_3663_580e,
+            0x46e6_69a5_9149_01a0,
+            0xd8d3_a371_45de_7846,
         ];
         for ((name, mseg, velocity), expected) in cases.into_iter().zip(golden) {
             assert_eq!(
@@ -597,7 +766,8 @@ mod tests {
     }
 
     /// At velocity 1.0 the gain is exactly 1 for any `velocity_to_level`,
-    /// so the output is the stage level times `env_amount`.
+    /// so after Onset the held output is `env_amount · level + (1 −
+    /// env_amount)`, and Release ramps the level from there.
     #[test]
     fn full_velocity_gives_the_stage_level() {
         for vtl in [0.0, 0.3, 0.7, 1.0] {
@@ -611,12 +781,89 @@ mod tests {
                     mseg.release();
                 }
                 let out = mseg.process_sample();
-                let expected = if mseg.stage() == Stage::Idle {
-                    0.0
-                } else {
-                    mseg.current_level() * 0.8
+                let level = mseg.current_level();
+                let expected = match mseg.stage() {
+                    Stage::Onset => continue,
+                    Stage::Idle => 0.0,
+                    Stage::Release => level,
+                    _ => 0.8 * level + (1.0 - 0.8),
                 };
                 assert_eq!(out, expected, "vtl {vtl}, sample {i}");
+            }
+        }
+    }
+
+    /// "Flat share at zero level": with a zero sustain level, the held
+    /// output is the flat share `1 − env_amount`.
+    #[test]
+    fn flat_share_at_zero_level() {
+        let mut mseg = MSEG::new();
+        mseg.set_stage_levels(0.1, 1.0, 0.0, 0.0);
+        mseg.set_velocity_response(0.0, 0.0);
+        mseg.set_env_amount(0.25);
+        let mut mseg = held_into_sustain(mseg, 0.3);
+        for _ in 0..4_800 {
+            assert_eq!(mseg.process_sample(), 0.75);
+        }
+    }
+
+    /// "Env Amount 0 plays a flat push": the held output rises with Onset,
+    /// stays at the velocity gain, and fades over Release without a step.
+    #[test]
+    fn env_amount_zero_is_a_flat_push() {
+        let mut mseg = MSEG::new();
+        mseg.set_velocity_response(0.0, 0.0);
+        mseg.set_env_amount(0.0);
+        mseg.set_sample_rate(48_000.0);
+        mseg.trigger(0.8);
+        let mut prev = 0.0f32;
+        for i in 0..96_000 {
+            let x = mseg.process_sample();
+            if mseg.stage() == Stage::Onset {
+                assert!(x >= prev && x <= 1.0, "onset sample {i}: {x}");
+            } else {
+                assert_eq!(x, 1.0, "held sample {i} in {:?}", mseg.stage());
+            }
+            prev = x;
+        }
+        mseg.release();
+        let mut largest = 0.0f32;
+        let mut samples = 0;
+        while mseg.is_active() {
+            let x = mseg.process_sample();
+            largest = largest.max((x - prev).abs());
+            prev = x;
+            samples += 1;
+            assert!(samples <= 4_800 + 512, "still {:?}", mseg.stage());
+        }
+        assert_eq!(prev, 0.0);
+        assert!(largest <= 1.0 / 4_800.0 * 1.01, "release step {largest}");
+    }
+
+    /// Decision 2: at Env Amount 1 the blend renders exactly as the old
+    /// gain, for every loop mode, start and end, held and released.
+    #[test]
+    fn env_amount_one_matches_the_gain_law() {
+        for mode in [LoopMode::Off, LoopMode::Forward, LoopMode::PingPong] {
+            for start in 0..=5 {
+                for end in 0..=5 {
+                    let run = |legacy: bool| {
+                        let mut m = configured(mode, start, end);
+                        m.legacy_env_gain = legacy;
+                        m.set_env_amount(1.0);
+                        m.set_sample_rate(48_000.0);
+                        m.trigger(0.7);
+                        (0..72_000)
+                            .map(|i| {
+                                if i == 48_000 {
+                                    m.release();
+                                }
+                                m.process_sample().to_bits()
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                    assert!(run(false) == run(true), "{mode:?} {start}->{end}");
+                }
             }
         }
     }
@@ -633,13 +880,17 @@ mod tests {
 
     #[test]
     fn velocity_scales_level_multiplicatively() {
-        // velocity_scale = 0.5 + v/2, so full level at velocity 0 is half,
-        // then scaled by env_amount.
+        // velocity_scale = 0.5 + v/2, so full level at velocity 0 is half.
         let mut mseg = MSEG::new();
         mseg.set_stage_levels(0.1, 1.0, 1.0, 0.0);
+        let mut mseg = held_into_sustain(mseg, 0.0);
+        assert_eq!(mseg.process_sample(), 0.5);
+        // Env Amount blends before the velocity gain: (0.8·0.5 + 0.2)·0.5.
+        let mut mseg = MSEG::new();
+        mseg.set_stage_levels(0.1, 1.0, 0.5, 0.0);
         mseg.set_env_amount(0.8);
         let mut mseg = held_into_sustain(mseg, 0.0);
-        assert_eq!(mseg.process_sample(), 0.5 * 0.8);
+        assert!((mseg.process_sample() - 0.3).abs() < 1e-7);
     }
 
     #[test]
@@ -827,6 +1078,262 @@ mod tests {
                 mseg.peak_transitions
             );
         }
+    }
+
+    /// Largest one-sample change and the longest run of rising samples
+    /// between `from` and `to` (in samples) of `mseg`'s output.
+    fn step_and_rise(mseg: &mut MSEG, from: usize, to: usize) -> (f32, usize) {
+        let (mut prev, mut step, mut run, mut longest) = (0.0f32, 0.0f32, 0usize, 0usize);
+        for i in 0..to {
+            let x = mseg.process_sample();
+            if i > from {
+                step = step.max((x - prev).abs());
+                if x > prev {
+                    run += 1;
+                    longest = longest.max(run);
+                } else {
+                    run = 0;
+                }
+            }
+            prev = x;
+        }
+        (step, longest)
+    }
+
+    /// "A loop restart has no step": the default Forward 3 → 4 loop returns
+    /// from the sustain level to the peak over the glide, never in one
+    /// sample.
+    #[test]
+    fn loop_restart_glides_to_the_peak() {
+        let mut mseg = configured(LoopMode::Forward, 3, 4);
+        mseg.set_sample_rate(48_000.0);
+        mseg.trigger(1.0);
+        let (step, rise) = step_and_rise(&mut mseg, 24_000, 144_000);
+        let len = (LOOP_RESTART_GLIDE * 48_000.0).round() as usize;
+        assert!(
+            (96..=960).contains(&rise),
+            "the return to the peak took {rise} samples (2–20 ms is 96–960)"
+        );
+        assert_eq!(rise, len, "the rise is the glide");
+        let bound = (1.0 - 0.5) / len as f32 * 1.0001;
+        assert!(step <= bound, "largest step {step} (bound {bound})");
+    }
+
+    #[test]
+    fn the_restart_glide_lasts_the_same_time_at_every_rate() {
+        for rate in [44_100.0f32, 48_000.0, 96_000.0, 192_000.0] {
+            let mut mseg = configured(LoopMode::Forward, 3, 4);
+            mseg.set_sample_rate(rate);
+            mseg.trigger(1.0);
+            let (_, rise) = step_and_rise(&mut mseg, (rate * 0.5) as usize, (rate * 2.0) as usize);
+            let expected = (LOOP_RESTART_GLIDE * rate).round() as usize;
+            assert_eq!(rise, expected, "{rate} Hz");
+        }
+    }
+
+    /// "Release during a glide": Release starts where the glide is, with no
+    /// step, and the envelope still ends on time.
+    #[test]
+    fn release_during_a_glide_starts_from_the_glide_level() {
+        let mut mseg = configured(LoopMode::Forward, 3, 4);
+        mseg.set_sample_rate(48_000.0);
+        mseg.trigger(1.0);
+        let mut prev = 0.0;
+        for _ in 0..96_000 {
+            prev = mseg.process_sample();
+        }
+        // Run to the middle of the next restart glide.
+        let mut guard = 0;
+        while !(mseg.glide_left > 0 && mseg.glide_left <= mseg.glide_len / 2) {
+            prev = mseg.process_sample();
+            guard += 1;
+            assert!(guard < 96_000, "no restart glide within 2 s");
+        }
+        let level = mseg.current_level();
+        assert!(level > 0.5 && level < 1.0, "mid-glide level {level}");
+        mseg.release();
+        let after = mseg.process_sample();
+        assert!(
+            (after - prev).abs() < 0.01,
+            "release stepped from {prev} to {after}"
+        );
+        // Release time 0.1 s plus one 512-sample buffer.
+        for _ in 0..(4_800 + 512) {
+            mseg.process_sample();
+        }
+        assert!(!mseg.is_active(), "still {:?}", mseg.stage());
+    }
+
+    /// "Loops without a level change": a restart whose start level is the
+    /// current level renders exactly as a jump did.
+    #[test]
+    fn a_restart_without_a_level_change_is_unchanged() {
+        let flat = || {
+            let mut m = configured(LoopMode::Forward, 3, 4);
+            m.set_stage_levels(0.1, 0.6, 0.6, 0.0);
+            m
+        };
+        let mut jump = flat();
+        jump.set_restart_glide(0.0);
+        assert_eq!(
+            output_hash(flat(), 0.8, 3.0, 1.0),
+            output_hash(jump, 0.8, 3.0, 1.0)
+        );
+    }
+
+    /// Largest one-sample change of `mseg` from sample `from` to `to`.
+    fn largest_step(mseg: &mut MSEG, from: usize, to: usize) -> f32 {
+        let mut prev = 0.0f32;
+        let mut step = 0.0f32;
+        for i in 0..to {
+            let x = mseg.process_sample();
+            if i > from {
+                step = step.max((x - prev).abs());
+            }
+            prev = x;
+        }
+        step
+    }
+
+    /// Ping-Pong 3 → 4 with peak 1, sustain 0.5 and a linear 0.3 s Decay.
+    fn linear_pingpong(start: u8, end: u8) -> MSEG {
+        let mut m = configured(LoopMode::PingPong, start, end);
+        m.set_stage_levels(0.1, 1.0, 0.5, 0.0);
+        m.set_curves(0.0, 0.0, 0.0, 0.0);
+        m.set_sample_rate(48_000.0);
+        m
+    }
+
+    /// "Default Ping-Pong is a triangle": after the first Decay the level
+    /// rises 0.5 → 1 over 0.3 s and falls back over 0.3 s, never stepping
+    /// more than one sample's slope.
+    #[test]
+    fn default_pingpong_is_a_triangle() {
+        let mut m = linear_pingpong(3, 4);
+        m.trigger(1.0);
+        let sr = 48_000.0f32;
+        // Onset 10 ms, Attack 50 ms, Hold 20 ms: the first Decay starts at
+        // 80 ms and ends at 380 ms.
+        let env: Vec<f32> = (0..(2.0 * sr) as usize)
+            .map(|_| m.process_sample())
+            .collect();
+        let slope = 0.5 / (0.3 * sr);
+        let from = (0.081 * sr) as usize;
+        let step = env[from..]
+            .windows(2)
+            .fold(0.0f32, |a, w| a.max((w[1] - w[0]).abs()));
+        assert!(
+            step <= slope * 1.01,
+            "largest step {step} (one sample's slope {slope})"
+        );
+        let at = |t: f32| env[(t * sr) as usize];
+        for (t, want) in [
+            (0.38, 0.5),
+            (0.53, 0.75),
+            (0.68, 1.0),
+            (0.83, 0.75),
+            (0.98, 0.5),
+            (1.28, 1.0),
+            (1.58, 0.5),
+        ] {
+            assert!(
+                (at(t) - want).abs() < 0.01,
+                "at {t} s: {} (want {want})",
+                at(t)
+            );
+        }
+    }
+
+    /// "Start and End are honoured": 1 → 3 plays Attack, Hold, Hold
+    /// backward, Attack backward, Attack, … and never enters Decay or
+    /// Sustain while held.
+    #[test]
+    fn pingpong_honours_start_and_end() {
+        let mut m = linear_pingpong(1, 3);
+        m.trigger(1.0);
+        let mut seen: Vec<(Stage, bool)> = Vec::new();
+        for _ in 0..96_000 {
+            m.process_sample();
+            let now = (m.stage(), m.loop_backward);
+            assert!(
+                !matches!(now.0, Stage::Decay | Stage::Sustain),
+                "entered {:?} while held",
+                now.0
+            );
+            if seen.last() != Some(&now) {
+                seen.push(now);
+            }
+        }
+        let expected = [
+            (Stage::Onset, false),
+            (Stage::Attack, false),
+            (Stage::Hold, false),
+            (Stage::Hold, true),
+            (Stage::Attack, true),
+            (Stage::Attack, false),
+            (Stage::Hold, false),
+            (Stage::Hold, true),
+        ];
+        assert_eq!(&seen[..expected.len()], &expected, "stage order");
+    }
+
+    /// "Ping-Pong differs from Forward": only Forward returns to the peak
+    /// through the restart glide.
+    #[test]
+    fn pingpong_differs_from_forward() {
+        let held = 0.8;
+        let pingpong = output_hash(configured(LoopMode::PingPong, 3, 4), held, 2.0, 0.5);
+        let forward = output_hash(configured(LoopMode::Forward, 3, 4), held, 2.0, 0.5);
+        assert_ne!(pingpong, forward);
+        let mut p = linear_pingpong(3, 4);
+        p.trigger(1.0);
+        let mut f = linear_pingpong(3, 4);
+        f.set_loop(LoopMode::Forward, 3, 4);
+        f.trigger(1.0);
+        let (ps, fs) = (
+            largest_step(&mut p, 3_900, 96_000),
+            largest_step(&mut f, 3_900, 96_000),
+        );
+        assert!(fs > 20.0 * ps, "Forward {fs} vs Ping-Pong {ps}");
+    }
+
+    /// "Degenerate Ping-Pong region": start after end is loop Off.
+    #[test]
+    fn degenerate_pingpong_matches_loop_off() {
+        assert_eq!(
+            output_hash(configured(LoopMode::PingPong, 3, 1), 0.8, 2.0, 0.5),
+            output_hash(configured(LoopMode::Off, 3, 1), 0.8, 2.0, 0.5)
+        );
+    }
+
+    /// "Release from a backward stage": Release starts from the current
+    /// level and ends on time.
+    #[test]
+    fn pingpong_releases_from_a_backward_stage() {
+        let mut m = linear_pingpong(3, 4);
+        m.trigger(1.0);
+        let mut prev = 0.0;
+        let mut guard = 0;
+        // Into the way back, then 0.1 s further.
+        while !m.loop_backward {
+            prev = m.process_sample();
+            guard += 1;
+            assert!(guard < 96_000, "never turned back");
+        }
+        for _ in 0..4_800 {
+            prev = m.process_sample();
+        }
+        assert!(m.loop_backward && m.stage() == Stage::Decay);
+        m.release();
+        let after = m.process_sample();
+        assert!(
+            (after - prev).abs() < 0.01,
+            "release stepped from {prev} to {after}"
+        );
+        for _ in 0..(4_800 + 512) {
+            m.process_sample();
+        }
+        assert!(!m.is_active(), "still {:?}", m.stage());
     }
 
     #[test]

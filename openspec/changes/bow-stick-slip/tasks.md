@@ -2,8 +2,8 @@
 
 ## 1. Prototype and listen (maintainer)
 
-- [ ] 1.1 Confirm `fix-internals-wiki-findings`' Bow ripple fix and `decide-drone-loop-step` are merged on `dev` (this change starts after them); verify with `git log` and record the base commit in design.md `## Measurements`
-- [ ] 1.2 Add an ignored measurement test `print_bow_stick_fraction` that reports, for a held Bow note, the stick fraction, the slip interval against the fundamental's period, the strongest peak in cents and the largest subharmonic peak in dB; run it on the current sliding bow (expected stick fraction 0) and record the table
+- [x] 1.1 Confirm `fix-internals-wiki-findings`' Bow ripple fix and `decide-drone-loop-step` are merged on `dev` (this change starts after them); verify with `git log` and record the base commit in design.md `## Measurements`
+- [x] 1.2 Add an ignored measurement test `print_bow_stick_fraction` that reports, for a held Bow note, the stick fraction, the slip interval against the fundamental's period, the strongest peak in cents and the largest subharmonic peak in dB; run it on the current sliding bow (expected stick fraction 0) and record the table
 - [ ] 1.3 Implement Decisions 1–3 behind a test-only switch `BowExciter::stick_slip_enabled`, and run 1.2 on the default patch at C2/C3/C4 on Taut Cable, Pipe, I-Beam and Plate; verify stick fractions between 20 % and 90 % and no subharmonic within 20 dB, or stop and report with the numbers
 - [ ] 1.4 Render before/after clips of Bowed Cable Sub, Pipe Bow Lead, Sheet Bow Organ and Bowed Beam Drone into the scratchpad; verify the maintainer's verdict on the model and on Decision 4 is recorded in design.md (*As built*)
 

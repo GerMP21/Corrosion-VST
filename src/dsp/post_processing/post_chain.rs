@@ -704,6 +704,82 @@ mod tests {
         }
     }
 
+    /// The output's side-to-mid energy ratio (dB) for stereo noise whose
+    /// side is 6 dB under its mid, at `width` (BODY 0, Space off,
+    /// proximity 0.5), after 0.1 s.
+    fn spread_side_to_mid_db(width: f32) -> f64 {
+        let mut chain = routing_chain(0.0, 0.5);
+        chain.set_spread_params(width, 0.5);
+        let mut noise = noise_pair(0x5eed_0014);
+        let (mut mid, mut side) = (0.0f64, 0.0f64);
+        for i in 0..48_000 {
+            let (a, b) = noise();
+            // mid = a, side = b / 2 (−6 dB, same distribution)
+            let (l, r) = chain.process(a * 0.5 + b * 0.25, a * 0.5 - b * 0.25);
+            if i >= 4_800 {
+                let (m, s) = (f64::from(l + r) * 0.5, f64::from(l - r) * 0.5);
+                mid += m * m;
+                side += s * s;
+            }
+        }
+        10.0 * (side / mid).log10()
+    }
+
+    /// Spec "Side energy rises with Spread Width" (`widen-hrtf-spread`).
+    #[test]
+    fn spread_width_never_narrows_the_image() {
+        let widths = [0.0, 0.25, 0.5, 0.75, 1.0];
+        let ratios: Vec<f64> = widths.iter().map(|&w| spread_side_to_mid_db(w)).collect();
+        for pair in ratios.windows(2) {
+            assert!(
+                pair[1] >= pair[0] - 0.05,
+                "side/mid fell across {widths:?}: {ratios:.2?}"
+            );
+        }
+        assert!(
+            ratios[4] - ratios[0] >= 3.0,
+            "Spread 1 is only {:+.2} dB wider than 0 ({ratios:.2?})",
+            ratios[4] - ratios[0]
+        );
+    }
+
+    /// Spec "Mono stays mono" (`widen-hrtf-spread`).
+    #[test]
+    fn spread_keeps_a_mono_input_mono() {
+        for width in [0.0, 0.03, 0.25, 0.5, 1.0] {
+            let mut chain = routing_chain(0.0, 0.5);
+            chain.set_spread_params(width, 0.5);
+            let mut noise = noise_pair(7);
+            for i in 0..4_800 {
+                let x = noise().0;
+                let (l, r) = chain.process(x, x);
+                assert!(
+                    (l - r).abs() <= 1e-6,
+                    "width {width}, sample {i}: {l} vs {r}"
+                );
+            }
+        }
+    }
+
+    /// Spec "Spread doesn't change the mono level" (`widen-hrtf-spread`).
+    #[test]
+    fn spread_keeps_the_mono_low_end_level() {
+        let level = |width: f32| {
+            let mut chain = routing_chain(0.0, 0.5);
+            chain.set_spread_params(width, 0.5);
+            let out = run_left(&mut chain, 14_400, |i| tone(i, 100.0, 0.5));
+            20.0 * rms(&out[4_800..]).log10()
+        };
+        let reference = level(0.0);
+        for width in [0.25, 0.5, 0.75, 1.0] {
+            let difference = level(width) - reference;
+            assert!(
+                difference.abs() <= 1.0,
+                "width {width}: 100 Hz mono level {difference:+.2} dB from Spread 0"
+            );
+        }
+    }
+
     #[test]
     fn body_zero_matches_chain_without_body() {
         // Hand-built filter → drive per channel → (spread bypassed, space off)
@@ -937,10 +1013,9 @@ mod tests {
 
     #[test]
     fn cutoff_shapes_broadband_output() {
-        // At the factory BODY (default 2.62 → mix 0.524), so the parallel
-        // body path is in the measurement too.
-        let factory_body = crate::CorrosionParams::default().body.value() / 5.0;
-        assert!(factory_body > 0.5, "factory BODY mix {factory_body}");
+        // At the factory bank's base BODY (2.62 → mix 0.524), so the
+        // parallel body path is in the measurement too.
+        let factory_body = crate::presets::factory::BANK_BASE_BODY / 5.0;
         let render = |cutoff: f32| {
             let mut chain = routing_chain_with_cutoff(factory_body, 0.5, cutoff);
             let mut seed = 0x1234_5678_u32;

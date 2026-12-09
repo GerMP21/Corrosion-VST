@@ -36,31 +36,6 @@ Each item notes the relevant file(s) and an acceptance check.
   subharmonic, partials up to 600 cents off, −16 to −35 dB). *Accept:* a
   stick-slip bow with the bowed presets re-voiced by ear, passing the bank's
   character checks.
-- [ ] **[VERIFY] Env Amount 0 silences the friction exciters.** The MSEG output
-  is multiplied by Env Amount (`mseg-envelope` spec), so at 0 Bow, Stiff Point
-  Scrape, Heavy Grinding, Corrugated Drag and Tension Rise make no sound. The
-  tooltip said "Lower flattens it"; since 2026-11-14 it says what it does
-  (`write-user-guide-content`). Left to decide: keep it, or make Env Amount
-  blend toward a flat envelope (a sound change for presets below 1). Found by
-  `print_velocity_sweep` (`fix-pneumatic-jet-saturation`).
-- [ ] **[PARTIAL] Gesture Modifiers show for every exciter but act only on the
-  friction ones.** Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To
-  Time and Curve configure the friction MSEG only (`Voice::configure_envelope`);
-  the struck exciters' AD and the specialty exciters' ADSR ignore them, yet the
-  panel is drawn for all 16. Found while writing the guide's exciter pages
-  (`write-user-guide-content`; the help texts now say "friction envelope").
-  *Accept:* the panel shows only for friction exciters, or the modifiers act
-  on the AD and ADSR envelopes too (a sound change), with a test either way.
-- [ ] **[VERIFY] The default patch sits at the voice clamp for ~3 s.** A struck
-  Pipe, I-Beam or Taut Cable rings at the voice's safety clamp (~0.31 RMS) for
-  2–3 s, the default patch included (`reorganize-factory-presets` design).
-  The percussion presets add Rust and Sludge to make strikes decay. *Accept:*
-  decide by ear whether the default should decay sooner.
-- [ ] **[PARTIAL] MSEG PingPong loop ignores the loop stages.** It always loops
-  Decay → Sustain, like Forward 3 → 4 (its help says so since 2026-11-14) (`src/params.rs` `loop_mode` doc,
-  `src/dsp/envelopes/mod.rs`). *Accept:* PingPong runs forward then backward
-  between Loop Start and Loop End, with a test; or the mode is removed with a
-  preset and host migration.
 - [ ] **[VERIFY] The preset browser names a preset the editor hasn't loaded.**
   At startup the header shows "Bass / Bowed Cable Sub"
   (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch
@@ -72,16 +47,6 @@ Each item notes the relevant file(s) and an acceptance check.
 IDs are the review's (`FABLE-CODE-REVIEW-2026-11-14.md`). When one is fixed,
 mark it FIXED there and remove it here.
 
-- [ ] **[VERIFY] R6. Drone mode's forced loop steps the friction envelope.** The
-  Decay→Sustain loop restarts Decay at peak: 0.5 → 0.75 every 0.3 s at the
-  defaults (`src/lib.rs:716`, `src/dsp/envelopes/mod.rs:309`). *Accept:*
-  decided by ear (smooth restart, ramp, or no forced loop), bank tests and Wiki
-  Drone page updated.
-- [ ] **[VERIFY] R8. The Lorenz drive's saturator is non-monotonic.** Above 1.5
-  in, more input gives less output (1.0 at 1.5, 0.71 at 5)
-  (`src/dsp/post_processing/lorenz_drive.rs:193`). *Accept:* kept as a
-  documented foldback (ARCHITECTURE, Wiki Drive page), or made monotonic with
-  bank tests and a reseed.
 - [ ] **[CHORE] O6. Split the largest files.** `editor.rs`, `voice/mod.rs`,
   `lib.rs`, `params.rs` and `core.rs` are 2 700–6 900 lines; move test modules
   to sibling files and split the editor by panel. *Accept:* no behaviour
@@ -90,22 +55,6 @@ mark it FIXED there and remove it here.
   (`voice/mod.rs:1832`/`:1908`, the loops in `core.rs`). *Accept:* one inner
   function, bit-identical output, CPU within noise.
 
-## Left open by the 2026-07-07 review
-
-- [ ] **[VERIFY] M14. Quality changes don't reach held notes.** The clipper's
-  oversampling changes at once, but a voice keeps the mode count it started
-  with (documented). *Accept:* rebuild held notes on a Quality change without a
-  click, or keep it documented by choice.
-- [ ] **[VERIFY] M17. The damage rattle is shared mono white noise.**
-  High-passing or decorrelating it was left undone because it changes the sound
-  (`src/voice/mod.rs`, `rattle_noise`). *Accept:* decided by ear.
-- [ ] **[VERIFY] HRTF spread's mono remix (noted under C5).** The spread rebuilds
-  both channels from a filtered mid plus the side scaled by `1 − width/2`, with
-  crossfeed growing with Width, so raising Width narrows the voices' own stereo
-  image (`src/dsp/post_processing/hrtf_spread.rs:83-107`). *Accept:* Width
-  widens or keeps the dry image, with a test (a sound change: bank tests), or
-  the behaviour is documented in the Wiki.
-
 ## Found while writing the Internals wiki (2026-11-19)
 
 The writers of `docs/internals/` (`add-internals-wiki`) read every module
@@ -113,14 +62,8 @@ against the docs. These issues are new; the ones the 2026-11-14 review already
 lists aren't repeated. The
 pages describe the code as it is today, so each fix also updates its page.
 
-- [ ] **[BUG] Spread Width's help is backwards.** It says "Higher sounds wider",
-  but the side gain `(1 − w/2)(1 − 0.6w)` falls as Width rises
-  (`src/gui/controls.rs:1088`); related to the HRTF mono remix item below.
-  *Accept:* the help and the user Wiki describe what Width does, or Width is
-  changed to widen (with the mono remix item).
-
-The other items found here were fixed by `fix-internals-wiki-findings`
-(2026-12-03).
+The items found here were fixed by `fix-internals-wiki-findings`
+(2026-12-03) and `widen-hrtf-spread` (2026-12-05).
 
 ## Features (deferred)
 

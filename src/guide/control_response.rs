@@ -80,8 +80,11 @@ pub fn context(id: &str) -> Context {
     let jet = ("exciter", 13.0);
     let echo = [("space_mode", 3.0), ("space_amount", 0.7)];
     let values: Vec<(&'static str, f32)> = match id {
-        // The six gesture modifiers and the global Speed and Roughness act
-        // on the friction exciters (Hand Strike ignores them).
+        // The six gesture modifiers act on every family since
+        // `scope-gesture-modifiers`; they're measured on Bow, where they act
+        // most (`gesture_modifiers_act_on_struck_and_specialty_notes` checks
+        // Hand Strike and Pneumatic Jet). Speed and Roughness act on the
+        // friction exciters only (Hand Strike ignores them).
         "env_amount" | "velocity_to_peak" | "global_time_scale" | "velocity_to_level"
         | "velocity_to_time" | "curve_tension" | "exciter_speed" | "exciter_roughness"
         | "position_envelope" => vec![bow],
@@ -292,6 +295,11 @@ pub fn compare(a: &Features, b: &Features) -> Response {
 /// Each point's measurements for `plan`'s parameter, one entry per
 /// velocity, on its clip patch in its [`context`].
 pub fn measure_points(plan: &ParamPlan) -> Vec<Vec<Features>> {
+    measure_points_in(plan, &context(&plan.id))
+}
+
+/// Each point's measurements for `plan`'s parameter in `context`.
+pub fn measure_points_in(plan: &ParamPlan, context: &Context) -> Vec<Vec<Features>> {
     let params = CorrosionParams::default();
     let map = params.param_map();
     let ptr = map
@@ -299,7 +307,6 @@ pub fn measure_points(plan: &ParamPlan) -> Vec<Vec<Features>> {
         .find(|(id, _, _)| *id == plan.id)
         .map(|(_, ptr, _)| *ptr)
         .expect("planned IDs are parameters");
-    let context = context(&plan.id);
     let base = guide_base_patch();
     Point::ALL
         .iter()

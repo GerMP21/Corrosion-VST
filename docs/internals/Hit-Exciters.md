@@ -10,7 +10,7 @@ What they share is on [Exciters](Exciters): the dispatch, the one-shot AR force 
 - **Steps are per 48 kHz sample.** "Moves `0.001·v` per sample" means per 48 kHz sample; at other rates `rate::step` scales the step by `48 000 / fs`, `rate::decay` converts per-sample decays, and `rate::frames` converts sample counts ([Sample-Rate Rule](Sample-Rate-Rule)).
 - **`v`** is the normalized note velocity, `velocity / 127`.
 - **Ranges.** "Host range" is the parameter's range in the plugin ([Parameters](Parameters)); `set_parameters` clamps to a wider code range so presets and tests can go further.
-- **The AR envelope gates every model.** Its force is multiplied by the linear one-shot rise (Attack, default 50 ms) and fall (Release, default 0.5 s); the strike stops when the envelope reaches 0, whatever the model is doing. See [Envelopes and Modulation](Envelopes-and-Modulation#hit-the-one-shot-ar).
+- **The AR envelope gates every model.** Its force is multiplied by the linear one-shot rise (Attack, default 50 ms) and fall (Release, default 0.5 s), shaped by the Gesture Modifiers (`EnvShape`: peak, speed, velocity, curve, Env Amount); the strike stops when the envelope reaches 0, whatever the model is doing. See [Envelopes and Modulation](Envelopes-and-Modulation#hit-the-one-shot-ar).
 
 ## A thrown body, in general
 

@@ -108,7 +108,7 @@ The plugin has one audio layout: no input, a stereo main output (`AUDIO_IO_LAYOU
 | DC blocker, master drive | the same filter or curve on each channel, separate state |
 | Filter, Lorenz drive | dual-mono; both attractors start from the same state and don't depend on the input, so their chaos is identical left and right |
 | Body | one resonator on `(L + R)/2`; the same body signal is added to both channels |
-| Spread | mid/side: rebuilds both channels from a delayed, filtered mid plus a scaled side, then crossfeeds |
+| Spread | mid/side widener: rebuilds both channels from a delayed, filtered mid plus the side scaled by `1 + Spread Width` |
 | Factory room | sums to mono and returns `(wet, wet)` |
 | Spring | one tank per channel; a left-only input leaves the right tail silent |
 | Echo | separate left and right delay lines, no cross-feedback |

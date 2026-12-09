@@ -33,13 +33,13 @@
 //!
 //! MSEG (Multistage Envelope) for friction exciters:
 //! - **Onset, Attack, Hold, Decay, Sustain, Release** - 6-stage envelope
-//! - **Loop Mode** - Off, Forward, PingPong (partial)
+//! - **Loop Mode** - Off, Forward, PingPong
 //!
 //! ### Post-Processing Chain
 //! - **Filter** (filter_cutoff, filter_resonance) - Lowpass resonant filter
 //! - **Drive** (drive, drive_amount) - Saturation and waveshaping
 //! - **Body** (body) - Physical body resonance simulation
-//! - **Spread** (width, spread_width) - Stereo width enhancement
+//! - **Spread** (width, spread_width) - Stereo widening of the whole mix
 //! - **Space** (space_mode, space_amount) - Reverb/echo effects
 //!
 //! ### Interaction Parameters
@@ -103,6 +103,14 @@ pub struct CorrosionParams {
     /// (`migrate_host_position_wander`, `fix-internals-wiki-findings`).
     #[persist = "position-wander-full-range"]
     pub position_wander_full_range: Arc<std::sync::atomic::AtomicBool>,
+
+    /// Marks this state's Gesture Modifiers as acting on every family's
+    /// envelope. Always `true` when saved; host state without it is from
+    /// before, and a Hit or Specialty patch gets the modifiers' neutral
+    /// values on restore (`migrate_host_gesture_modifiers`,
+    /// `scope-gesture-modifiers`).
+    #[persist = "gesture-modifiers-all-families"]
+    pub gesture_modifiers_all_families: Arc<std::sync::atomic::AtomicBool>,
 
     /// The pads as the audio thread reads them at note-on (not a parameter).
     pub kit_table: Arc<crate::kit::KitTable>,
@@ -248,8 +256,10 @@ pub struct CorrosionParams {
 
     /// Loop mode for MSEG (0=Off, 1=Forward, 2=PingPong).
     ///
-    /// PingPong is partial: it ignores the start/end stages and always loops
-    /// Decay → Sustain, like Forward 3 → 4.
+    /// Forward restarts the start stage each time the end stage is reached
+    /// (gliding back to its level over 2 ms); PingPong plays the stages from
+    /// start up to the one before end, then the same stages backward, then
+    /// forward again, turning where the levels meet, so it never jumps.
     #[id = "loop_mode"]
     pub loop_mode: IntParam,
 
@@ -258,8 +268,9 @@ pub struct CorrosionParams {
     /// Stages: 0 Onset, 1 Attack, 2 Hold, 3 Decay, 4 Sustain, 5 Release.
     /// Onset and Release are never looped, so 0 acts as 1 and 5 as 4. With
     /// Forward looping and the note held, reaching the end stage restarts the
-    /// start stage; if start ≥ end the loop is empty and the envelope holds
-    /// sustain as if looping were off.
+    /// start stage; PingPong turns back there instead (see `loop_mode`). If
+    /// start ≥ end the loop is empty and the envelope holds sustain as if
+    /// looping were off.
     #[id = "loop_start_stage"]
     pub loop_start_stage: IntParam,
 
@@ -725,8 +736,9 @@ pub struct CorrosionParams {
     pub chaos_depth: FloatParam,
 
     // Stereo/Spatial
-    /// Spread width (0.0 to 1.0)
-    /// Stereo width from HRTF-based processing
+    /// Spread width (0.0 to 1.0): scales the mix's side signal by
+    /// `1 + width` (twice the dry side at 1) and fades in the near-field mid
+    /// (`widen-hrtf-spread`)
     #[id = "spread_width"]
     pub spread_width: FloatParam,
 
@@ -2818,6 +2830,7 @@ impl Default for CorrosionParams {
             editor_state: EguiState::from_size(810, 630),
             kit: Arc::default(),
             position_wander_full_range: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            gesture_modifiers_all_families: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             kit_table: Arc::default(),
 
             // Sound generation defaults
@@ -2834,11 +2847,14 @@ impl Default for CorrosionParams {
 
             // Master controls
             drive: drive_param(0.0),
-            output: output_param(util::db_to_gain(0.0)),
+            // +20 dB makes up the level BODY 0 gives back: the default note
+            // peaks 0.82–0.92 at velocity 100 (`default-patch-decay`).
+            output: output_param(util::db_to_gain(20.0)),
             width: width_param(0.5),
-            // 2.62 reproduces the pre-C5 default-note level (peak 0.118) with
-            // the parallel body routing; see `c5_measurements::c5_default_body`.
-            body: body_param(2.62),
+            // 0: at 2.62 the body's ±1 clamp held every default note at one
+            // level for seconds (`default-patch-decay`; older state keeps 2.62
+            // through `migrate_default_patch` / `migrate_host_default_patch`).
+            body: body_param(0.0),
 
             // UI scale (percentage display)
             ui_scale: ui_scale_param(1),

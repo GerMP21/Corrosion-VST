@@ -1,9 +1,10 @@
 # CI and Releases
 
-Corrosion has no release manager and no build machine of its own: GitHub Actions is both. Two workflows live in `.github/workflows/`:
+Corrosion has no release manager and no build machine of its own: GitHub Actions is both. Three workflows live in `.github/workflows/`:
 
 - **`ci.yml`** checks every push and fork pull request on Linux, Windows and macOS, builds and validates the plugin bundles on each platform, and, on `main`, replaces the rolling `nightly` pre-release with the new zips.
 - **`wiki.yml`** publishes this wiki: it mirrors `docs/internals/` into the repository's GitHub Wiki on pushes to `main`.
+- **`omnisnap.yml`** captures the site in the browsers of Linux, Windows and macOS on every pull request from this repository and posts one layout report as a comment. It only reports: it never fails.
 
 The website is deployed by its host's own build, outside Actions; see [The site's deploy check](#the-sites-deploy-check).
 
@@ -149,10 +150,39 @@ In words:
 
 **Never edit the wiki on GitHub:** the next publish overwrites it. You can run `publish-wiki.sh` locally against a clone of the wiki to see what would change; it commits but never pushes.
 
+## The `omnisnap` workflow: a cross-browser report on the site
+
+The site (home, web app, Wiki) is laid out by every browser its readers use, and the `web` job's checks only run Chromium. [Omnisnap](https://omnisnap.org/docs/github-action/) loads the same pages in every browser engine installed on each runner (Blink, Gecko and WebKit: Chrome, Edge, Firefox, WebKitGTK on Linux, Safari on macOS), compares the geometry of every element against Chrome, and writes the differences into a bundle; a last job merges the three bundles into one report.
+
+```mermaid
+flowchart LR
+    P["pull request<br/>(from this repository)"] --> B["build<br/>cloudflare-build.sh → web/dist"]
+    B -->|artifact site| U["capture<br/>ubuntu-latest"]
+    B -->|artifact site| W["capture<br/>windows-latest"]
+    B -->|artifact site| M["capture<br/>macos-latest"]
+    U --> G["merge and comment"]
+    W --> G
+    M --> G
+    G --> C["one PR comment<br/>(updated in place)"]
+```
+
+In words:
+
+- **Trigger:** every pull request. Fork pull requests skip the build (as in `ci`'s `web` job), and then everything else.
+- **Why not Omnisnap's reusable workflow:** it builds the app inside its `start` command and waits 120 s for it to answer; the site needs the Rust → wasm build and the Astro guide, which take longer. So `build` runs `web/scripts/cloudflare-build.sh` once and uploads `web/dist` as the artifact `site` (kept one day).
+- **Capture:** each of the three runners downloads `site`, serves it with `web/scripts/serve.cjs` on port 8787 (the Workers trailing-slash and 404 rules, as in `ci`'s browser checks), and runs Omnisnap's composite action (`GerMP21/Omnisnap/action`, pinned to a tag; `OMNISNAP_VERSION` names the matching binary) on `/`, `/play/`, `/wiki/`, `/wiki/es/` and `/wiki/quality/`. Each uploads its bundle as `omnisnap-<runner label>`.
+- **Merge:** downloads every `omnisnap-*-latest` artifact, fetches the Linux binary of the same version and checks it against the release's `SHA256SUMS`, merges the bundles (`omnisnap merge --rename-hosts`), renders the comment (`omnisnap comment`), uploads `omnisnap-merged`, and creates or updates the one comment carrying `<!-- omnisnap-report -->`.
+- **Permissions:** `contents: read` for the workflow; the merge job adds `pull-requests: write` for the comment. No secrets.
+- **Report-only:** a failed capture or upload warns and leaves that host out of the report; nothing here blocks a merge.
+
+To change the pages, edit the `pages:` list in the capture step. To upgrade Omnisnap, change the action's tag and `OMNISNAP_VERSION` together (the binary downloads from the release of that exact tag), and match the `actions/*` majors to the ones Omnisnap's own `report.yml` uses at that tag: the merge job copies that workflow's.
+
 ## Source files
 
 - [`.github/workflows/ci.yml`](https://github.com/GerMP21/Corrosion-VST/blob/main/.github/workflows/ci.yml): the `checks`, `web`, `guide`, `bundle` and `nightly` jobs
 - [`.github/workflows/wiki.yml`](https://github.com/GerMP21/Corrosion-VST/blob/main/.github/workflows/wiki.yml): publishes `docs/internals/` to the GitHub Wiki on `main`
+- [`.github/workflows/omnisnap.yml`](https://github.com/GerMP21/Corrosion-VST/blob/main/.github/workflows/omnisnap.yml): builds the site once, captures it on Linux, Windows and macOS, and comments the merged report on the pull request
+- [`web/scripts/serve.cjs`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/scripts/serve.cjs): serves `web/dist` for the browser checks and the captures
 - [`scripts/publish-wiki.sh`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/publish-wiki.sh): mirrors the pages into a wiki clone and commits
 - [`scripts/bundle.sh`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/bundle.sh): what the `bundle` job builds
 - [`scripts/validate-plugins.sh`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/validate-plugins.sh): what the `bundle` job validates

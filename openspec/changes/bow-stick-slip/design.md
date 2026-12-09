@@ -63,3 +63,71 @@ No parameter changes; presets reseeded. Rollback is reverting the change and res
 ## Open Questions
 
 - The exact Bow Pressure taper inside the playable region (found while re-voicing; doesn't change the spec).
+
+## Measurements
+
+Base: `0b417f2` on `dev` (2026-12-09). Its prerequisites are in: `fix-internals-wiki-findings` (Bow ripple in Hz, closed in `e17fe4b`) and `decide-drone-loop-step` (closed in `51fed60`).
+
+### Task 1.2: today's sliding bow (default controls, velocity 100, window 1.0–1.5 s, 48 kHz)
+
+`print_bow_stick_fraction` (`src/voice/bow_tests.rs`). "Strongest (cents)" is the strongest peak's distance from the *played* key, folded to an octave. "Subharmonic dB" is the strongest peak under 0.9 × f0, relative to f0.
+
+| Object | Note | Stick % | f0 Hz | Strongest (cents) | Subharmonic dB | Level dBFS |
+|---|---|---|---|---|---|---|
+| Taut Cable | C2 | 0.0 | 66.8 | +36 | −86.2 | −5.5 |
+| Taut Cable | C3 | 0.0 | 132.2 | +18 | −95.8 | −14.0 |
+| Taut Cable | C4 | 0.0 | 263.0 | +9 | −90.9 | −21.2 |
+| Pipe | C2 | 0.0 | 67.0 | +42 | −94.8 | −9.5 |
+| Pipe | C3 | 0.0 | 134.0 | +42 | −90.9 | −15.5 |
+| Pipe | C4 | 0.0 | 268.1 | +42 | −99.4 | −21.5 |
+| I-Beam | C2 | 0.0 | 46.3 | −600 | −90.4 | −5.3 |
+| I-Beam | C3 | 0.0 | 92.5 | −600 | −98.2 | −12.2 |
+| I-Beam | C4 | 0.0 | 185.0 | −600 | −97.1 | −18.2 |
+| Plate | C2 | 0.0 | 130.8 | +0 | −81.7 | −15.8 |
+| Plate | C3 | 0.0 | 261.6 | +598 | −78.0 | −21.8 |
+| Plate | C4 | 0.0 | 2616.3 | +598 | −16.8 | −27.9 |
+
+The bow never sticks, as the design said. The objects' own pitch offsets show up even with the sliding bow: Pipe +42 c, I-Beam −600 c, Plate up to a tritone (its lowest reached mode is not at the key). So the spec's "pitch" check has to compare against each object's own fundamental at that key, not the played key.
+
+### Task 1.3: the prototype (Decisions 1 and 3, test-only switch)
+
+As built for the prototype: `BowExciter::process_contact(prediction, y_ref)` solves the MSW intersection in closed form against the voice's contact prediction:
+- The admittance is `Y = compliance · velocity_scale`. It already carries the envelope, the governor and Pressure.
+- The friction law is `μ(u) = μd + (μs − μd)·v0/(v0 + |u|)`, with `μs = 0.4 + 0.3·rosin`, `μd = 0.2 + 0.1·rosin` and `v0 = 0.2 · v_b`.
+- Each slip side gives a quadratic; the solver takes the nearest root, with stick/slip hysteresis.
+- The bow speed is `Bow Speed × 2e-3`, in the surface's units.
+- The normal force is `ratio · v_b / (Y_ref · Δμ)`. `Y_ref` is the admittance without the envelope, governor or Pressure, so the ratio is a dimensionless position in Schelleng's region.
+- Optionally there is a "hair" one-pole on the applied force, at `hair × f0`.
+
+Default controls (strike position 0.5, Bow Pressure as the ratio):
+
+| Object | Note | Stick % | Slips/s | Slip interval (periods) | f0 Hz | Subharmonic dB | Level dBFS |
+|---|---|---|---|---|---|---|---|
+| Taut Cable | C2 | 32.5 | 298 | 0.093 | 26.8 | −0.2 | −4.1 |
+| Taut Cable | C3 | 28.2 | 1004 | 0.052 | 51.6 | −21.9 | −4.9 |
+| Taut Cable | C4 | 40.7 | 1712 | 0.011 | 21.4 | — | −7.5 |
+| Pipe | C2 | 26.4 | 404 | 0.037 | 18.5 | — | −3.5 |
+| Pipe | C3 | 33.7 | 968 | 0.057 | 53.7 | −25.9 | −5.5 |
+| Pipe | C4 | 53.4 | 1326 | 0.015 | 24.5 | −8.2 | −8.2 |
+| I-Beam | C2 | 17.1 | 472 | 0.036 | 20.4 | — | −3.7 |
+| I-Beam | C3 | 24.9 | 902 | 0.269 | 248.0 | −17.2 | −3.5 |
+| I-Beam | C4 | 32.7 | 1802 | 0.029 | 51.2 | −15.4 | −6.0 |
+| Plate | C2 | 56.8 | 364 | 0.043 | 25.2 | −3.0 | −7.8 |
+| Plate | C3 | 65.5 | 740 | 0.236 | 246.3 | −22.8 | −10.7 |
+| Plate | C4 | 56.7 | 1478 | 0.090 | 195.6 | −5.4 | −22.1 |
+
+The stick fractions are in the spec's 20–90 % band (except I-Beam C2, at 17 %). But nothing slips once per period: the slip rate locks to a high mode (≈ 1 kHz on Taut Cable and Pipe C3), and the note's lowest strong peak sits at 18–54 Hz (noise and rattle, not a pitch). The "subharmonic within 20 dB" bound fails in 8 of 12 cells. Task 1.3's gate does not hold.
+
+What else was tried, all on C3:
+- **Force ratio 0.05–4** (Taut Cable, Plate, at position 0.5). The slip rate stays locked near 1 kHz on Taut Cable at every ratio. Plate reaches one slip per period (0.99) only at ratio 0.1, at −25 dBFS. From ratio 2 up, both go raucous (sub −2 to −5 dB).
+- **Strike position 0.12 instead of 0.5.** At 0.5 the strike weight of every even mode is 0, so the bow can't drive the octave. At 0.12, Taut Cable is pitched at 134 Hz (sub −35 to −42 dB) for ratios 0.1–0.4, but it slips 5–6 times per period (interval 0.16–0.19 periods). Pipe locks to 1.3 kHz (one slip per *that* period, sub −22 dB). I-Beam and Plate don't settle.
+- **Governor off.** Taut Cable at position 0.12, ratio 0.2: regular stick runs of 12–19 samples every 97–100 samples (≈ 490 Hz, the 4th mode), against a period of 366 samples. With the governor on, its gain falls to 0.25–0.27 and the stick bursts turn irregular.
+- **4× modes** (mode count scale 4). No better.
+- **Hair filter at 3 × f0 and 6 × f0.** It lowers the slip rate (Taut Cable C3 1004 → 340 slips/s), but it does not reach one per period, and the low peaks get worse (sub −2 to −10 dB in most cells).
+
+Why it doesn't hold, as far as the numbers show:
+- A bowed string gets one slip per period because its reflections return in phase after one period, and all its partials are harmonic and comparably damped.
+- These banks are sparse: 8 modes at C3 on the default patch, with gains falling as about 1/n^1.3, and long, similar decays (≈ 1.9 s on Taut Cable).
+- Several objects are inharmonic (I-Beam, Plate, Pipe's offset).
+- The contact's one-sample admittance is dominated by the high modes. So the friction loop locks onto whichever high mode gives the fastest restoring response, not onto the period.
+- The drive governor, which bounds the voice's pre-clamp level, then modulates the force inside the loop.

@@ -10,7 +10,15 @@ Your host saves Corrosion's state with the project: every control, the kit's pad
 
 ## Saved projects
 
-Projects saved with older versions of Corrosion get the same conversions as [older presets](/wiki/presets/files/#older-presets), so they keep their sound: the diode stage, Onset Level, Wander Rate, Pos Wander and the old Kit mode are all migrated when the project opens.
+Projects saved with older versions of Corrosion get the same conversions as [older presets](/wiki/presets/files/#older-presets), so they keep their sound: the diode stage, Onset Level, Wander Rate, Pos Wander, the old Kit mode and the gesture modifiers are all migrated when the project opens. The [gesture modifiers](/wiki/exciters/gesture-modifiers/) used to act only on the friction exciters; now they shape every exciter's envelope, so a project with a struck or specialty exciter (or kit pad) opens with them at the values that leave its sound as it was: Env Amount, Vel To Peak and Global Time at 1, Vel To Level, Vel To Time and Curve at 0.
+
+Four things can't be carried over. The first is **Spread**. It used to narrow the image as you turned it up; now it [widens it](/wiki/output-chain/dispersion/#spread), and the old narrowing can't be reached with the new control. An older project sounds wider, and its bass a little louder, at the same Spread. Lower **Spread** or **WIDTH** if you want the old, more centred image back.
+
+The second is the MSEG's loop. When a looping friction note starts its loop over (in **Drone**, or with **Loop** on Forward), the force now glides to its new level over 2 ms instead of jumping, so the pulses no longer click ([loop modes](/wiki/exciters/envelopes/#loop-modes)). The old jump isn't a setting you can bring back. Some looping bowed and dragged sounds come out a few dB quieter for it; nudge **OUTPUT** up if an older project's drone sits too low in the mix.
+
+The third is the other loop mode, **Ping-Pong**. It used to ignore **Start** and **End** and repeat the Decay just like Forward; now it plays its region forward, then backward ([loop modes](/wiki/exciters/envelopes/#loop-modes)). A friction sound saved with Ping-Pong moves differently, and a bowed or dragged one can come out much quieter. Set **Loop** to **Forward**, with **Start** 3 and **End** 4, to get the old movement back. Automation that switches **Loop** to Ping-Pong now switches to the new one.
+
+The fourth is **Env Amount**. It used to scale the friction force, so 0 was silence; now it sets how much of the friction envelope's shape reaches the force, and lower values push steadily at full force ([Env Amount](/wiki/exciters/gesture-modifiers/#env-amount)). A bowed or scraped sound saved with Env Amount below 1 comes out louder and flatter; lower **Pressure** or **OUTPUT** to match. Automation of Env Amount keeps its range, but a sweep down now flattens the bow instead of fading it out.
 
 The project remembers whether it used the VST3 or the CLAP version. Keep using the same one for that project.
 
@@ -21,6 +29,8 @@ Automation is the one thing that can't be converted. The host replays recorded v
 - **Output** is now in dB, with 0 dB a little above the middle of its travel. Output automation recorded before that change plays back at different levels. If an old project jumps in volume, re-record the Output lane.
 - **Diode Softness** used to barely move the old clipper; it now shapes a real knee. Old Softness automation sounds different; re-record it if it matters.
 - **Note Mode** automation that switched to the old Kit mode now switches to the new one, where keys without pads are silent.
+- **Spread** now widens where it used to narrow. Old Spread automation sweeps the other way in stereo: a rise that used to pull the sound into the centre now opens it up.
+- **Gesture modifiers** (Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To Time, Curve) now act on the struck and specialty exciters too. Automation of them on such a patch, which used to do nothing, now changes the sound.
 - **Pos Wander** now uses its whole range: the drift at a given value is half what it was, and the top half, which used to do nothing, now keeps widening it. Old Pos Wander automation drifts less; re-record it, or double its values.
 
 If you never automated these, there's nothing to do.

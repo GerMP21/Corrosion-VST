@@ -101,9 +101,18 @@ pub fn exciter_name(exciter: i32) -> &'static str {
     crate::params::ExciterType::from_int(exciter).name()
 }
 
-/// A preset at the plugin's defaults, named `name`.
+/// BODY of the patch the factory bank was designed from: the plugin's
+/// default until `default-patch-decay` moved it to 0. Curated presets that
+/// don't set BODY keep it, so the bank sounds as designed.
+pub(crate) const BANK_BASE_BODY: f32 = 2.62;
+
+/// A preset at the plugin's defaults, named `name`, with the bank's base
+/// BODY ([`BANK_BASE_BODY`]) and unity Output (levelling sets Output).
 pub(crate) fn base(name: &str) -> Preset {
-    Preset::from_params(name, &CorrosionParams::default())
+    let mut preset = Preset::from_params(name, &CorrosionParams::default());
+    preset.body = BANK_BASE_BODY;
+    preset.output = 1.0;
+    preset
 }
 
 /// The curated presets, unlevelled, in folder order.

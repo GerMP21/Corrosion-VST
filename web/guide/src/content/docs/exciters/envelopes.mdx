@@ -9,7 +9,7 @@ import Data from '../../../components/Data.astro';
 
 The force envelope shapes how hard the exciter pushes over the length of a note. It's worth pausing on that, because it's not a volume envelope like on most synths. It changes the force going *into* the object, and the object keeps ringing after the force is gone, the way a cymbal keeps ringing after the stick has left it. Each [family](/wiki/exciters/#families) has its own envelope, and the panel under **MODEL TYPE** shows the one for the current exciter.
 
-**Try it:** load **Drones → Grinding Beam**, set **Loop** to **Forward** and hold a note: the decay starts over and over, and the grinding pulses.
+**Try it:** load **Drones → Grinding Beam** and hold a note: the decay starts over and over, and the grinding pulses about three times a second. That's [Drone](/wiki/note-modes/drone/) looping the envelope for you. Set **NOTE MODE** to **Tonal** and hold again: the force settles at Sustain, and the grinding goes on without the pulse. Set **Loop** to **Forward** and it's back.
 
 ## AD envelope (struck)
 
@@ -17,6 +17,8 @@ Struck exciters use two controls, **Attack** and **Release**. When a note starts
 
 - **Attack** is short by default, so the contact lands at once. A long Attack makes the strike softer and much quieter, because the exciter has already bounced off before the force reaches its peak.
 - **Release** sets how long the force lasts after its peak. For most strikes the contact is over long before, so it matters mostly for exciters that keep touching, like Wire Brush and Metal Chain.
+
+The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape this envelope too: **Vel To Peak** sets the level the Attack reaches, **Global Time** and **Vel To Time** its speed, **Vel To Level** how much velocity scales it, and **Curve** the shape of the fall (and of the attack, above the middle). Because the strike lands during the Attack, they mostly change how hard the note is struck. **Env Amount** below 1 adds a steady push that stays on the object while you hold the key and fades over **Release** when you let go.
 
 <Clips param="env_attack" />
 <Clips param="env_release" />
@@ -32,7 +34,7 @@ Friction exciters use a six-stage envelope, the MSEG:
 5. **Sustain:** it holds there for as long as the key is down.
 6. **Release:** after the key comes up, it fades out over **Release**.
 
-The [gesture modifiers](/wiki/exciters/gesture-modifiers/) scale this envelope: its overall amount, its peak, its speed, how velocity changes it and the shape of its segments.
+The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape this envelope, as they shape the other two: how much of it reaches the force, its peak, its speed, how velocity changes it and the shape of its segments.
 
 **Release snap.** A held Bow, Stiff Point Scrape or Corrugated Drag pushes the object out of its rest position. When the force goes away quickly, the object springs back and rings, and the tail can be louder than the held note: with Corrugated Drag on a Plate and the default **Release** of <Data param="mseg_release" field="default" /> s, the half second after you let go is about 15 dB louder. A **Release** of half a second or more lets the object go gently. It's kept as a feature; see [Troubleshooting](/wiki/troubleshooting/).
 
@@ -42,19 +44,32 @@ The [gesture modifiers](/wiki/exciters/gesture-modifiers/) scale this envelope: 
 
 ## Loop modes
 
-The MSEG can repeat part of itself while the key is held. **Loop** picks the mode, and **Start** and **End** pick the stages, numbered from 0 (Onset) to 5 (Release).
+The MSEG can repeat part of itself while the key is held. **Loop** picks the mode, and **Start** and **End** pick the stages, numbered from 0 (Onset) to 5 (Release). Only the stages in between can loop, so 0 counts as 1 and 5 as 4. If Start isn't before End, nothing loops, whichever mode you pick. In [Drone](/wiki/note-modes/drone/) the loop is always Forward from 3 to 4, whatever these three controls say.
 
 - **Off:** the envelope plays once, then holds at Sustain.
-- **Forward:** each time the envelope reaches the **End** stage, it jumps back to the **Start** stage. The End stage itself doesn't play. Only stages 1 to 4 (Attack to Sustain) can loop; 0 and 5 are moved into that range. With the defaults, Start 3 and End 4, the Decay repeats and the note pulses at the Decay's rate. If Start isn't before End, nothing loops.
-- **Ping-Pong:** for now the same as Forward from stage 3 to 4, whatever Start and End say.
+- **Forward:** each time the envelope reaches the **End** stage, it goes back to the **Start** stage and plays it again from its beginning. The End stage itself doesn't play. With the defaults (Start on Decay, End on Sustain), the Decay repeats: the force climbs straight back to the peak, leans down to **Sustain** and climbs again, a sawtooth pulse at the Decay's rate.
+- **Ping-Pong:** the envelope plays the stages from **Start** up to the one before **End**, then turns round and plays the same stages backward, down to Start, then forward again, for as long as you hold the key. Played backward, a stage runs from its end level back to its start level in its own time, with its [curve](/wiki/exciters/gesture-modifiers/#curve) mirrored, like the same stretch of tape played in reverse. The turns happen where the levels already meet, so Ping-Pong never jumps and never needs the restart glide below. With the defaults, the Decay falls from the peak to **Sustain** and climbs back over the same time: a triangle, one Decay per slope. Set **Start** to 1 and **End** to 3 for a different shape. Now it rocks between Attack and Hold: up from **Onset Lvl** to the peak, a brief rest there, and back down, without ever reaching Decay or Sustain while you hold the key.
 
-Releasing the key always leaves the loop and plays the Release.
+**Ping-Pong can stall a bow.** Forward's quick climb back to the peak is more than a shape: it's a shove that makes a bow grab the metal again. Ping-Pong climbs as slowly as it falls, and on that gentle way up the bow slides into a weak grip and loses its bite, which is what would happen in [Drone](/wiki/note-modes/drone/#held-notes) without its loop. Measured on the default patch with Bow, at C4: Ping-Pong from 3 to 4 comes out about 17 dB quieter than Forward, about as quiet as with the loop off, and the level lurches rather than pulses. Corrugated Drag loses about the same. Heavy Grinding, Stiff Point Scrape and Tension Rise don't depend on the shove: on the default patch they kept their level with Off, Forward and Ping-Pong alike. You can hear the stall in the clips below, where Ping-Pong sits about as low as Off.
+
+If a bowed or dragged Ping-Pong patch goes quiet:
+
+- **Want a pulse with a kick?** That's Forward's job. Switch back and the bow grips again.
+- **Want Ping-Pong anyway?** Use the rock between Attack and Hold from above, and keep the Attack short. The force drops almost to nothing and the bow grabs afresh on every cycle, so the default patch comes out about 2 dB louder than with Forward, as a fast flutter. The slower the climb, the more it stalls: at a third of a second it's over 20 dB quieter than with the short one. It works the same way for Corrugated Drag.
+- **A much shorter Decay helps,** because the way up gets quicker too. Fifty milliseconds instead of <Data param="mseg_decay" field="default" /> s wins back about 13 dB, though it stays about 4 dB under the default Forward loop.
+- **Pressing harder helps less than you'd think:** **Bow Pressure** at its maximum wins back only about a quarter of the loss, and neither moving **Sustain** nor starting the loop a stage earlier gets back more than a dB.
+
+**Forward's restart glides.** When the Forward loop goes back, the force usually has to change level: with the defaults it sits at Sustain and the Decay starts from the peak. Rather than leap there in a single sample, it glides there in a straight line over 2 ms, then the stage runs as usual. The leap used to put a little click on every pulse, because the object rings on any sudden edge in the force the way it rings on a mallet. The glide keeps the pulse's rate and depth and only takes the edge off; each cycle gets 2 ms longer, which you won't hear in the rhythm. It heads for wherever the Start stage begins: the peak for Hold or Decay, **Onset Lvl** for Attack. If the force is already at that level, there's nothing to glide and the loop simply carries on. Ping-Pong never needs the glide, because it never goes back: it turns round.
+
+Releasing the key always leaves the loop and plays the Release, even in the middle of a glide or on Ping-Pong's way back: the Release starts from wherever the force has got to, with no jump there either.
 
 <Clips param="loop_mode" />
 
 ## ADSR envelope (specialty)
 
-Specialty exciters use a classic ADSR: the force rises over **Attack**, falls over **Decay** to the **Sustain** level, holds there while the key is down, and fades over **Release** once it comes up. Pneumatic Jet, Electromagnetic Hum and Particle Rain play for as long as their force lasts; Tension Snap makes one snap per note.
+Specialty exciters use a classic ADSR: the force rises over **Attack**, falls over **Decay** to the **Sustain** level, holds there while the key is down, and fades over **Release** once it comes up. Pneumatic Jet, Electromagnetic Hum and Particle Rain play for as long as their force lasts; Tension Snap makes one snap per note. The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape it too: the peak the Attack reaches, the speed of every stage, velocity's say in level and timing, the curve of the segments, and a steady push under it all with **Env Amount** below 1.
+
+On this envelope **Vel To Peak** sets how far the Attack overshoots **Sustain**: at 0 it stops at Sustain, so there's no Decay left to hear; at 1 it climbs all the way; the default 0.5 lands halfway (0.85 with the default Sustain of 0.7). If **Decay** seems to do nothing, that gap is why: raise Vel To Peak or lower Sustain and the fall comes back.
 
 **Release** is the time from wherever the force was when you let go down to nothing. Let go halfway up the Attack or in the middle of the Decay and the force still takes **Release** to die away, no more, no less. That makes **Sustain** at <Data param="env_sustain" field="min" /> a handy setting: the Decay shapes the whole note, like a puff of air or a burst of hum, and if you let go before it's over, what's left fades over **Release**. The object then rings on by itself, as it always does.
 
@@ -68,3 +83,5 @@ Specialty exciters use a classic ADSR: the force rises over **Attack**, falls ov
 - **A note that rings too long isn't an envelope problem.** Shortening the force doesn't stop the object; reach for the object's damping, **Rust** or **Sludge** instead.
 - **For bowed pads,** a slow **Attack** and a **Release** of half a second or more give the gentlest entries and exits, and the long release also tames the release snap.
 - **For rhythmic friction,** loop the MSEG: a looping grinder is half a groove already.
+- **For an even rise and fall on a grinder, a scraper or Tension Rise,** try Ping-Pong: the force climbs at the pace it falls, with no restart, and those exciters keep their level with it. On a bow or a drag, stay with Forward or the short rock between Attack and Hold above.
+- **For a harder accent on each pulse,** shape the Decay, not the restart: its glide is always the same. Widen the gap between the peak and **Sustain** with **Vel To Peak** and **Sustain**, and turn [**Curve**](/wiki/exciters/gesture-modifiers/#curve) above the middle so the force drops away fast right after each peak. The pulse turns from a lean into a shove; it gets firmer, not clicky.

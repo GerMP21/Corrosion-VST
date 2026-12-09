@@ -85,7 +85,8 @@ bipolar() = 2·unit() − 1                          in [−1, 1)
 
 | Salt | Consumer |
 |---|---|
-| 0 | the Damage rattle ([Material Transformations](Material-Transformations#the-rattle)) |
+| 0 | the Damage rattle ([Material Transformations](Material-Transformations#the-rattle)); its left channel in the stereo path |
+| 1 | the Damage rattle's right channel in the stereo path |
 | 6 | Wire Brush |
 | 8 | Metal Chain |
 | 10 | Heavy Grinding |

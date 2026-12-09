@@ -11,7 +11,6 @@ title: "Solución de problemas"
 - **No llega MIDI al plugin.** Comprueba que la pista está armada o con monitorización y que el DAW muestra las notas entrantes. En la app web, pulsa antes **Start audio**.
 - **OUTPUT abajo del todo.** En su mínimo está en silencio. Vuelve a ponerlo en 0 dB.
 - **Modo Kit con una tecla vacía.** En **Kit** solo suenan las teclas con pad. Prueba de C2 a B3, o cambia **NOTE MODE** a **Tonal**.
-- **Un preset de fricción que se ha quedado mudo.** Mira **Env Amount** en los Gesture Modifiers: en 0 los excitadores de fricción (Bow y los raspadores) no suenan nada, porque su fuerza es la envolvente multiplicada por esa cantidad. Vuelve a subirlo.
 - **Un toque muy corto en un sonido con arco.** Un arco necesita un momento para agarrar el metal. Mantén la tecla.
 
 ## Notas colgadas
@@ -42,12 +41,34 @@ Hay a quien le encanta. Para domarlo:
 1. Alarga el **Release** del MSEG, para que el excitador suelte poco a poco. Medio segundo basta en muchos patches; algunos necesitan 2 s (consulta la [receta](/wiki/es/recipes/#domar-una-suelta-fuerte)).
 2. O toca la nota en **Drone** con un Release largo, para un drone que se desvanece en lugar de chasquear.
 
+## Un arco con Ping-Pong se queda bajo
+
+Pones **Loop** en **Ping-Pong** en un sonido de arco o de arrastre, y se hunde en un murmullo que sube y baja a trompicones. Es el arco ahogándose. Ping-Pong vuelve al máximo tan despacio como baja, y un arco (o Corrugated Drag) necesita una subida rápida para volver a agarrar el metal. En el patch por defecto con Bow suena unos 17 dB más bajo que con Forward. Cambia a **Forward** para un pulso con pegada, o haz que se meza entre Attack y Hold con un Attack corto; en [modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle) tienes las cifras y más soluciones. Las amoladoras, los raspadores y Tension Rise no se ahogan así.
+
+## Las notas suaves suenan más bajas en los golpes
+
+Un sonido golpeado o especial (Hand Strike, las mazas, Pneumatic Jet, los kits de batería…) sigue ahora los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/), como siempre hicieron los de fricción. Con sus valores por defecto, **Vel To Level** a 1 hace más bajas las notas suaves (hasta la mitad de la fuerza, más o menos), **Vel To Peak** a 0.5 golpea algo menos que a tope y **Vel To Time** a 0.15 ralentiza un poco las notas suaves. Toca con dinámica de verdad y las notas flojas se quedan atrás; los sonidos de fábrica se han re-nivelado para ello. Si quieres todas las notas igual de fuertes, pon **Vel To Level** y **Vel To Time** a 0; para un golpe más duro, sube **Vel To Peak**. Los presets y proyectos guardados antes del cambio se cargan con los modificadores en los valores que conservan su sonido.
+
+## Una instancia nueva suena distinto
+
+Un Corrosion recién abierto empieza ahora con **BODY** en 0 y **OUTPUT** en +20 dB. Antes empezaba con BODY en 2.62 y OUTPUT en 0 dB, y ese cuerpo chocaba con su tope en cada nota por defecto, así que la nota se quedaba en un nivel fijo y zumbón durante un segundo o dos antes de empezar a apagarse. Ahora el tubo se apaga desde el golpe, con más o menos el mismo volumen. Tus proyectos y presets conservan el BODY y el OUTPUT con que se guardaron, así que no cambian. Para el arranque antiguo, pon **BODY** en 2.62 y **OUTPUT** en 0 dB.
+
+## Una nota que resuena se queda en un nivel y luego cae
+
+Golpeas fuerte un tubo, una viga o un cable con **BODY** subido y, en vez de apagarse, la nota se queda quieta, algo zumbona, y luego cae. Es el cuerpo en su tope ([Dispersion y BODY](/wiki/es/output-chain/dispersion/#body)). Bajar **OUTPUT** no sirve, y bajar BODY solo baja la meseta junto con la nota. Pon BODY en 0, toca más suave o dale al objeto más **Damping**.
+
 ## Los proyectos antiguos suenan distinto
 
-- **La automatización de Output, de Softness o de Pos Wander** grabada con una versión anterior suena con otros valores. Output está ahora en dB, Diode Softness da forma ahora a una rodilla de verdad, y la deriva de Pos Wander a un valor dado es la mitad que antes (ahora actúa todo su recorrido). Vuelve a grabar esas pistas. Consulta [Proyectos de DAW](/wiki/es/presets/daw-projects/#cambios-en-la-automatización).
+- **La automatización de Output, de Softness, de Pos Wander o de los modificadores de gesto** grabada con una versión anterior suena con otros valores. Output está ahora en dB, Diode Softness da forma ahora a una rodilla de verdad, la deriva de Pos Wander a un valor dado es la mitad que antes (ahora actúa todo su recorrido) y los modificadores de gesto actúan ahora sobre los excitadores golpeados y especiales, donde antes no hacían nada. Vuelve a grabar esas pistas. Consulta [Proyectos de DAW](/wiki/es/presets/daw-projects/#cambios-en-la-automatización).
 - **Un preset o proyecto de Kit antiguo suena ahora en Tonal.** El modo Kit antiguo, que asignaba objetos a las teclas, ya no existe; esos presets y proyectos se cargan en **Tonal**. Crea un kit nuevo con [Assign](/wiki/es/note-modes/kit/#assign-y-clear).
 
-Los presets y proyectos se convierten al cargarse, así que conservan su sonido; solo la automatización grabada no se puede convertir.
+- **Un proyecto antiguo suena más ancho y algo más fuerte.** **Spread** antes estrechaba la imagen al subirlo y le quitaba unos dB a los graves; ahora la ensancha y mantiene el nivel de los graves. Un proyecto guardado antes del cambio suena con el Spread nuevo en la misma posición del mando. Para acercarte al sonido antiguo, más centrado, baja **Spread**, o **WIDTH** en la cabecera. Los presets de fábrica se han renivelado para el Spread nuevo. Consulta [Spread](/wiki/es/output-chain/dispersion/#spread).
+- **Un sonido de arco o de arrastre en bucle suena más suave, y quizá más bajo.** Cuando un MSEG en bucle vuelve a empezar (todas las notas de fricción en **Drone**, o cualquier nota con **Loop** en Forward), la fuerza antes saltaba al nivel de inicio del bucle de una muestra a otra, con un pequeño clic en cada pulso. Ahora se desliza hasta allí en 2 ms ([modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle)). Ese salto también le daba al arco o al arrastre un empujón que lo hacía agarrar con más fuerza, así que algunos sonidos de arco y de arrastre en bucle de proyectos antiguos y de tus propios presets suenan ahora unos dB más bajos: hasta unos 5 dB en los sonidos de fábrica, que se han renivelado por eso. Las amoladoras apenas cambian. Sube **OUTPUT** para compensar.
+- **Un sonido de fricción con Loop en Ping-Pong se mueve distinto.** Ping-Pong antes ignoraba **Start** y **End** y repetía la Decay igual que Forward; ahora toca su tramo hacia delante y luego hacia atrás ([modos de bucle](/wiki/es/exciters/envelopes/#modos-de-bucle)). Solo los excitadores de fricción siguen el bucle, y Drone siempre usa Forward, así que solo cambian las notas de fricción fuera de Drone. Un sonido de arco o de arrastre puede quedarse mucho más bajo (consulta [Un arco con Ping-Pong se queda bajo](#un-arco-con-ping-pong-se-queda-bajo)). Para el movimiento antiguo, pon **Loop** en **Forward** con **Start** en 3 y **End** en 4: es lo que tocaba Ping-Pong, con el reinicio más suave de arriba. Algunos presets de fábrica experimentales también usan Ping-Pong; cambian poco, porque sus Decays largas dan la vuelta tarde en la nota.
+
+- **Un sonido de fricción con Env Amount por debajo de 1 suena más fuerte y más plano.** **Env Amount** antes escalaba la fuerza de fricción, así que los valores bajos sonaban más flojos y el 0 era silencio. Ahora es la profundidad de la envolvente: los valores bajos cambian la forma de la envolvente por un empuje constante a fuerza completa ([Env Amount](/wiki/es/exciters/gesture-modifiers/#env-amount)). Un proyecto o preset antiguo con Env Amount por debajo de 1 suena más fuerte, a menudo varios dB, y con menos vaivén; una nota de fricción en 0 que antes no sonaba ahora suena. Sube **Env Amount** para recuperar el movimiento de la envolvente, o baja **Pressure** u **OUTPUT** para el nivel antiguo. Los presets de fábrica experimentales se han renivelado por eso. La automatización de Env Amount barre ahora la profundidad, no el nivel: bajarlo ya no apaga el arco.
+
+Salvo Spread, los bucles más suaves, Ping-Pong y Env Amount, los presets y proyectos se convierten al cargarse, así que conservan su sonido; solo la automatización grabada no se puede convertir.
 
 ## Presets que no aparecen
 

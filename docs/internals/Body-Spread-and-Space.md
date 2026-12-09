@@ -7,7 +7,7 @@ flowchart LR
     in["L, R after the Lorenz drive"] --> sum["(L + R) / 2"] --> body["FemBodyResonator<br/>8 modes"] --> amt["× body_amount<br/>BODY / 5, 20 ms smoother"]
     in --> add(("+ to L and R"))
     amt --> add
-    add --> spread["HrtfSpread<br/>delayed, filtered mid + scaled side, crossfeed"]
+    add --> spread["HrtfSpread<br/>delayed, filtered mid + side × (1 + w)"]
     spread --> mode{"Space Mode"}
     mode -->|"Off"| out["to the diode stage"]
     mode -->|"Factory"| fac["FactoryReverb on (L+R)/2, stereo tail"]
@@ -23,7 +23,7 @@ flowchart LR
 The same flow as a list (`PostProcessingChain::process`):
 
 1. The body runs on the mono sum of the driven channels; its output times the smoothed BODY mix is added to both channels.
-2. `HrtfSpread::process` rebuilds both channels, fading in from the dry input over Spread Width 0–0.05.
+2. `HrtfSpread::process` rebuilds both channels from the delayed, filtered mid and the side scaled by `1 + w`, fading in from the dry input over Spread Width 0–0.05.
 3. With Space Mode Off, the signal goes straight on. Otherwise the selected processor runs, and its wet output times the smoothed Space Amount is added to the full dry signal (it is not a dry/wet crossfade). For 20 ms after a mode change the outgoing processor runs too, crossfading out.
 
 ## The FEM body
@@ -56,27 +56,31 @@ Per mode, every sample:
 
 ### The BODY mix
 
-The header's BODY control (0–5, default 2.62) becomes `body_mix = BODY / 5` (0.524 at the default) in `begin_block`. `PostProcessingChain` smooths it per sample (τ 20 ms; the first set after `new` or `reset` snaps). Chassis Volume and Material only tune the body; BODY alone sets its level, so at BODY 0 Chassis Volume changes nothing (`body_zero_ignores_chassis_volume`), and the body contribution scales linearly with the amount (`body_level_tracks_body_amount`).
+The header's BODY control (0–5, default 0) becomes `body_mix = BODY / 5` in `begin_block`. `PostProcessingChain` smooths it per sample (τ 20 ms; the first set after `new` or `reset` snaps). Chassis Volume and Material only tune the body; BODY alone sets its level, so at BODY 0 Chassis Volume changes nothing (`body_zero_ignores_chassis_volume`), and the body contribution scales linearly with the amount (`body_level_tracks_body_amount`).
+
+**The body's ±1 clamp, and why BODY defaults to 0.** `FemBodyResonator::process` clamps each mode to ±10 and its summed output to ±1, a safety guard. The clamp comes before `body_mix`, so BODY scales a body that may already be clipped. A long-ringing note fed in hot (Pipe, I-Beam, Taut Cable struck at velocity 100 or more) holds the body at the clamp for seconds: on the old default note (BODY 2.62, Pipe C4) it sat there 86 %, 80 %, 71 %, 55 % and 21 % of each half second for the first 2.5 s. The clamped body is a near-square wave at constant level about 20 dB over the dry note, so the mix stops decaying (0.2 dB down at 1 s, against 6.4 dB with BODY 0) until the note falls under the clamp. Lowering BODY lowers that plateau with everything else rather than removing it (BODY 0.5 is still flat); only BODY 0, a quieter input or a faster-decaying object lets the note fade. `default-patch-decay` set the default patch to BODY 0 and Output +20 dB (the level the body used to add) rather than change the engine: 202 of the 214 factory presets have BODY > 0 and their sound includes the clamp, so the bank keeps it. The default note's decay is pinned by `the_default_note_decays_from_its_strike` (`src/lib.rs`).
 
 **At BODY 0 the body rests.** While BODY and its smoothed value are both 0, the chain doesn't run the body at all and adds nothing (`body_zero_matches_no_body`). On the sample the smoothed value reaches 0 it clears the body's ringing (`body_resting`), so raising BODY again starts the body from rest, as a freshly reset one would (`raising_body_starts_from_rest`). Before, the body kept ringing on the signal at BODY 0 and came in with that state: on a held note the two differ by about −36 dB in the first 50 ms after BODY rises, and nobody hears the difference (judged by ear). Above 0 the output is bit-identical (`body_two_is_bit_identical_to_the_per_sample_body`).
 
 ## The HRTF spread
 
-`HrtfSpread` (`src/dsp/post_processing/hrtf_spread.rs`) is named after head-related transfer functions but uses none: no HRIR convolution, no interaural time difference. It is a mid/side remix.
+`HrtfSpread` (`src/dsp/post_processing/hrtf_spread.rs`) is named after head-related transfer functions but uses none: no HRIR convolution, no interaural time difference. It is a mid/side widener: Spread Width scales the side up, and the mid takes a little near-field colour.
 
 Per frame, at every Width (the delay and the filters always run, so their state is current whenever Width leaves 0):
 
 1. `mid = (L + R)/2`, `side = (L − R)/2`.
 2. The mid is delayed by `floor(floor(fs·0.001)·width)` whole samples, up to 1 ms at full width. The **same** delayed mid feeds both channels, so it is not a time difference between the ears. No interpolation: moving Width steps the delay by whole samples.
 3. Proximity filters on the delayed mid: `lpf = (1 − a)·lpf + a·mid`, `hpf = (1 − b)·hpf + b·(mid − lpf)`, with `a = 0.2` and `b = 0.5` at 48 kHz (a low-pass corner near 1.7 kHz), converted to the host rate with `rate::smoother` in `set_sample_rate` so the corners stay in hertz. At 48 kHz the coefficients are exactly 0.2/0.8 and 0.5/0.5, so the output is bit for bit what it was before the conversion.
-4. `out_L = lpf·(0.5 + 0.3p) + hpf·(0.3 + 0.2p) + side·(1 − w/2)`, and `out_R` the same with `− side`, where `p` is Listener Proximity and `w` Spread Width.
-5. Crossfeed `c = 0.3·w`: `L' = L·(1 − c) + R·c`, and the mirror for the right.
+4. `mid' = (lpf·(0.5 + 0.3p) + hpf·(0.3 + 0.2p)) / 0.65`, where `p` is Listener Proximity. The low-pass passes DC and the high-pass doesn't, so the mix's low-frequency gain is `0.5 + 0.3p`; dividing by its value at the default proximity, 0.65 (`MID_LEVEL`), keeps a mono bass note at its dry level there.
+5. `side' = side·(1 + w)`, where `w` is Spread Width: 1 at 0, 1.5 at the default 0.5, 2 (+6 dB) at 1. `out_L = mid' + side'`, `out_R = mid' − side'`. There is no crossfeed.
 6. Clamp to ±1.5 per channel, in the mono and the stereo path: a guard, not the protection stage ([Post-Chain](Post-Chain#traps)). A wide, loud mix can reach it.
 
 Consequences, worked out from those formulas:
 
-- **Raising Spread Width narrows the voices' own image.** The side's net gain is `(1 − w/2)·(1 − 0.6·w)`: 0.74 at 0.25, 0.53 at the default 0.5, 0.2 at 1. What Width adds is the delayed, filtered mid, not side energy. (The editor's help text says "Higher sounds wider".)
-- **Width fades in from 0.** The processed spread changes a low tone's level (its mid passes at `0.5 + 0.3·p`, 0.65 or −3.7 dB at the default proximity), so a hard switch at Width 0 would jump. Below 0.05 the stage returns `dry + (processed − dry) · fade`, with `fade` a smoothstep of `width / 0.05`; at 0 it is the input, at 0.05 and above it is the processed spread, bit for bit as without the fade (no factory preset sits below 0.05). Width 0.001 is within 0.1 dB of Width 0 (`width_is_continuous_from_zero`), and coming back from 0 shows no burst of old delay or filter state (`leaving_width_zero_starts_from_current_state`; it used to peak 7.9 dB high). Width itself is still set once per block.
+- **Raising Spread Width widens the image and never narrows it.** The side-to-mid ratio of stereo noise rises with every step of Width (`spread_width_never_narrows_the_image`), a pure side passes at exactly `1 + w` (`the_side_rises_with_width`), and a mono input stays mono (`spread_keeps_a_mono_input_mono`). A 100 Hz mono tone keeps its level within 1 dB across the range at the default proximity (`spread_keeps_the_mono_low_end_level`).
+- **It can only scale the side that is there.** The voice mix reaching the stage is close to mono (on the default patch its side sits about 60 dB under its mid; on the bank's wider presets 15–50 dB), because the voices' stereo comes from the header WIDTH control. Spread doubles that side at most; most of a preset's width comes from WIDTH before the mix and Space after the stage.
+- **Before 2026-12-05 the stage narrowed.** The side was scaled by `1 − w/2` and then crossfed by `0.3·w`, a net `(1 − w/2)·(1 − 0.6·w)` (0.53 at the default, 0.2 at 1), and the mid wasn't levelled, so a bass note dropped 3.75 dB as soon as Width left 0. Saved projects and automation can't get that sound back; the factory bank was re-levelled for the new stage.
+- **Width fades in from 0.** The processed spread is not the input even at tiny Widths: its mid has the proximity tilt (and away from the default proximity, a low-end gain of `(0.5 + 0.3·p)/0.65`), so a hard switch at Width 0 would jump. Below 0.05 the stage returns `dry + (processed − dry) · fade`, with `fade` a smoothstep of `width / 0.05`; at 0 it is the input, at 0.05 and above it is the processed spread alone (no factory preset sits below 0.05). Width 0.001 is within 0.1 dB of Width 0 (`width_is_continuous_from_zero`), and coming back from 0 shows no burst of old delay or filter state (`leaving_width_zero_starts_from_current_state`; it used to peak 7.9 dB high). Width itself is still set once per block.
 - **Proximity near Nyquist.** The converted filters keep their corners, but their response in the top bands still differs a little between rates, because the 48 kHz one-poles are warped there: at 96 kHz, 0.52 dB at 12.5 kHz and 0.99 dB at 16 kHz, under 0.25 dB below 10 kHz (before the conversion, 3.7 dB). See [Sample Rate Rule](Sample-Rate-Rule#where-the-rule-is-applied).
 - **Buffer sizing.** `DELAY_CAPACITY` is 256 samples, which holds the 1 ms delay up to 192 kHz (192 samples) (`full_width_delay_is_one_millisecond_at_every_rate`).
 
@@ -156,7 +160,7 @@ About 1.8 MB of `f32` in all, the echo 1.35 MB of it. The clamps on the computed
 ## Source files
 
 - [`src/dsp/post_processing/fem_body.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/fem_body.rs): `FemBodyResonator`, the eight-mode body and its rate tests.
-- [`src/dsp/post_processing/hrtf_spread.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/hrtf_spread.rs): `HrtfSpread`, the mid/side spread with proximity filters and crossfeed.
+- [`src/dsp/post_processing/hrtf_spread.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/hrtf_spread.rs): `HrtfSpread`, the mid/side widener with proximity filters.
 - [`src/dsp/post_processing/space.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/space.rs): `SpaceMode`, `MAX_SAMPLE_RATE`, `FactoryReverb`, `SpringReverb`, `FactoryEcho` and their tests.
 - [`src/dsp/post_processing/post_chain.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/post_chain.rs): the BODY mix, Space routing and the routing tests.
 - [`src/dsp/utils/rate.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/rate.rs): `ratio` and `smoother`, used by the body.

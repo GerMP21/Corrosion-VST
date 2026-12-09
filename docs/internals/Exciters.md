@@ -101,11 +101,11 @@ The voice then sanitizes the sample, adds the damage rattle, applies the velocit
 
 | Family | Models | Envelope | Its controls |
 |---|---|---|---|
-| Hit | Hand Strike, Felt Mallet, Hard Mallet, Drumstick, Wire Brush, Metal Pipe, Metal Chain | one-shot AR: linear rise over Attack, then linear fall over Release, whether or not the key is held | Attack (`env_attack`), Release (`env_release`) |
+| Hit | Hand Strike, Felt Mallet, Hard Mallet, Drumstick, Wire Brush, Metal Pipe, Metal Chain | one-shot AR: linear rise over Attack, then linear fall over Release, whether or not the key is held | Attack (`env_attack`), Release (`env_release`), and the six Gesture Modifiers |
 | Friction | Bow, Stiff Point Scrape, Heavy Grinding, Corrugated Drag, Tension Rise | 6-stage `MSEG`, loopable | Onset Time and Level, MSEG Attack, Hold, MSEG Decay, MSEG Sustain, MSEG Release, loop controls, and the six Gesture Modifiers |
-| Specialty | Pneumatic Jet, Electromagnetic Hum, Tension Snap, Particle Rain | linear ADSR | Attack, Decay, Sustain, Release (`env_*`) |
+| Specialty | Pneumatic Jet, Electromagnetic Hum, Tension Snap, Particle Rain | linear ADSR | Attack, Decay, Sustain, Release (`env_*`), and the six Gesture Modifiers |
 
-The envelope multiplies the exciter's force; it is not an amplitude envelope on the sound. A struck object keeps ringing after its Hit envelope ends, and a friction exciter's envelope shapes how hard it presses, which the object then answers. The details, including two traps (the Gesture Modifiers reach only the MSEG; a Specialty note with Sustain 0 released early never stops), are on [Envelopes and Modulation](Envelopes-and-Modulation).
+The envelope multiplies the exciter's force; it is not an amplitude envelope on the sound. A struck object keeps ringing after its Hit envelope ends, and a friction exciter's envelope shapes how hard it presses, which the object then answers. The details, including how the Gesture Modifiers shape all three envelopes and why on a strike they mostly change how hard it lands, are on [Envelopes and Modulation](Envelopes-and-Modulation).
 
 **Trap: the Hit envelope gates the whole strike.** A struck model's force is multiplied by the AR envelope, so anything the model schedules late (Drumstick re-strikes, Metal Chain links up to 400 ms in, a Wire Brush spread up to 250 ms) is scaled by the falling envelope and cut off when it reaches 0, after Attack + Release (0.55 s at the defaults). The envelope also scales the first contact: at the default Attack of 50 ms, a mallet that touches the surface 10 ms in pushes at a fifth of its force.
 
@@ -184,7 +184,8 @@ At note-on the voice derives one seed per note, `note_seed(note, velocity, start
 
 | Salt | Consumer |
 |---|---|
-| 0 | the voice's damage rattle |
+| 0 | the voice's damage rattle (left channel in stereo) |
+| 1 | the voice's damage rattle, right channel in stereo |
 | 6 | `WireBrush` |
 | 8 | `MetalChain` |
 | 10 | `HeavyGrinding` |
