@@ -1364,6 +1364,8 @@ impl Voice {
                     controls.slip_curve,
                 );
                 self.bow_exciter.trigger(v_norm);
+                self.bow_exciter
+                    .set_fundamental(self.resonator.contact_fundamental_hz(), self.sample_rate);
             }
             2 => {
                 self.hand_strike.set_parameters(
@@ -2010,6 +2012,19 @@ impl Voice {
         }
 
         let excitation = match self.exciter_type {
+            1 if self.bow_exciter.stick_slip_enabled => {
+                let prediction = self.contact_prediction(envelope);
+                // The surface's admittance at a full envelope, before the
+                // governor and Pressure: the bow force is set against it.
+                let governor = if self.governor_enabled {
+                    self.governor_gain
+                } else {
+                    1.0
+                };
+                let y_ref = prediction.compliance * prediction.velocity_scale
+                    / (envelope * governor * self.pressure_gain).max(f32::MIN_POSITIVE);
+                self.bow_exciter.process_contact(prediction, y_ref)
+            }
             1 => self.bow_exciter.process_sample(res_vel),
             2 => {
                 let prediction = self.contact_prediction(envelope);
@@ -2234,6 +2249,9 @@ impl Default for Voice {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod bow_tests;
 
 #[cfg(test)]
 mod tests {
