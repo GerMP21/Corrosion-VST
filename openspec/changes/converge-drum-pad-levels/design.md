@@ -183,3 +183,19 @@ The median pad moves 0.52 dB in loudness, 34 move more than 1 dB and 2 more than
 | Wire Kit | 49 | +40.4 | +44.2 | +3.8 | +1.28 |
 | Wire Kit | 51 | +32.4 | +33.4 | +1.0 | +0.86 |
 
+
+## Balance by role (open, 2026-12-23)
+
+The maintainer heard the re-levelled kits: well levelled, but the kicks a little low and the high pads too loud. That is what an RMS target does: equal energy isn't equal loudness. Median over the ten kits of each pad's loudest 0.4 s, K-weighted (ITU-R BS.1770), against the median of all pads: kick −14.8 dB, toms −7 to −8, crash −5.1, side stick, snare and clap about +1, open hat +5.6, ride +5.4, pedal hat +5.9, closed hat +6.1.
+
+Two candidates move the target by role; snare, side stick, clap and toms keep it:
+
+| Role | Even | Soft | Strong |
+|---|---|---|---|
+| Kick | 0 | +2 dB | +4 dB |
+| Hats and ride | 0 | −4 dB | −5.5 dB |
+| Crash | 0 | −2 dB | −3 dB |
+
+Every pad meets the floor in both, within 0.2 dB of its role's target. The hats at −7 dB fall outside the floor's ±6 dB. With either, Sheet Storm's closed hat reaches its target, and Rail Yard's closed hat passes its decay test without a change of Damping.
+
+`clips/balance/<kit>.opus`: the same two bars three times, even, soft, strong.
