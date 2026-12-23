@@ -21,11 +21,7 @@ Nothing open.
 
 ## Factory bank and site tooling
 
-- [ ] **[BUG] The preset seeder's result depends on the platform** (change
-  `make-preset-seeder-reproducible`). On an unchanged tree
-  gnu rewrites 20 non-kit presets and musl 3, and up to five are re-drawn into
-  other sounds. *Accept:* a reseed on an unchanged tree leaves git clean on
-  both.
+Nothing open.
 
 ## From the 2026-11-14 code review
 

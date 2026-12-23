@@ -138,7 +138,7 @@ cargo run --release --bin seed_presets -- --target                # print the cu
 | can't meet the floor at any level | re-drawn (experimental), or the run stops (curated: fix it by hand) |
 | moves more than 2 dB under tiny parameter changes | kept, with a warning: it already ships, and platforms disagree on which presets do this |
 
-The band is 0.1 dB (`LEVEL_BAND_DB`), or the preset's own instability when that is larger, up to 2 dB (`level_band_db`). It compares with the target, not with the last level, so small errors don't add up over many runs. A drum pad has the 0.1 dB band alone (`pad_off_db`).
+The band is 0.1 dB (`LEVEL_BAND_DB`) plus the preset's own instability, up to 2 dB (`level_band_db`): about 0.1 dB for a steady preset, more for a chaotic one. It compares with the target, not with the last level, so small errors don't add up over many runs. A drum pad has the 0.1 dB band alone (`pad_off_db`).
 
 A re-draw goes through the other seed tries, starting after the stored one, up to `MAX_SEED_TRIES` (8); the first that meets the floor and holds still wins. A preset with no stored row is new and starts at try 0.
 

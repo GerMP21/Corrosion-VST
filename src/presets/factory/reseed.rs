@@ -36,10 +36,10 @@ pub enum Action {
 }
 
 /// The distance (dB) from the leveller's choice within which a stored level
-/// is kept: [`LEVEL_BAND_DB`], or the preset's own instability when that is
-/// larger, up to [`MAX_LEVEL_INSTABILITY_DB`].
+/// is kept: [`LEVEL_BAND_DB`] plus the preset's own instability, up to
+/// [`MAX_LEVEL_INSTABILITY_DB`].
 pub fn level_band_db(instability_db: f32) -> f32 {
-    instability_db.clamp(LEVEL_BAND_DB, MAX_LEVEL_INSTABILITY_DB)
+    (LEVEL_BAND_DB + instability_db).min(MAX_LEVEL_INSTABILITY_DB)
 }
 
 /// Decide for a preset with a stored draw. A stored draw is never replaced
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn a_level_past_the_band_is_relevelled() {
-        for off in [0.11, -1.0] {
+        for off in [0.13, -1.0] {
             let action = plan(&measured(off, 0.02), false);
             assert!(matches!(action, Action::Relevel(_)), "{off}: {action:?}");
         }
@@ -112,6 +112,10 @@ mod tests {
     #[test]
     fn a_chaotic_preset_has_a_wider_band_up_to_the_limit() {
         assert_eq!(plan(&measured(0.64, 0.7), false), Action::Keep);
+        // Measured on gnu against the committed bank: both only just past the
+        // larger of the band and the instability, and both still.
+        assert_eq!(plan(&measured(0.639, 0.620), false), Action::Keep);
+        assert_eq!(plan(&measured(-0.114, 0.049), false), Action::Keep);
         assert_eq!(plan(&measured(1.9, 9.0), false), Action::Keep);
         let past = plan(&measured(2.1, 9.0), false);
         assert!(matches!(past, Action::Relevel(_)), "{past:?}");
