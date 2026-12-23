@@ -953,16 +953,14 @@ fn the_tail_rises_with_release_snap() {
     assert!(tails[4] - tails[0] > 10.0, "{tails:?}");
 }
 
-/// No friction preset jumps by more than 6 dB when its note is released.
+/// No preset jumps by more than 6 dB when its note is released: a friction
+/// exciter's snap, or a mallet leaning on the object below Env Amount 1
+/// (`ease-felt-mallet-release`).
 #[test]
-fn friction_presets_release_near_their_held_level() {
+fn presets_release_near_their_held_level() {
     let failures: Vec<String> = bank()
         .iter()
-        .filter(|e| {
-            e.preset.kit.is_none()
-                && crate::params::ExciterType::from_int(e.preset.exciter).family()
-                    == crate::params::ExciterFamily::Friction
-        })
+        .filter(|e| e.preset.kit.is_none())
         .flat_map(|e| {
             [FLOOR_VELOCITY, 1.0].map(|velocity| {
                 let over = released_over_held_db(&e.preset, velocity);

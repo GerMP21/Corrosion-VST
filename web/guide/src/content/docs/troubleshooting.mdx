@@ -43,6 +43,8 @@ Some people love it. To tame it:
 3. On **Taut Cable**, leave Snap up and shorten Release. A cable swells for as long as something pushes it, so a slow goodbye makes it louder ([why](/wiki/exciters/envelopes/#mseg-friction)).
 4. Or play the note in **Drone** with a long Release, for a drone that fades out instead of snapping.
 
+**A Felt Mallet can do it too**, for another reason. With **Env Amount** below 1 the mallet comes back to rest on the object while you hold the key. It mutes the note like a hand on a bell, and when you let go the object rings. With a short **Release** that second ring can come close to the strike itself: on a default Tank with Env Amount 0.9 and Release 0.05 s, about 6 dB under it. Snap doesn't act here; set **Env Amount** to 1 and the mallet leaves after the hit. A longer **Release** softens the ring, but softens the strike as well.
+
 ## A Ping-Pong bow goes quiet
 
 You set **Loop** to **Ping-Pong** on a bowed or dragged sound, and it sinks to a murmur that lurches up and down. That's the bow stalling. Ping-Pong climbs back to the peak as slowly as it falls, and a bow (or Corrugated Drag) needs a quick climb to grab the metal again. On the default patch with Bow it comes out about 17 dB quieter than Forward. Switch to **Forward** for a pulse with a kick, or rock between Attack and Hold with a short Attack; [loop modes](/wiki/exciters/envelopes/#loop-modes) has the numbers and more fixes. Grinders, scrapers and Tension Rise don't stall this way.
@@ -62,6 +64,7 @@ You hit a pipe, beam or cable hard with **BODY** up, and instead of fading the n
 ## Old projects sound different
 
 - **Your own patches keep their release snap.** Projects and presets from before **Snap** existed load with it at 1, which is exactly the release they had. Five factory presets that used to leap when you let go now ease back: Bowed Cable Sub, Pipe Bow Lead, Bowed Spring Lead, Bowed Beam Lead and Bow · Coil Spring. Turn their **Snap** up to 1 to get the leap back.
+- **Three experimental Felt Mallet presets no longer ring again when you let go.** Tank, I-Beam and Taut Cable now play with **Env Amount** at 1. Turn it down a little to get the second ring back. Your own patches aren't touched.
 - **Output, Softness, Pos Wander or gesture modifier automation** recorded with an older version plays back at different values. Output is now in dB, Diode Softness now shapes a real knee, Pos Wander's drift at a given value is half what it was (its whole range acts now), and the gesture modifiers now act on struck and specialty exciters, where they used to do nothing. Re-record those lanes. See [DAW projects](/wiki/presets/daw-projects/#automation-changes).
 - **An old Kit preset or project now plays as Tonal.** The old Kit mode, which mapped keys to objects, is gone; those presets and projects load in **Tonal**. Build a new kit with [Assign](/wiki/note-modes/kit/#assign-and-clear).
 

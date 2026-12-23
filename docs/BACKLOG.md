@@ -17,13 +17,15 @@ Each item notes the relevant file(s) and an acceptance check.
 
 ## Sound and behaviour
 
-- [ ] **[BUG] Three Felt Mallet presets jump when released** (change
-  `ease-felt-mallet-release`): the experimental Tank, I-Beam and Taut Cable
-  are +13 to +22 dB louder in the 0.5 s after note-off than in the last held
-  second. Below Env Amount 1 the mallet leans on the object until note-off,
-  and letting go frees it. Pneumatic Jet, listed here before, has no jump: its
-  noise wanders as much while the key is held. *Accept:* every non-kit preset
-  is within 6 dB, or kept on purpose.
+- [ ] **[VERIFY] A Felt Mallet below Env Amount 1 mutes its own note.** The
+  resting push keeps the mallet on the object: on the default patch the note
+  is 20 to 50 dB lower in the second second than at Env Amount 1, already at
+  0.99, and it rings when the key is released (Tank, Env Amount 0.9, Release
+  0.05 s: −12 dBFS against a −6 dBFS strike). The other struck exciters don't.
+  The factory presets avoid it (`ease-felt-mallet-release`) and the Wiki
+  documents it. *Accept:* kept on purpose by the maintainer, or the resting
+  push no longer acts on the mallet (or Release Snap eases it, prototyped as
+  option B there).
 - [ ] **[BUG] The preset browser names a preset nobody loaded** (change
   `show-loaded-preset-name`). At startup the header shows "Bass / Bowed Cable
   Sub" (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch

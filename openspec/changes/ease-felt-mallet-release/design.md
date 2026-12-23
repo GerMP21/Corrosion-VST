@@ -54,3 +54,20 @@ Auditions (2026-12-23), middle C at velocity 100, held 3 s, clips in `clips/` (`
 - **Both options remove the jump** in all three presets, at both velocities.
 - **A barely moves the note:** the first second changes by at most 0.3 dB, Output 1.313 → 1.289 (Tank), 66.23 → 66.25 (I-Beam) and 6.601 → 6.507 (Taut Cable); floor met, instability ≤ 0.02 dB. The risk above guessed a quieter hold; Tank and Taut Cable ring 6 to 8 dB *louder* in the last held second, because nothing leans on them.
 - **B leaves the held note as it is**, and on the other six Felt Mallet presets it lowers or leaves the tail except Plate (−1.8 → +0.5 dB) and Coil Spring (−11.8 → −11.6 dB).
+
+**The maintainer chose A** (2026-12-23), after first answering B. Applied: `LEANS_OFF` in `experimental.rs`; Output as in the audition; seed tries unchanged; no other preset, clip or engine code moved. `presets_release_near_their_held_level` failed on exactly the three presets before, and passes on all 204.
+
+### Found while checking the Wiki tips
+
+The mallet doesn't only leave the object bent: it mutes it. Default patch with Felt Mallet, C4 at velocity 100, held 3 s (RMS, dBFS):
+
+| Object | Env Amount | Release | 0–0.1 s | 1–2 s | 2–3 s | 0.1 s after release |
+|---|---|---|---|---|---|---|
+| Tank | 1 | 0.5 s | −7 | −42 | −44 | −45 |
+| Tank | 0.9 | 0.5 s | −8 | −92 | −115 | −28 |
+| Tank | 0.9 | 0.05 s | −6 | −79 | −92 | −12 |
+| Tank | 0.9 | 2 s | −8 | −92 | −54 | −44 |
+| I-Beam | 1 | 0.5 s | −14 | −58 | −64 | −68 |
+| I-Beam | 0.9 | 0.5 s | −14 | −99 | −118 | −35 |
+
+Env Amount 0.99 behaves like 0.9. Hand Strike, Hard Mallet, Drumstick and Metal Pipe never exceed the held level. User patches keep this: it is outside option A, documented in the Wiki and filed in `docs/BACKLOG.md`.

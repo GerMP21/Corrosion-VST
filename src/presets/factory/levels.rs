@@ -120,13 +120,13 @@ const LEVELS: &[(&str, u32, f32)] = &[
     ),
     ("experimental/felt_mallet/pipe.corrosion-preset", 0, 1.634),
     ("experimental/felt_mallet/plate.corrosion-preset", 0, 0.4979),
-    ("experimental/felt_mallet/tank.corrosion-preset", 1, 1.313),
+    ("experimental/felt_mallet/tank.corrosion-preset", 1, 1.289),
     ("experimental/felt_mallet/chain.corrosion-preset", 0, 8.236),
-    ("experimental/felt_mallet/i_beam.corrosion-preset", 0, 66.23),
+    ("experimental/felt_mallet/i_beam.corrosion-preset", 0, 66.25),
     (
         "experimental/felt_mallet/taut_cable.corrosion-preset",
         0,
-        6.601,
+        6.507,
     ),
     (
         "experimental/felt_mallet/coil_spring.corrosion-preset",

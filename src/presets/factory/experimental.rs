@@ -235,6 +235,15 @@ const CONTINUOUS_EXCITERS: [i32; 7] = [1, 10, 11, 12, 13, 14, 16];
 /// velocity 127: they let go gently (`add-release-snap`).
 const RELEASE_EASED: [(i32, Object); 1] = [(1, Object::CoilSpring)];
 
+/// Pairs whose mallet leans on the object while the key is held, below Env
+/// Amount 1, and springs it by 13 to 22 dB on release: they play at Env
+/// Amount 1, so the mallet leaves after the hit (`ease-felt-mallet-release`).
+const LEANS_OFF: [(i32, Object); 3] = [
+    (3, Object::Tank),
+    (3, Object::IBeam),
+    (3, Object::TautCable),
+];
+
 const PLAY_MODE_TONAL: i32 = 0;
 const PLAY_MODE_DRONE: i32 = 2;
 
@@ -344,6 +353,9 @@ pub fn experimental_preset(exciter: i32, object: Object, try_index: u32) -> Pres
             value *= 2.0;
         }
         set(&mut json, id, value, matches!(ptr, ParamPtr::IntParam(_)));
+    }
+    if LEANS_OFF.contains(&(exciter, object)) {
+        set(&mut json, "env_amount", 1.0, false);
     }
     Preset::from_json_str(&json.to_string()).expect("generated preset parses")
 }

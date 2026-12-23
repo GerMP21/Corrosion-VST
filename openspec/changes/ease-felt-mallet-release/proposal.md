@@ -7,11 +7,11 @@ Three experimental Felt Mallet presets get much louder when the key is let go: T
 
 ## What Changes
 
-- The three presets release within 6 dB of their held level, by the way the maintainer picks after hearing clips. Recommended: Env Amount 1 for those three, so the mallet leaves the object after the hit.
+- The three presets release within 6 dB of their held level: they play at Env Amount 1, so the mallet leaves the object after the hit (the maintainer's choice after hearing clips).
 - The bank test that holds friction presets within 6 dB on release covers every non-kit preset.
 - The Wiki says why a mallet with a low Env Amount "speaks" again on release, and how to avoid it.
 - Pneumatic Jet is dropped from the backlog item: it has no jump (see design).
-- No engine change with the recommended option; no parameter, default or saved project changes.
+- No engine change; no parameter, default or saved project changes.
 
 ## Capabilities
 
