@@ -24,4 +24,15 @@
 
 ## Measurements
 
-Before the change: see Context. After: filled in during apply.
+Before, the thumb overlapped the value at 0 at every scale tested (the test failed there), and Release Snap's label at its default. After, no thumb touches a label, badge or value at 50, 75, 100 and 150 % for values 0, 0.25, 0.5 and 1; clicks and drags put the thumb's centre within 0.1 pt of the pointer; past either end the value is exactly the limit.
+
+| Editor view | Pixels changed |
+|---|---|
+| default | 0.110 % |
+| kit | 0.300 % |
+| friction | 0.306 % |
+| browser | 0.110 % |
+
+The friction view's difference image shows the vertical faders' thumbs and fill ends and nothing else in its envelope panel. Of the ten Wiki screenshots only `editor` and `exciter` changed. No layout moved, so their callouts still point at the right parts.
+
+*As built:* the mapping is a small struct, `ThumbTravel` (`y_at`, `share_at`), rather than a pair of functions. The drag and click branches are one.

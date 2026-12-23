@@ -425,7 +425,6 @@ pub(super) fn industrial_fader_text(
     response
 }
 
-/// Industrial vertical fader for envelope parameters.
 /// Where a vertical fader's track starts, below its label, as a share of
 /// the layout height (was 0.0208; lowered to clear the label, maintainer
 /// 2026-11-13).
@@ -434,6 +433,36 @@ const VFADER_TRACK_TOP: f32 = 0.028645834;
 /// The same for the header's faders (was 0.0182).
 pub(super) const GLOBAL_VFADER_TRACK_TOP: f32 = 0.026041668;
 
+/// The travel of a vertical fader's thumb. The thumb stays inside the track,
+/// so it never covers the label above or the value below. Drawing, dragging
+/// and clicking share this mapping.
+struct ThumbTravel {
+    /// The thumb centre's y at the maximum.
+    top: f32,
+    /// The distance down to its y at the minimum.
+    length: f32,
+}
+
+impl ThumbTravel {
+    fn new(track_top: f32, track_height: f32, thumb_height: f32) -> Self {
+        Self {
+            top: track_top + thumb_height * 0.5,
+            length: (track_height - thumb_height).max(f32::EPSILON),
+        }
+    }
+
+    /// The thumb centre's y at `share` of the range (0 the minimum).
+    fn y_at(&self, share: f32) -> f32 {
+        self.top + (1.0 - share) * self.length
+    }
+
+    /// The share of the range with the thumb's centre at `y`, clamped to it.
+    fn share_at(&self, y: f32) -> f32 {
+        (1.0 - (y - self.top) / self.length).clamp(0.0, 1.0)
+    }
+}
+
+/// Industrial vertical fader for envelope parameters.
 pub(super) fn industrial_vfader(
     ui: &mut egui::Ui,
     label: &str,
@@ -463,37 +492,22 @@ pub(super) fn industrial_vfader(
         0.5
     };
 
-    // Drag interaction
-    if response.drag_started() {
+    let track_top = rect.min.y + height_pct(scale, VFADER_TRACK_TOP);
+    let travel = ThumbTravel::new(track_top, track_height, thumb_height);
+
+    // Drag and click: the thumb's centre goes to the pointer.
+    if response.drag_started() || response.clicked() {
         setter.begin_set_parameter(param);
     }
-    if response.dragged() {
+    if response.dragged() || response.clicked() {
         if let Some(pointer) = response.interact_pointer_pos() {
-            let track_top = rect.min.y + height_pct(scale, VFADER_TRACK_TOP);
-            if track_height > 0.0 {
-                let new_normalized = (1.0 - (pointer.y - track_top) / track_height).clamp(0.0, 1.0);
-                let new_value = min + new_normalized * (max - min);
-                if (new_value - value).abs() > f32::EPSILON {
-                    setter.set_parameter(param, new_value);
-                }
+            let new_value = min + travel.share_at(pointer.y) * (max - min);
+            if (new_value - value).abs() > f32::EPSILON {
+                setter.set_parameter(param, new_value);
             }
         }
     }
-    if response.drag_stopped() {
-        setter.end_set_parameter(param);
-    }
-    if response.clicked() {
-        setter.begin_set_parameter(param);
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let track_top = rect.min.y + height_pct(scale, VFADER_TRACK_TOP);
-            if track_height > 0.0 {
-                let new_normalized = (1.0 - (pointer.y - track_top) / track_height).clamp(0.0, 1.0);
-                let new_value = min + new_normalized * (max - min);
-                if (new_value - value).abs() > f32::EPSILON {
-                    setter.set_parameter(param, new_value);
-                }
-            }
-        }
+    if response.drag_stopped() || response.clicked() {
         setter.end_set_parameter(param);
     }
 
@@ -515,7 +529,6 @@ pub(super) fn industrial_vfader(
     let painter = ui.painter();
 
     // Track
-    let track_top = rect.min.y + height_pct(scale, VFADER_TRACK_TOP);
     let track_bottom = track_top + track_height;
     let track_rect = egui::Rect::from_min_max(
         egui::pos2(cx - track_width * 0.5, track_top),
@@ -529,10 +542,10 @@ pub(super) fn industrial_vfader(
         egui::StrokeKind::Outside,
     );
 
-    // Fill from bottom
-    let fill_height = track_height * normalized;
+    // Fill from the bottom to the thumb's centre
+    let thumb_y = travel.y_at(normalized);
     let fill_rect = egui::Rect::from_min_max(
-        egui::pos2(track_rect.min.x + 1.0, track_bottom - fill_height),
+        egui::pos2(track_rect.min.x + 1.0, thumb_y),
         egui::pos2(track_rect.max.x - 1.0, track_bottom - 1.0),
     );
     if fill_rect.height() > 0.0 {
@@ -545,7 +558,6 @@ pub(super) fn industrial_vfader(
     }
 
     // Thumb
-    let thumb_y = track_bottom - fill_height;
     let thumb_rect = egui::Rect::from_center_size(
         egui::pos2(cx, thumb_y),
         egui::vec2(thumb_width, thumb_height),

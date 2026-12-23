@@ -2533,3 +2533,209 @@ mod keyboard_strip {
         }
     }
 }
+
+/// The vertical faders' thumb and travel (`keep-fader-thumb-off-labels`).
+mod vertical_fader {
+    use nih_plug_egui::egui;
+    use std::cell::Cell;
+
+    /// A host that keeps the last normalized value set.
+    #[derive(Default)]
+    struct LastSet(Cell<Option<f32>>);
+
+    // SAFETY: each test uses its recorder on its own thread only.
+    unsafe impl Send for LastSet {}
+    unsafe impl Sync for LastSet {}
+
+    impl nih_plug::prelude::GuiContext for LastSet {
+        fn plugin_api(&self) -> nih_plug::prelude::PluginApi {
+            nih_plug::prelude::PluginApi::Clap
+        }
+        fn request_resize(&self) -> bool {
+            false
+        }
+        unsafe fn raw_begin_set_parameter(&self, _param: nih_plug::prelude::ParamPtr) {}
+        unsafe fn raw_set_parameter_normalized(
+            &self,
+            _param: nih_plug::prelude::ParamPtr,
+            normalized: f32,
+        ) {
+            self.0.set(Some(normalized));
+        }
+        unsafe fn raw_end_set_parameter(&self, _param: nih_plug::prelude::ParamPtr) {}
+        fn get_state(&self) -> nih_plug::prelude::PluginState {
+            unimplemented!("not used here")
+        }
+        fn set_state(&self, _state: nih_plug::prelude::PluginState) {}
+    }
+
+    /// What one fader drew: its thumb with the border, its track, and its
+    /// texts (label, badge, value).
+    struct Drawn {
+        thumb: egui::Rect,
+        track: egui::Rect,
+        texts: Vec<(String, egui::Rect)>,
+        /// The last value set over the frames (Snap is linear in 0..1).
+        set: Option<f32>,
+    }
+
+    /// Draws Release Snap's fader at `value`, one frame per event list.
+    fn draw(value: f32, scale: f32, frames: &[Vec<egui::Event>]) -> Drawn {
+        let params = crate::params::CorrosionParams {
+            release_snap: crate::params::release_snap_param(value),
+            ..Default::default()
+        };
+        let gui = LastSet::default();
+        let setter = nih_plug::prelude::ParamSetter::new(&gui);
+        let ctx = crate::gui::editor::editor_test_context();
+        super::super::apply_editor_style(&ctx, scale);
+        let mut drawn = None;
+        for (frame, events) in frames.iter().enumerate() {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(600.0, 600.0),
+                )),
+                time: Some(frame as f64 * 0.05),
+                events: events.clone(),
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.add_space(100.0);
+                    super::super::industrial_vfader(
+                        ui,
+                        "Snap",
+                        &params.release_snap,
+                        0.0,
+                        1.0,
+                        &setter,
+                        super::super::SAFETY_YELLOW,
+                        scale,
+                    );
+                });
+            });
+            let mut thumb = egui::Rect::NOTHING;
+            let mut track = egui::Rect::NOTHING;
+            let mut texts = Vec::new();
+            for clipped in &output.shapes {
+                match &clipped.shape {
+                    // Fill and border are two shapes over the same rect.
+                    egui::Shape::Rect(r) if r.fill == super::super::THUMB_BG => thumb = r.rect,
+                    egui::Shape::Rect(r) if r.fill == super::super::CHARCOAL => track = r.rect,
+                    egui::Shape::Text(t) => texts.push((
+                        t.galley.job.text.clone(),
+                        t.galley.rect.translate(t.pos.to_vec2()),
+                    )),
+                    _ => {}
+                }
+            }
+            let border = super::super::width_pct(scale, 0.0018518518);
+            drawn = Some((thumb.expand(border), track, texts));
+        }
+        let (thumb, track, texts) = drawn.expect("a frame");
+        assert!(thumb.is_positive() && track.is_positive());
+        Drawn {
+            thumb,
+            track,
+            texts,
+            set: gui.0.get(),
+        }
+    }
+
+    fn at_rest(value: f32, scale: f32) -> Drawn {
+        draw(value, scale, &[vec![], vec![]])
+    }
+
+    fn press(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// The value after a click at `pos`.
+    fn click(value: f32, pos: egui::Pos2) -> Option<f32> {
+        draw(
+            value,
+            1.0,
+            &[
+                vec![],
+                vec![egui::Event::PointerMoved(pos)],
+                vec![press(pos, true)],
+                vec![press(pos, false)],
+            ],
+        )
+        .set
+    }
+
+    /// The value after a drag from `from` to `to`.
+    fn drag(value: f32, from: egui::Pos2, to: egui::Pos2) -> Option<f32> {
+        draw(
+            value,
+            1.0,
+            &[
+                vec![],
+                vec![egui::Event::PointerMoved(from)],
+                vec![press(from, true)],
+                vec![egui::Event::PointerMoved(to)],
+                vec![press(to, false)],
+            ],
+        )
+        .set
+    }
+
+    /// Release Snap sits at its maximum by default, where the thumb used to
+    /// cover its label; at the minimum it covered the value.
+    #[test]
+    fn the_thumb_covers_neither_the_label_nor_the_value() {
+        for scale in [0.5, 0.75, 1.0, 1.5] {
+            for value in [0.0, 0.25, 0.5, 1.0] {
+                let drawn = at_rest(value, scale);
+                assert!(
+                    drawn.texts.iter().any(|(text, _)| text == "SNAP") && drawn.texts.len() >= 3,
+                    "label, badge and value are drawn: {:?}",
+                    drawn.texts
+                );
+                for (text, rect) in &drawn.texts {
+                    assert!(
+                        !drawn.thumb.intersects(*rect),
+                        "scale {scale}, value {value}: thumb {:?} over {text:?} {rect:?}",
+                        drawn.thumb
+                    );
+                }
+            }
+        }
+    }
+
+    /// Clicking or dragging puts the thumb's centre at the pointer.
+    #[test]
+    fn the_thumb_follows_the_pointer() {
+        let track = at_rest(0.5, 1.0).track;
+        for share in [0.2, 0.4, 0.7] {
+            let target = track.center_top() + egui::vec2(0.0, share * track.height());
+            for set in [click(0.5, target), drag(0.5, track.center(), target)] {
+                let value = set.expect("the value changed");
+                let thumb = at_rest(value, 1.0).thumb.center();
+                assert!(
+                    (thumb.y - target.y).abs() < 0.1,
+                    "share {share}: thumb at {}, pointer at {}",
+                    thumb.y,
+                    target.y
+                );
+            }
+        }
+    }
+
+    /// Past either end of the track the parameter is at exactly its limit.
+    #[test]
+    fn dragging_past_an_end_reaches_the_limit() {
+        let track = at_rest(0.5, 1.0).track;
+        let above = track.center_top() - egui::vec2(0.0, 40.0);
+        let below = track.center_bottom() + egui::vec2(0.0, 40.0);
+        assert_eq!(drag(0.5, track.center(), above), Some(1.0));
+        assert_eq!(drag(0.5, track.center(), below), Some(0.0));
+    }
+}

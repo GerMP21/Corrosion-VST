@@ -171,7 +171,7 @@ All widgets are custom-painted with `ui.painter()`; none uses egui's sliders. Ea
 |---|---|---|
 | `industrial_knob`, `industrial_knob_text` | Round knob, marker over −135°…+135°, label, value | Vertical drag. `knob_drag_value`: full range per `width_pct(scale, 0.1388889)` points of travel (150 points at 100 %), clamped. The drag's start value and pointer are kept in egui's temp data (`KnobDragState`). `_text` shows the parameter's own display string (Pressure's "+6.0 dB"). |
 | `industrial_fader`, `industrial_fader_text` | Horizontal fader | `FaderText::Plain` (number, linear travel), `Param` (the parameter's display string, linear travel), `ParamRange` (display string, travel follows the parameter's own skewed range; `min`/`max` ignored; used by Wander Rate). |
-| `industrial_vfader` | Vertical fader | The envelope panels. |
+| `industrial_vfader` | Vertical fader | The envelope panels. Its thumb stays inside the track, so it never covers the label above or the value below; drawing, dragging and clicking share one mapping (`ThumbTravel`). |
 | `vfader_global` | Tall vertical fader | OUTPUT, WIDTH, BODY in the header. |
 | `industrial_combo` | Label, help badge, `egui::ComboBox` | For `IntParam` selectors; one gesture per click. |
 | `format_value` | Number text | Decimals by range: 0 above 100, 1 above 10, 2 above 1, else 3. |

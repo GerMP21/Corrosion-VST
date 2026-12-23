@@ -32,11 +32,6 @@ Each item notes the relevant file(s) and an acceptance check.
   Sub" (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch
   plays. *Accept:* "Init" until a preset is loaded; a restored project shows
   its preset's name, or none.
-- [ ] **[BUG] A vertical fader's thumb covers its label at the maximum**, and
-  its value at the minimum (change `keep-fader-thumb-off-labels`;
-  `industrial_vfader`, `src/gui/editor/widgets.rs`). Release Snap defaults to
-  its maximum, so its "SNAP" label is hidden. *Accept:* label and value
-  readable over the whole range.
 
 ## Factory bank and site tooling
 
