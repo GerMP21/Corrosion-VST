@@ -73,3 +73,5 @@ Factory presets that A moves; the other 11 non-kit Felt Mallet presets hash the 
 | Industrial Cog (0.74) | −17.72 | −18.38 | −17.9 | −22.2 | −18.5 | −34.6 |
 
 Under B, over 0–2 s: Hollow Pipe Sub −17.72 → −4.37, Tank Boom Bass −17.72 → −5.23, Heavy Felt Beam −17.72 → −6.69; only Felt Cable Upright is unchanged among the curated ones.
+
+**Clips** (`clips/<name>.opus`): each is today's sound, a pause, then option A; a middle C held 3 s and released.

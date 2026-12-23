@@ -115,7 +115,7 @@ The full-velocity drop check rejects presets that go quiet when played hard.
 
 ### Drum pads (`level_pad`)
 
-A kit is silent on middle C, so each pad is levelled alone: `pad_alone(preset, key)` keeps only that pad, and the floor note is held on the pad's key. The pad's gain comes before the shared post chain, which need not be linear, so `level_pad` corrects in up to 5 steps (stopping when a step is under 0.1 dB), applies the same headroom cap, clamps to `PAD_LEVEL_RANGE_DB` (−40…+60 dB) and rounds to 0.1 dB. One-shot hats put little energy into a 2 s window, so their levels are high: the stored pad levels run from +0.1 to +56.7 dB. A kit's own Output stays at 1.0.
+A kit is silent on middle C, so each pad is levelled alone: `pad_alone(preset, key)` keeps only that pad, and the floor note is held on the pad's key. The pad's gain comes before the shared post chain, which need not be linear and usually isn't: near the target it compresses, and 1 dB of gain can give as little as 0.2 dB of loudness. So `level_pad` doesn't correct step by step; it bisects over `PAD_LEVEL_RANGE_DB` (−40…+60 dB) down to 0.05 dB, with the same headroom cap, and rounds to 0.1 dB. One-shot hats put little energy into a 2 s window, so their levels are high: the stored pad levels run from +0.1 to +56.7 dB. A kit's own Output stays at 1.0.
 
 ## The seeder (`src/bin/seed_presets.rs`)
 
@@ -176,9 +176,10 @@ They live in `src/presets/factory/tests.rs` (module `presets::factory::tests`) a
 | `basses_sit_low`, `leads_are_pitched`, `chord_patches_are_pitched_harmonic_sustaining_and_clean`, `drones_sustain`, `percussion_decays` | each curated folder's character |
 | `character_checks_reject_wrong_presets` | each check fails on a preset of the wrong kind |
 | `the_drums_folder_holds_ten_kits`, `every_drum_pad_meets_the_quality_floor`, `drum_kits_have_drum_character` | the kits |
+| `a_compressed_pad_reaches_the_target`, `levelling_a_pad_repeats` | the pad leveller |
 | `level_stability_*`, `the_felt_mallet_tank_in_the_bank_is_stable` | the stability measure |
 
-Ignored tables, run with `-- --ignored --nocapture`: `curated_measurements_table` (per-preset Output, RMS, centroid, decay and character values), `drum_pad_measurements_table`, `print_velocity_sweep`, `print_experimental_level_instability`. In `src/tests/c5_measurements.rs`, the ignored `preset_levels_are_sane` renders every non-kit factory file at full velocity and checks limiter hits and distance from the median.
+Ignored tables, run with `-- --ignored --nocapture`: `curated_measurements_table` (per-preset Output, RMS, centroid, decay and character values), `drum_pad_measurements_table`, `print_pad_level_sweep` (whether each pad's loudness rises with its level, which the bisection needs), `print_velocity_sweep`, `print_experimental_level_instability`. In `src/tests/c5_measurements.rs`, the ignored `preset_levels_are_sane` renders every non-kit factory file at full velocity and checks limiter hits and distance from the median.
 
 ## Changing a preset
 

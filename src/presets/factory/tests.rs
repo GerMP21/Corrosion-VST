@@ -1019,3 +1019,112 @@ fn old_presets_load_with_the_full_release_snap() {
         assert_eq!(pad["values"]["release_snap"], serde_json::json!(1.0));
     }
 }
+
+/// Every drum pad's loudness and full-velocity peak, over their targets, as
+/// its level goes up: the bisection of [`level_pad`] needs both to rise
+/// (`converge-drum-pad-levels`). Prints each fall over 0.02 dB between steps
+/// of 5 dB, and the shallowest slope around the target.
+#[test]
+#[ignore = "measurement: 2520 pairs of renders, about a minute in release"]
+fn print_pad_level_sweep() {
+    let mut jobs = Vec::new();
+    for entry in bank() {
+        let keys: Vec<u8> = entry
+            .preset
+            .kit
+            .iter()
+            .flat_map(|kit| kit.pads.iter().map(|p| p.key))
+            .collect();
+        for key in keys {
+            jobs.push((entry.clone(), key));
+        }
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((entry, key)) = jobs.get(i) else {
+                    return;
+                };
+                let curve: Vec<(f32, f32, f32)> = (0..21)
+                    .map(|n| {
+                        let gain = -40.0 + 5.0 * n as f32;
+                        let (loudness, peak) = pad_load(&entry.preset, *key, gain);
+                        (gain, 20.0 * loudness.log10(), 20.0 * peak.log10())
+                    })
+                    .collect();
+                let mut falls = String::new();
+                for w in curve.windows(2) {
+                    for (what, a, b) in [("loudness", w[0].1, w[1].1), ("peak", w[0].2, w[1].2)] {
+                        if b < a - 0.02 {
+                            falls += &format!(" {what} {:+.2} at {}", b - a, w[1].0);
+                        }
+                    }
+                }
+                let worst = |c: &(f32, f32, f32)| c.1.max(c.2);
+                let cross = curve
+                    .windows(2)
+                    .find(|w| worst(&w[0]) < 0.0 && worst(&w[1]) >= 0.0);
+                println!(
+                    "SWEEP {} {key}: crosses {} slope {} end {:.2}{}{falls}",
+                    entry.relative_path(),
+                    cross.map_or("never".into(), |w| format!("{}..{}", w[0].0, w[1].0)),
+                    cross.map_or("-".into(), |w| format!(
+                        "{:.3}",
+                        (worst(&w[1]) - worst(&w[0])) / 5.0
+                    )),
+                    worst(curve.last().unwrap()),
+                    if falls.is_empty() { "" } else { " FALLS" },
+                );
+            });
+        }
+    });
+}
+
+/// Levels each `(kit, key, starting level)` and returns the level found and
+/// what is left to the target there, in dB (the louder of the two ratios).
+fn levelled_pads(jobs: &[(&str, u8, f32)]) -> Vec<(f32, f32)> {
+    let bank = bank();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = jobs
+            .iter()
+            .map(|&(name, key, start)| {
+                let entry = bank.iter().find(|e| e.preset.name == name).expect(name);
+                let mut preset = entry.preset.clone();
+                scope.spawn(move || {
+                    set_pad_level(&mut preset, key, start);
+                    level_pad(&mut preset, key);
+                    let found = preset.kit.as_ref().unwrap().pad(key).unwrap().level_db;
+                    let (loudness, peak) = pad_load(&preset, key, found);
+                    (found, 20.0 * loudness.max(peak).log10())
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    })
+}
+
+/// A pad whose loudness rises only a fraction of a dB per dB of gain, from
+/// the post chain's compression, still reaches the target
+/// (`converge-drum-pad-levels`): the old leveller stopped short.
+#[test]
+fn a_compressed_pad_reaches_the_target() {
+    for (level, off) in levelled_pads(&[("Rust Belt Kit", 41, 0.0), ("Pipe Kit", 36, 0.0)]) {
+        assert!(off.abs() < 0.2, "at {level:+.1} dB: {off:+.2} dB off");
+    }
+}
+
+/// The level found doesn't depend on the level the pad had.
+#[test]
+fn levelling_a_pad_repeats() {
+    let found = levelled_pads(&[
+        ("Rust Belt Kit", 41, 24.7), // committed
+        ("Rust Belt Kit", 41, 0.0),
+        ("Rust Belt Kit", 41, 40.0),
+    ]);
+    assert!(
+        found.iter().all(|f| (f.0 - found[0].0).abs() < 0.1),
+        "{found:?}"
+    );
+}

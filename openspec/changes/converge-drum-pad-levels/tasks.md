@@ -3,9 +3,9 @@
 
 ## 1. Leveller
 
-- [ ] 1.1 Sweep all 120 pads over the gain range and record that both ratios rise; **stop and ask if one doesn't**
-- [ ] 1.2 Tests: levelling a pad from its committed level, 0 dB and +40 dB gives the same level within 0.1 dB, and lands within 0.2 dB of the target unless the headroom or the range binds; verify they fail on the current leveller
-- [ ] 1.3 Implement decision 1; verify 1.2 passes and record the seeder's time
+- [x] 1.1 Sweep all 120 pads over the gain range and record that both ratios rise; **stop and ask if one doesn't**
+- [x] 1.2 Tests: levelling a pad from its committed level, 0 dB and +40 dB gives the same level within 0.1 dB, and lands within 0.2 dB of the target unless the headroom or the range binds; verify they fail on the current leveller
+- [x] 1.3 Implement decision 1; verify 1.2 passes and record the seeder's time
 
 ## 2. Kits
 

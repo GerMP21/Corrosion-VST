@@ -436,58 +436,66 @@ pub fn pad_alone(preset: &Preset, key: u8) -> Preset {
 /// The range a drum pad's level may take.
 pub const PAD_LEVEL_RANGE_DB: std::ops::RangeInclusive<f32> = -40.0..=60.0;
 
+/// How loud the pad on `key` of the kit `preset` plays, held alone at
+/// `level_db`: its RMS over [`TARGET_RMS`], and its full-velocity peak over
+/// the headroom of [`level`]. The pad is level when the larger one is 1.
+fn pad_load(preset: &Preset, key: u8, level_db: f32) -> (f32, f32) {
+    let mut alone = pad_alone(preset, key);
+    if let Some(pad) = alone.kit.as_mut().and_then(|kit| kit.pads.first_mut()) {
+        pad.level_db = level_db;
+    }
+    let render = |notes: &[OfflineNote]| {
+        render_preset_pre_limiter(&alone, notes, FLOOR_SAMPLE_RATE, FLOOR_SECONDS)
+    };
+    let loudness = rms(&render(&floor_notes_at(key))) / TARGET_RMS;
+    let peak = allowed_peak(&render(&headroom_notes_at(key)))
+        / (HEADROOM_MARGIN * preset.extra.analog_ceiling);
+    (loudness, peak)
+}
+
+fn set_pad_level(preset: &mut Preset, key: u8, level_db: f32) {
+    let pads = preset.kit.iter_mut().flat_map(|kit| kit.pads.iter_mut());
+    for pad in pads.filter(|p| p.key == key) {
+        pad.level_db = level_db;
+    }
+}
+
+/// How finely [`level_pad`] narrows a pad's level down, in dB, before it is
+/// rounded to 0.1 dB.
+const PAD_LEVEL_STEP_DB: f32 = 0.05;
+
 /// Set the level of the pad on `key` of the kit `preset` so the pad, held
 /// alone on its key, sits at [`TARGET_RMS`] with the full-velocity headroom
-/// of [`level`], and return its floor measurements. The pad's gain comes
-/// before the shared post chain, which may not be linear, so the level is
-/// found in a few correction steps; it is rounded to 0.1 dB.
+/// of [`level`], and return its floor measurements.
+///
+/// The pad's gain comes before the shared post chain, which compresses: near
+/// the target 1 dB of gain can give as little as 0.2 dB of loudness. So the
+/// level is bisected over [`PAD_LEVEL_RANGE_DB`], which needs only that a pad
+/// under the target stays under it at every lower gain
+/// (`print_pad_level_sweep`). The result doesn't depend on the level the pad
+/// had. A pad that can't reach the target takes the end of the range.
 pub fn level_pad(preset: &mut Preset, key: u8) -> FloorReport {
-    let ceiling = preset.extra.analog_ceiling;
-    let set_level = |preset: &mut Preset, level_db: f32| {
-        if let Some(pad) = preset
-            .kit
-            .as_mut()
-            .and_then(|kit| kit.pads.iter_mut().find(|p| p.key == key))
-        {
-            pad.level_db = level_db;
-        }
+    let too_quiet = |level_db: f32| {
+        let (loudness, peak) = pad_load(preset, key, level_db);
+        loudness.max(peak) < 1.0
     };
-    let mut level_db = 0.0f32;
-    for _ in 0..5 {
-        set_level(preset, level_db);
-        let alone = pad_alone(preset, key);
-        let pre = render_preset_pre_limiter(
-            &alone,
-            &floor_notes_at(key),
-            FLOOR_SAMPLE_RATE,
-            FLOOR_SECONDS,
-        );
-        let full = render_preset_pre_limiter(
-            &alone,
-            &headroom_notes_at(key),
-            FLOOR_SAMPLE_RATE,
-            FLOOR_SECONDS,
-        );
-        let level = rms(&pre);
-        let peak = allowed_peak(&full);
-        if !(level.is_finite() && level > 0.0) {
-            break;
+    let (mut low, mut high) = PAD_LEVEL_RANGE_DB.into_inner();
+    let level_db = if too_quiet(high) {
+        high
+    } else if !too_quiet(low) {
+        low
+    } else {
+        while high - low > PAD_LEVEL_STEP_DB {
+            let middle = 0.5 * (low + high);
+            if too_quiet(middle) {
+                low = middle;
+            } else {
+                high = middle;
+            }
         }
-        let mut step = TARGET_RMS / level;
-        if peak.is_finite() && peak > 0.0 {
-            step = step.min(HEADROOM_MARGIN * ceiling / peak);
-        }
-        let step_db = 20.0 * step.log10();
-        let next =
-            (level_db + step_db).clamp(*PAD_LEVEL_RANGE_DB.start(), *PAD_LEVEL_RANGE_DB.end());
-        let done = (next - level_db).abs() < 0.1;
-        level_db = next;
-        if done {
-            break;
-        }
-    }
-    level_db = (level_db * 10.0).round() / 10.0;
-    set_level(preset, level_db);
+        0.5 * (low + high)
+    };
+    set_pad_level(preset, key, (level_db * 10.0).round() / 10.0);
     measure_floor_at(&pad_alone(preset, key), key)
 }
 

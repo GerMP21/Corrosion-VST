@@ -2,7 +2,7 @@
 
 ## 1. Clips and choice
 
-- [ ] 1.1 Render before and after clips (option A) into the change's `clips/`: the default patch with a Felt Mallet on Tank and Pipe at Env Amount 0.9 and 0, and the experimental Plate, Sheet Metal and Industrial Cog presets, each held 3 s and released
+- [x] 1.1 Render before and after clips (option A) into the change's `clips/`: the default patch with a Felt Mallet on Tank and Pipe at Env Amount 0.9 and 0, and the experimental Plate, Sheet Metal and Industrial Cog presets, each held 3 s and released
 - [ ] 1.2 **Stop for the maintainer's choice.** Options A to D of the design, with the numbers and the clips; confirm that old patches change without a migration. Continue below only for A; for another option, rewrite the design, spec and tasks first
 
 ## 2. Tests first
