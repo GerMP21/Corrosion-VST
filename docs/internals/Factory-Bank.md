@@ -115,7 +115,9 @@ The full-velocity drop check rejects presets that go quiet when played hard.
 
 ### Drum pads (`level_pad`)
 
-A kit is silent on middle C, so each pad is levelled alone: `pad_alone(preset, key)` keeps only that pad, and the floor note is held on the pad's key. The pad's gain comes before the shared post chain, which need not be linear and usually isn't: near the target it compresses, and 1 dB of gain can give as little as 0.2 dB of loudness. So `level_pad` doesn't correct step by step; it bisects over `PAD_LEVEL_RANGE_DB` (−40…+60 dB) down to 0.05 dB, with the same headroom cap, and rounds to 0.1 dB. One-shot hats put little energy into a 2 s window, so their levels are high: the stored pad levels run from +0.1 to +56.7 dB. A kit's own Output stays at 1.0.
+A kit is silent on middle C, so each pad is levelled alone: `pad_alone(preset, key)` keeps only that pad, and the floor note is held on the pad's key. The pad's gain comes before the shared post chain, which need not be linear and usually isn't: near the target it compresses, and 1 dB of gain can give as little as 0.2 dB of loudness. So `level_pad` doesn't correct step by step; it bisects over `PAD_LEVEL_RANGE_DB` (−40…+60 dB) down to 0.05 dB, with the same headroom cap, and rounds to 0.1 dB. One-shot hats put little energy into a 2 s window, so their levels are high: the stored pad levels run from −4.2 to +52.2 dB. A kit's own Output stays at 1.0.
+
+**Each role has its own target.** `role_level_db(key)` in `drums.rs` moves the bank's target per pad: kick +2 dB, hats and ride −4 dB, crash −2 dB, the rest 0. Equal energy isn't equal loudness: with every pad on the same target, the kick measured about 15 dB under the median pad with an ear-like weighting (K-weighted, loudest 0.4 s) and the hats about 6 dB over it. The balance was chosen by listening.
 
 ## The seeder (`src/bin/seed_presets.rs`)
 
@@ -177,6 +179,7 @@ They live in `src/presets/factory/tests.rs` (module `presets::factory::tests`) a
 | `character_checks_reject_wrong_presets` | each check fails on a preset of the wrong kind |
 | `the_drums_folder_holds_ten_kits`, `every_drum_pad_meets_the_quality_floor`, `drum_kits_have_drum_character` | the kits |
 | `a_compressed_pad_reaches_the_target`, `levelling_a_pad_repeats` | the pad leveller |
+| `every_drum_pad_sits_at_its_roles_level` | each of the 120 stored pads within 0.2 dB of its role's target |
 | `level_stability_*`, `the_felt_mallet_tank_in_the_bank_is_stable` | the stability measure |
 
 Ignored tables, run with `-- --ignored --nocapture`: `curated_measurements_table` (per-preset Output, RMS, centroid, decay and character values), `drum_pad_measurements_table`, `print_pad_level_sweep` (whether each pad's loudness rises with its level, which the bisection needs), `print_velocity_sweep`, `print_experimental_level_instability`. In `src/tests/c5_measurements.rs`, the ignored `preset_levels_are_sane` renders every non-kit factory file at full velocity and checks limiter hits and distance from the median.

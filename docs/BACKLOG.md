@@ -21,13 +21,8 @@ Nothing open.
 
 ## Factory bank and site tooling
 
-- [ ] **[BUG] The drum pad leveller doesn't converge** (change
-  `converge-drum-pad-levels`; `level_pad`, `src/presets/factory/mod.rs`). It
-  assumes 1 dB of pad gain is 1 dB of loudness, but the post chain compresses:
-  on an unchanged engine it moves 117 of 120 pads by up to 8.2 dB of gain.
-  *Accept:* the same level from any start, within 0.2 dB of the target.
 - [ ] **[BUG] The preset seeder's result depends on the platform** (change
-  `make-preset-seeder-reproducible`, after the leveller). On an unchanged tree
+  `make-preset-seeder-reproducible`). On an unchanged tree
   gnu rewrites 20 non-kit presets and musl 3, and up to five are re-drawn into
   other sounds. *Accept:* a reseed on an unchanged tree leaves git clean on
   both.

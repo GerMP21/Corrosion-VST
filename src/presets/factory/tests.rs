@@ -1119,7 +1119,7 @@ fn a_compressed_pad_reaches_the_target() {
 #[test]
 fn levelling_a_pad_repeats() {
     let found = levelled_pads(&[
-        ("Rust Belt Kit", 41, 24.7), // committed
+        ("Rust Belt Kit", 41, 24.3), // committed
         ("Rust Belt Kit", 41, 0.0),
         ("Rust Belt Kit", 41, 40.0),
     ]);
@@ -1127,4 +1127,47 @@ fn levelling_a_pad_repeats() {
         found.iter().all(|f| (f.0 - found[0].0).abs() < 0.1),
         "{found:?}"
     );
+}
+
+/// The kits are balanced by ear, not by energy (maintainer, 2026-12-23):
+/// against the bank's target the kick sits 2 dB over, hats and ride 4 dB
+/// under and the crash 2 dB under.
+#[test]
+fn every_drum_pad_sits_at_its_roles_level() {
+    let kits: Vec<_> = bank()
+        .into_iter()
+        .filter(|e| e.folder == DRUMS_FOLDER)
+        .collect();
+    let failures: Vec<String> = std::thread::scope(|scope| {
+        let handles: Vec<_> = kits
+            .iter()
+            .map(|entry| {
+                scope.spawn(move || {
+                    let mut failures = Vec::new();
+                    for pad in &entry.preset.kit.as_ref().unwrap().pads {
+                        let expected = match pad.key {
+                            KICK => 2.0,
+                            CLOSED_HAT | PEDAL_HAT | OPEN_HAT | RIDE => -4.0,
+                            CRASH => -2.0,
+                            _ => 0.0,
+                        };
+                        let alone = pad_alone(&entry.preset, pad.key);
+                        let level = measure_floor_at(&alone, pad.key).level_db();
+                        if (level - expected).abs() > 0.2 {
+                            failures.push(format!(
+                                "{} pad {}: {level:+.2} dB, expected {expected:+.1}",
+                                entry.preset.name, pad.key
+                            ));
+                        }
+                    }
+                    failures
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

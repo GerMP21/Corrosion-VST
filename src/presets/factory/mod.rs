@@ -43,8 +43,8 @@ pub const DRUMS_FOLDER: &str = "drums";
 pub const DRUM_KIT_COUNT: usize = 10;
 
 pub use drums::{
-    CLAP, CLOSED_HAT, CRASH, HIGH_TOM, KICK, LOW_TOM, MID_TOM, OPEN_HAT, PEDAL_HAT, RIDE,
-    SIDE_STICK, SNARE,
+    role_level_db, CLAP, CLOSED_HAT, CRASH, HIGH_TOM, KICK, LOW_TOM, MID_TOM, OPEN_HAT, PEDAL_HAT,
+    RIDE, SIDE_STICK, SNARE,
 };
 
 /// How many presets each curated folder holds.
@@ -437,7 +437,8 @@ pub fn pad_alone(preset: &Preset, key: u8) -> Preset {
 pub const PAD_LEVEL_RANGE_DB: std::ops::RangeInclusive<f32> = -40.0..=60.0;
 
 /// How loud the pad on `key` of the kit `preset` plays, held alone at
-/// `level_db`: its RMS over [`TARGET_RMS`], and its full-velocity peak over
+/// `level_db`: its RMS over its role's target ([`TARGET_RMS`] moved by
+/// [`role_level_db`]), and its full-velocity peak over
 /// the headroom of [`level`]. The pad is level when the larger one is 1.
 fn pad_load(preset: &Preset, key: u8, level_db: f32) -> (f32, f32) {
     let mut alone = pad_alone(preset, key);
@@ -447,7 +448,8 @@ fn pad_load(preset: &Preset, key: u8, level_db: f32) -> (f32, f32) {
     let render = |notes: &[OfflineNote]| {
         render_preset_pre_limiter(&alone, notes, FLOOR_SAMPLE_RATE, FLOOR_SECONDS)
     };
-    let loudness = rms(&render(&floor_notes_at(key))) / TARGET_RMS;
+    let target = TARGET_RMS * 10f32.powf(role_level_db(key) / 20.0);
+    let loudness = rms(&render(&floor_notes_at(key))) / target;
     let peak = allowed_peak(&render(&headroom_notes_at(key)))
         / (HEADROOM_MARGIN * preset.extra.analog_ceiling);
     (loudness, peak)
@@ -465,7 +467,7 @@ fn set_pad_level(preset: &mut Preset, key: u8, level_db: f32) {
 const PAD_LEVEL_STEP_DB: f32 = 0.05;
 
 /// Set the level of the pad on `key` of the kit `preset` so the pad, held
-/// alone on its key, sits at [`TARGET_RMS`] with the full-velocity headroom
+/// alone on its key, sits at its role's target ([`role_level_db`]) with the full-velocity headroom
 /// of [`level`], and return its floor measurements.
 ///
 /// The pad's gain comes before the shared post chain, which compresses: near

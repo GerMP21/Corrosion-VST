@@ -1178,7 +1178,7 @@ The editor draws with its own fonts, and no Corrosion build embeds egui's defaul
 
 **Migration.** A preset (`migrate_old_kit_mode`) or project (`migrate_host_old_kit_mode` in `filter_state`) with Note Mode (formerly Play Mode) Kit and no `kit` field loads as Tonal. Host automation can't be migrated (BREAKING).
 
-**Factory kits.** `src/presets/factory/drums.rs`: ten kits, 12 GM pads each, role-tuned (kicks −12, snares and claps +12, side sticks +24, hats +48, cymbals +36, toms 0). The seeder levels each pad alone with `level_pad` (to the bank's floor, capped for headroom at velocity 127) and stores the levels in `levels.rs` (`PAD_LEVELS`, range `PAD_LEVEL_RANGE_DB` −40…+60 dB: one-shot hats put little energy in the floor's 2 s window). `every_drum_pad_meets_the_quality_floor` and `drum_kits_have_drum_character` check them.
+**Factory kits.** `src/presets/factory/drums.rs`: ten kits, 12 GM pads each, role-tuned (kicks −12, snares and claps +12, side sticks +24, hats +48, cymbals +36, toms 0). The seeder levels each pad alone with `level_pad` (bisecting its gain to the bank's target moved by the pad's role, `role_level_db`: kick +2 dB, hats and ride −4, crash −2, by ear, `converge-drum-pad-levels`; capped for headroom at velocity 127) and stores the levels in `levels.rs` (`PAD_LEVELS`, range `PAD_LEVEL_RANGE_DB` −40…+60 dB: one-shot hats put little energy in the floor's 2 s window). `every_drum_pad_meets_the_quality_floor` and `drum_kits_have_drum_character` check them.
 
 ### Web app (`add-web-app`)
 

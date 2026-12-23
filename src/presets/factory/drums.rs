@@ -41,6 +41,19 @@ pub const HIGH_TOM: u8 = 48;
 pub const CRASH: u8 = 49;
 pub const RIDE: u8 = 51;
 
+/// Where a pad's loudness sits against the bank's target, in dB. Pads of
+/// equal energy don't sound equally loud: to the ear, level kits had the
+/// kick under everything and the hats over it. Balance chosen by the
+/// maintainer from clips (`converge-drum-pad-levels`).
+pub fn role_level_db(key: u8) -> f32 {
+    match key {
+        KICK => 2.0,
+        CLOSED_HAT | PEDAL_HAT | OPEN_HAT | RIDE => -4.0,
+        CRASH => -2.0,
+        _ => 0.0,
+    }
+}
+
 /// A pad's sound: `exciter` on `object` at `size`, a short one-shot
 /// envelope, resonator damping `damping` and brightness `brightness`,
 /// then `edit`.

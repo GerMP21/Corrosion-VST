@@ -160,7 +160,7 @@
       {
         "key": 36,
         "tune": -12,
-        "level_db": 14.5,
+        "level_db": 16.8,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -284,7 +284,7 @@
       {
         "key": 37,
         "tune": 24,
-        "level_db": 16.4,
+        "level_db": 16.6,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -408,7 +408,7 @@
       {
         "key": 38,
         "tune": 12,
-        "level_db": 15.6,
+        "level_db": 14.8,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -532,7 +532,7 @@
       {
         "key": 39,
         "tune": 12,
-        "level_db": 10.5,
+        "level_db": 10.6,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -656,7 +656,7 @@
       {
         "key": 41,
         "tune": 0,
-        "level_db": 32.4,
+        "level_db": 31.6,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -780,7 +780,7 @@
       {
         "key": 42,
         "tune": 48,
-        "level_db": 54.1,
+        "level_db": 45.7,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -904,7 +904,7 @@
       {
         "key": 44,
         "tune": 43,
-        "level_db": 53.2,
+        "level_db": 44.6,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -1028,7 +1028,7 @@
       {
         "key": 45,
         "tune": 0,
-        "level_db": 34.2,
+        "level_db": 34.0,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -1152,7 +1152,7 @@
       {
         "key": 46,
         "tune": 48,
-        "level_db": 35.7,
+        "level_db": 31.7,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -1276,7 +1276,7 @@
       {
         "key": 48,
         "tune": 0,
-        "level_db": 35.1,
+        "level_db": 34.9,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -1400,7 +1400,7 @@
       {
         "key": 49,
         "tune": 36,
-        "level_db": 48.5,
+        "level_db": 47.6,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,
@@ -1524,7 +1524,7 @@
       {
         "key": 51,
         "tune": 36,
-        "level_db": 24.5,
+        "level_db": 20.9,
         "values": {
           "air_pressure": 1.1,
           "amplitude_randomization": 0.3,

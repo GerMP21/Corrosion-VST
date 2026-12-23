@@ -9,11 +9,11 @@
 
 ## 2. Kits
 
-- [ ] 2.1 Re-level the ten kits in a scratch copy, render before and after clips and tabulate each pad's change in gain and loudness. **Stop for the maintainer's choice.**
-- [ ] 2.2 Commit the chosen levels; verify the bank tests pass, `drum_kits_have_drum_character` included, and that levelling again moves no pad
-- [ ] 2.3 Re-encode the Wiki clips that play a kit
+- [x] 2.1 Re-level the ten kits in a scratch copy, render before and after clips and tabulate each pad's change in gain and loudness. **Stop for the maintainer's choice.**
+- [x] 2.2 Commit the chosen levels; verify the bank tests pass, `drum_kits_have_drum_character` included, and that levelling again moves no pad
+- [x] 2.3 Re-encode the Wiki clips that play a kit
 
 ## 3. Docs and close-out
 
-- [ ] 3.1 Update `docs/internals/Factory-Bank.md` and `docs/ARCHITECTURE.md` (how pads are levelled), and remove the backlog item; verify `internals_wiki`
-- [ ] 3.2 `cargo fmt --check`, clippy with `-D warnings`, `cargo test --workspace --no-default-features` and `cargo test --lib` pass; update CLAUDE.md, commit and push to `dev`
+- [x] 3.1 Update `docs/internals/Factory-Bank.md` and `docs/ARCHITECTURE.md` (how pads are levelled), and remove the backlog item; verify `internals_wiki`
+- [x] 3.2 `cargo fmt --check`, clippy with `-D warnings`, `cargo test --workspace --no-default-features` and `cargo test --lib` pass; update CLAUDE.md, commit and push to `dev`

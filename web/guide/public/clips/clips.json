@@ -4796,8 +4796,8 @@
     },
     {
       "file": "kits/foundry-kit.opus",
-      "gain_db": -6.4,
-      "peak_db": -8.6,
+      "gain_db": -5.4,
+      "peak_db": -7.4,
       "ref": "set:kits:Foundry Kit",
       "rms_db": -17.7,
       "seconds": 4.9,
@@ -4806,8 +4806,8 @@
     },
     {
       "file": "kits/scrapyard-kit.opus",
-      "gain_db": -7.3,
-      "peak_db": -9.1,
+      "gain_db": -6.3,
+      "peak_db": -8.1,
       "ref": "set:kits:Scrapyard Kit",
       "rms_db": -17.7,
       "seconds": 4.5,
@@ -4816,8 +4816,8 @@
     },
     {
       "file": "kits/pipe-kit.opus",
-      "gain_db": -6.3,
-      "peak_db": -7.8,
+      "gain_db": -5.4,
+      "peak_db": -6.9,
       "ref": "set:kits:Pipe Kit",
       "rms_db": -17.7,
       "seconds": 4.9,
@@ -4826,8 +4826,8 @@
     },
     {
       "file": "kits/rust-belt-kit.opus",
-      "gain_db": -6.6,
-      "peak_db": -8.3,
+      "gain_db": -5.5,
+      "peak_db": -7.3,
       "ref": "set:kits:Rust Belt Kit",
       "rms_db": -17.7,
       "seconds": 4.9,
@@ -4836,8 +4836,8 @@
     },
     {
       "file": "kits/boiler-room-kit.opus",
-      "gain_db": -5.8,
-      "peak_db": -8.5,
+      "gain_db": -4.9,
+      "peak_db": -7.6,
       "ref": "set:kits:Boiler Room Kit",
       "rms_db": -17.7,
       "seconds": 4.9,
@@ -4846,8 +4846,8 @@
     },
     {
       "file": "kits/rail-yard-kit.opus",
-      "gain_db": -6.2,
-      "peak_db": -8.0,
+      "gain_db": -5.4,
+      "peak_db": -7.1,
       "ref": "set:kits:Rail Yard Kit",
       "rms_db": -17.7,
       "seconds": 4.9,
@@ -4856,8 +4856,8 @@
     },
     {
       "file": "kits/wire-kit.opus",
-      "gain_db": -6.9,
-      "peak_db": -8.8,
+      "gain_db": -5.8,
+      "peak_db": -7.6,
       "ref": "set:kits:Wire Kit",
       "rms_db": -17.7,
       "seconds": 4.9,
@@ -4866,8 +4866,8 @@
     },
     {
       "file": "kits/sheet-storm-kit.opus",
-      "gain_db": -5.9,
-      "peak_db": -8.3,
+      "gain_db": -5.2,
+      "peak_db": -7.9,
       "ref": "set:kits:Sheet Storm Kit",
       "rms_db": -17.7,
       "seconds": 4.9,
@@ -4876,21 +4876,21 @@
     },
     {
       "file": "kits/clockwork-kit.opus",
-      "gain_db": -7.3,
-      "peak_db": -9.4,
+      "gain_db": -6.3,
+      "peak_db": -8.3,
       "ref": "set:kits:Clockwork Kit",
       "rms_db": -17.7,
-      "seconds": 4.2,
+      "seconds": 4.1,
       "set": "set:kits:Clockwork Kit",
       "source": "kit Clockwork Kit, 12 pads"
     },
     {
       "file": "kits/junk-percussion-kit.opus",
-      "gain_db": -6.2,
+      "gain_db": -6.1,
       "peak_db": -7.9,
       "ref": "set:kits:Junk Percussion Kit",
       "rms_db": -17.7,
-      "seconds": 4.9,
+      "seconds": 4.8,
       "set": "set:kits:Junk Percussion Kit",
       "source": "kit Junk Percussion Kit, 12 pads"
     },
@@ -5145,7 +5145,7 @@
       "source": "preset Cog Tick (percussion)"
     }
   ],
-  "fingerprint": "6410fc8a2491ef63",
-  "generator_commit": "9bc7682",
+  "fingerprint": "f119955a178a8211",
+  "generator_commit": "f907feb",
   "sample_rate": 48000
 }
