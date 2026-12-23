@@ -30,7 +30,8 @@ flowchart TD
 | File | Feature gate | What it holds |
 |---|---|---|
 | `src/gui/mod.rs` | `controls`, `palette`: always; `editor`, `fonts`: `gui` or `web-gui`; `file_dialog`: `gui` | Module wiring. Re-exports `create_editor` (`gui`), `WebEditor` and `install_fonts` (`web-gui`). |
-| `src/gui/editor.rs` | `gui` or `web-gui` | Window creation, scale, style, every widget, the panels, the keyboard strip and kit bar, the editor tests. |
+| `src/gui/editor.rs` | `gui` or `web-gui` | Window creation, scale, style, `EditorUiState`, `WebEditor` and `render_ui`, which lays out the parts below. |
+| `src/gui/editor/` | as `editor.rs` | One file per part: `widgets.rs` (knobs, faders, combos, badges, panels), `header.rs`, `browser.rs` (the preset bank), `exciter_column.rs`, `resonator_column.rs`, `processing_column.rs` (with the macro strip and footer), `keyboard.rs` (the strip and kit bar), and `tests.rs`. |
 | `src/gui/controls.rs` | none | Exciter and object slot tables, `FIXED_CONTROLS`, selector option lists, `help_for`, `selector_help`. |
 | `src/gui/palette.rs` | none | The 13 colours as `[u8; 3]`. |
 | `src/gui/fonts.rs` | `gui` or `web-gui` | Inter, IBM Plex Sans, the generated Corrosion Icons font, `UI_EM_SCALE`. |
@@ -84,7 +85,7 @@ The layout is designed at a 100 % size of 1080 × 840 logical points and scaled 
 | `BASE_EDITOR_WIDTH` | 1080 | Width at 100 %. |
 | `BASE_LAYOUT_HEIGHT` | 768 | Height the panels are laid out against (`height_pct`, `editor_height`). |
 | `BASE_EDITOR_HEIGHT` | 840 | `BASE_LAYOUT_HEIGHT` + strip (64) + gap (8): the window's height at 100 %. |
-| `UI_SCALE_CHOICES` (`src/params.rs`) | 21 entries, 50 % … 150 % in 5 % steps | (index, label, factor). The original five steps keep indices 0–4 (50, 75, 100, 125, 150 %), the added ones are 5–20, so saved projects keep their meaning. |
+| `UI_SCALE_CHOICES` (`src/params/constructors.rs`) | 21 entries, 50 % … 150 % in 5 % steps | (index, label, factor). The original five steps keep indices 0–4 (50, 75, 100, 125, 150 %), the added ones are 5–20, so saved projects keep their meaning. |
 | `ui_scale_factor(index)` | factor, or 1.0 if unknown | Looks the index up. |
 | `scaled_editor_size(scale)` | `(round(1080·s), round(840·s))` | The size the host is asked for. Default UI Scale is index 1, 75 %: 810 × 630, which is also `EguiState::from_size(810, 630)` in `CorrosionParams`. |
 | `layout_scale(requested, window_width)` | `min(requested, window_width / 1080)`, floor 0.25 | The plugin's layout never gets wider than the window it actually has: a host that refuses the resize, or a DPI mismatch, shrinks the layout instead of pushing columns off screen. |
@@ -135,7 +136,7 @@ The sections, as `FIXED_CONTROLS` lists them (labels as drawn):
 | Macros | Macros | MASS, CORROSION, VIOLENCE, BRIGHTNESS |
 | Exciter | Exciter | Model Type, Pressure, Speed, Roughness |
 | Exciter | Force Envelope (AD), Hit family only | Attack, Release |
-| Exciter | Force Envelope (MSEG), Friction family only | Onset, Onset Lvl, Attack, Hold, Decay, Sustain, Release, Loop, Start, End |
+| Exciter | Force Envelope (MSEG), Friction family only | Onset, Onset Lvl, Attack, Hold, Decay, Sustain, Release, Snap, Loop, Start, End |
 | Exciter | Force Envelope (ADSR), Specialty family only | Attack, Decay, Sustain, Release |
 | Exciter | Gesture Modifiers | Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To Time, Curve |
 | Resonator | Resonator / Object | Material, Brightness |
@@ -170,7 +171,7 @@ All widgets are custom-painted with `ui.painter()`; none uses egui's sliders. Ea
 |---|---|---|
 | `industrial_knob`, `industrial_knob_text` | Round knob, marker over −135°…+135°, label, value | Vertical drag. `knob_drag_value`: full range per `width_pct(scale, 0.1388889)` points of travel (150 points at 100 %), clamped. The drag's start value and pointer are kept in egui's temp data (`KnobDragState`). `_text` shows the parameter's own display string (Pressure's "+6.0 dB"). |
 | `industrial_fader`, `industrial_fader_text` | Horizontal fader | `FaderText::Plain` (number, linear travel), `Param` (the parameter's display string, linear travel), `ParamRange` (display string, travel follows the parameter's own skewed range; `min`/`max` ignored; used by Wander Rate). |
-| `industrial_vfader` | Vertical fader | The envelope panels. |
+| `industrial_vfader` | Vertical fader | The envelope panels. Its thumb stays inside the track, so it never covers the label above or the value below; drawing, dragging and clicking share one mapping (`ThumbTravel`). |
 | `vfader_global` | Tall vertical fader | OUTPUT, WIDTH, BODY in the header. |
 | `industrial_combo` | Label, help badge, `egui::ComboBox` | For `IntParam` selectors; one gesture per click. |
 | `format_value` | Number text | Decimals by range: 0 above 100, 1 above 10, 2 above 1, else 3. |
@@ -341,7 +342,15 @@ These need the `gui` feature: they run in the GUI lane (`cargo test --lib`, with
 ## Source files
 
 - [`src/gui/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/mod.rs): module wiring and feature gates, the public re-exports.
-- [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): window creation, scale and style, widgets, panels, inline help painting, diode dot, keyboard strip, kit bar, tests.
+- [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): window creation, scale and style, the diode dot, `render_ui`.
+- [`src/gui/editor/widgets.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/widgets.rs): knobs, faders, combo boxes, the ⓘ badge, panels and headings.
+- [`src/gui/editor/header.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/header.rs): the header row and its three faders.
+- [`src/gui/editor/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/browser.rs): the preset bank, its menus, Save, Import and Export.
+- [`src/gui/editor/exciter_column.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/exciter_column.rs): the Exciter column and the envelope panels.
+- [`src/gui/editor/resonator_column.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/resonator_column.rs): the Resonator column.
+- [`src/gui/editor/processing_column.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/processing_column.rs): the Processing column, the macro strip and the footer.
+- [`src/gui/editor/keyboard.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/keyboard.rs): the keyboard strip, computer keys and kit bar.
+- [`src/gui/editor/tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/tests.rs): the headless editor tests.
 - [`src/gui/controls.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/controls.rs): slot specs, panel specs, `FIXED_CONTROLS`, selector options, `help_for`, `selector_help`.
 - [`src/gui/palette.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/palette.rs): the colour constants and the test against the site tokens.
 - [`src/gui/fonts.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/fonts.rs): font families, the generated Corrosion Icons font, `UI_EM_SCALE`, font tests.

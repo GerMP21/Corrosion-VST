@@ -19,7 +19,7 @@ flowchart TD
 
 The same steps as a list:
 
-1. `render_preset_loader` in `src/gui/editor.rs` draws a `ComboBox` with the four `RandomizerMode`s and the Randomize button.
+1. `render_preset_loader` in `src/gui/editor/browser.rs` draws a `ComboBox` with the four `RandomizerMode`s and the Randomize button.
 2. A click calls `crate::randomizer::randomize(state.randomizer_mode, &mut state.randomizer_noise)`.
 3. `randomize` draws seven uniform values `t` in `[0, 1)` from the noise source and maps each through the mode's range with `random_value(min, max, t) = min + t · (max − min)` (`randomize_params`).
 4. If the patch fails `SafetyConstraints::is_safe_patch`, it draws again, up to `MAX_REDRAWS` = 16 more times. If the last draw still fails, `clamp_to_safe_ranges` clamps it.
@@ -78,14 +78,15 @@ The mode and the noise state are editor state: they are not parameters, not save
 | `safe_mode_stays_in_its_ranges` | `src/randomizer/mod.rs` | 100 Safe draws stay in the Safe ranges |
 | `full_mode_patches_are_safe` | `src/randomizer/mod.rs` | 1000 Full draws pass `is_safe_patch` |
 | `draws_differ` | `src/randomizer/mod.rs` | two consecutive Full draws differ |
-| `randomize_sets_only_its_seven_parameters` | `src/gui/editor.rs` (GUI lane) | the assignments map to exactly `body`, `damage`, `drive`, `output`, `rust`, `size`, `width` |
+| `randomize_sets_only_its_seven_parameters` | `src/gui/editor/tests.rs` (GUI lane) | the assignments map to exactly `body`, `damage`, `drive`, `output`, `rust`, `size`, `width` |
 
 The user Wiki's generated data lists the four modes: `src/guide/mod.rs` exports them as `randomizer_modes` ([Site and User Wiki Tooling](Site-and-User-Wiki-Tooling)). `RandomizerMode::from_int` and `to_int` (0 Safe, 1 Object, 2 Damage, 3 Full; anything else reads as Safe) give the modes stable numbers.
 
 ## Source files
 
 - [`src/randomizer/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/randomizer/mod.rs): modes, ranges, `randomize`, the safety constraints and their tests
-- [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): the mode menu and button, `clock_seed`, `randomizer_assignments`, `WebEditor::new`'s seed
+- [`src/gui/editor/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/browser.rs): the mode menu and button, `randomizer_assignments`
+- [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): `clock_seed`, `WebEditor::new`'s seed
 - [`src/dsp/utils/noise.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/noise.rs): the xorshift32 `Noise` the draws come from
 - [`web/www/app.js`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/www/app.js): the web page's random seed
 - [`src/guide/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/guide/mod.rs): exports the mode list to the user Wiki

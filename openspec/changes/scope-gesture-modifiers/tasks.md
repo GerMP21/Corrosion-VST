@@ -2,33 +2,36 @@
 
 ## 1. Decide (maintainer)
 
-- [ ] 1.1 Take editor screenshots of Hand Strike, Pneumatic Jet and Bow with the panel hidden for non-friction exciters (a local build of the change's first commit, or the web app) next to today's; verify the maintainer's choice of Decision 1 is recorded in design.md (*As built*), and if they choose the alternative, stop and rewrite this change's specs and tasks before continuing
+- [x] 1.1 Take editor screenshots of Hand Strike, Pneumatic Jet and Bow with the panel hidden for non-friction exciters (a local build of the change's first commit, or the web app) next to today's; verify the maintainer's choice of Decision 1 is recorded in design.md (*As built*), and if they choose the alternative, stop and rewrite this change's specs and tasks before continuing
 
 ## 2. Tests first
 
-- [ ] 2.1 Write the `editor-controls` scenarios as GUI-lane tests: the panel and its six faders drawn for each friction exciter, none for each of the other eleven, and an automated Curve value shown after switching to Bow; verify the "not drawn" test fails on current code
-- [ ] 2.2 Record `print_editor_content_height` for Hand Strike, Pneumatic Jet and Bow before the change in design.md `## Measurements`
+- [x] 2.1 Write the `force-envelopes` scenarios as tests (Vel To Peak on a hit, Global Time on an ADSR, Env Amount 0 on a hit, neutral bit-identity against in-test copies of today's AD and ADSR with note-offs in every stage); verify the behaviour tests fail and the neutral test passes on current code
+- [x] 2.2 Write the migration scenarios (old Hit preset, old friction preset, old kit pad, old project); verify they fail on current code
 
 ## 3. Implement
 
-- [ ] 3.1 Change the six `FIXED_CONTROLS` entries to `Shown::Family(Friction)` and draw the Gesture Modifiers block only for the friction family in `render_exciter_column`; verify 2.1 passes and the help-coverage and layout tests pass (`cargo test --lib`)
-- [ ] 3.2 Record `print_editor_content_height` after the change; verify the plugin window's size is unchanged and note the column heights
-- [ ] 3.3 Check the web app with the change (switch Hand Strike ↔ Bow); verify the page height doesn't jump visibly, or report per design's risk before changing the web shell
-- [ ] 3.4 Verify no audio path changed: `print_48k_exciter_render_hashes` equals a clean worktree's
+- [x] 3.1 AD and ADSR follow the modifiers (Decision 2): share `apply_curve`, add the Rest phase, keep the voice alive in it; verify 2.1 passes, `no_alloc` passes, and the 16 exciter render hashes at neutral values equal a clean worktree's
+- [x] 3.2 Migrations (Decision 3): preset marker and kit pads in `migrate_preset_json`, persisted marker in `filter_state`; verify 2.2 passes and the legacy corpus renders as before
+- [x] 3.3 Help texts without "friction"; verify the help-coverage and direction tests pass
 
-## 4. Guide, Wiki and docs
+## 4. A/B gate (maintainer)
 
-- [ ] 4.1 Retake the guide screenshots (`node web/scripts/screenshots.cjs`) and fix the callouts and alt text of the exciter screenshot in English and Spanish; verify the images and `npm run check -- --complete` pass
-- [ ] 4.2 Update the user Wiki in English and Spanish: Gesture Modifiers page (the panel now appears with the friction exciters only), editor page (item 5 of the exciter column), and Troubleshooting if an entry says the panel does nothing; verify `npm run check -- --complete` passes
-- [ ] 4.3 Run `cargo run --bin export_guide_data` if any help text changed (Decision 2) and update the Spanish entries; verify `guide_data_equals_the_files_on_disk` passes
-- [ ] 4.4 Update the Internals pages (`docs/internals/Editor.md` column list and control table, `Envelopes-and-Modulation.md` "Trap" paragraph, `Parameters.md` if it mentions the panel) and `docs/ARCHITECTURE.md` if it describes the panel; verify `cargo test --no-default-features --test internals_wiki` passes
-- [ ] 4.5 Remove the Gesture Modifiers item from `docs/BACKLOG.md`; verify it is gone
+- [x] 4.1 Render old vs new clips (Hand Strike and Pneumatic Jet on Plate, each modifier at minimum, default and maximum, a velocity ladder at the defaults) and record levels in design.md; the maintainer listens and confirms the laws (or a law is adjusted and re-rendered)
 
-## 5. Close-out
+## 5. Bank, clips and Wiki
 
-- [ ] 5.1 Run fmt, clippy `-D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib`, and `cargo doc`; verify all pass and record the counts (the GUI clippy lane adds no new `falling back to f32` warnings)
-- [ ] 5.2 Update "Current state" in `CLAUDE.md`, commit on `dev` and push; verify `git log origin/dev` shows it
+- [x] 5.1 Reseed the factory bank at committed tries; verify the bank tests (counts, floor, character checks, kits) pass and record what moved; stop and ask if a character check fails
+- [x] 5.2 Add the six modifiers on Hand Strike and Pneumatic Jet to the control-response test; verify it passes
+- [x] 5.3 `cargo run --bin export_guide_data`, Spanish entries for the changed help texts; regenerate the guide clips (`scripts/build-guide-clips.sh`); verify `guide_data_equals_the_files_on_disk` and `npm run check -- --complete` pass
+- [x] 5.4 Update the user Wiki in English and Spanish (Gesture Modifiers, Envelopes, Editor item 5, Hand Strike / Pneumatic Jet pages where they mention the envelope, DAW projects, Preset files, Troubleshooting); verify `npm run check -- --complete` passes
+- [x] 5.5 Update Internals (`Envelopes-and-Modulation.md`, `Voices-and-Polyphony.md` or wherever the AD/ADSR are described, `Presets.md` migrations), `docs/ARCHITECTURE.md`, README if it mentions the panel, and remove the Gesture Modifiers item from `docs/BACKLOG.md`; verify `internals_wiki` passes
+
+## 6. Close-out
+
+- [x] 6.1 Run fmt, clippy `-D warnings`, `cargo test --workspace --no-default-features`, `cargo test --lib`, musl parity of the new tests, and `cargo doc`; verify all pass and record the counts
+- [x] 6.2 Update "Current state" in `CLAUDE.md`, commit on `dev` and push; verify `git log origin/dev` shows it
 
 ## Workflow follow-up
 
-- Archive with `/opsx:archive`; the `editor-controls` delta syncs into `openspec/specs/`.
+- Archive with `/opsx:archive`; the `force-envelopes` capability syncs into `openspec/specs/`.

@@ -17,6 +17,7 @@ mod drums;
 mod experimental;
 mod levels;
 pub mod measure;
+pub mod reseed;
 
 #[cfg(test)]
 mod tests;
@@ -43,8 +44,8 @@ pub const DRUMS_FOLDER: &str = "drums";
 pub const DRUM_KIT_COUNT: usize = 10;
 
 pub use drums::{
-    CLAP, CLOSED_HAT, CRASH, HIGH_TOM, KICK, LOW_TOM, MID_TOM, OPEN_HAT, PEDAL_HAT, RIDE,
-    SIDE_STICK, SNARE,
+    role_level_db, CLAP, CLOSED_HAT, CRASH, HIGH_TOM, KICK, LOW_TOM, MID_TOM, OPEN_HAT, PEDAL_HAT,
+    RIDE, SIDE_STICK, SNARE,
 };
 
 /// How many presets each curated folder holds.
@@ -101,9 +102,18 @@ pub fn exciter_name(exciter: i32) -> &'static str {
     crate::params::ExciterType::from_int(exciter).name()
 }
 
-/// A preset at the plugin's defaults, named `name`.
+/// BODY of the patch the factory bank was designed from: the plugin's
+/// default until `default-patch-decay` moved it to 0. Curated presets that
+/// don't set BODY keep it, so the bank sounds as designed.
+pub(crate) const BANK_BASE_BODY: f32 = 2.62;
+
+/// A preset at the plugin's defaults, named `name`, with the bank's base
+/// BODY ([`BANK_BASE_BODY`]) and unity Output (levelling sets Output).
 pub(crate) fn base(name: &str) -> Preset {
-    Preset::from_params(name, &CorrosionParams::default())
+    let mut preset = Preset::from_params(name, &CorrosionParams::default());
+    preset.body = BANK_BASE_BODY;
+    preset.output = 1.0;
+    preset
 }
 
 /// The curated presets, unlevelled, in folder order.
@@ -179,6 +189,17 @@ pub fn bank() -> Vec<FactoryPreset> {
 pub struct StoredLevel {
     pub try_index: u32,
     pub output: f32,
+}
+
+/// The stored draw and Output of the preset at `path` (relative to
+/// `presets/factory`), if the seeder has levelled it.
+pub fn stored_level(path: &str) -> Option<StoredLevel> {
+    levels::stored(path)
+}
+
+/// The stored level (dB) of the pad on `key` of the kit at `path`.
+pub fn stored_pad_level(path: &str, key: u8) -> Option<f32> {
+    levels::stored_pad(path, key)
 }
 
 // --- Levelling and the quality floor -------------------------------------
@@ -374,7 +395,8 @@ pub fn level(preset: &mut Preset) -> FloorReport {
 /// Damage, Drive or Pressure changes by 0.01 % or 0.1 %. A preset past it sits
 /// on a knife edge between two behaviours, which each platform's libm
 /// rounding can pick differently (`felt_mallet/tank` measured 0 dB on Linux
-/// and -8 dB on Windows), so the seeder re-draws it.
+/// and -8 dB on Windows), so the seeder won't draw one; a stored draw that
+/// becomes one stays, with a warning ([`reseed`]).
 pub const MAX_LEVEL_INSTABILITY_DB: f32 = 2.0;
 
 /// The largest change of [`FloorReport::level_db`] over tiny relative changes
@@ -427,58 +449,80 @@ pub fn pad_alone(preset: &Preset, key: u8) -> Preset {
 /// The range a drum pad's level may take.
 pub const PAD_LEVEL_RANGE_DB: std::ops::RangeInclusive<f32> = -40.0..=60.0;
 
-/// Set the level of the pad on `key` of the kit `preset` so the pad, held
-/// alone on its key, sits at [`TARGET_RMS`] with the full-velocity headroom
-/// of [`level`], and return its floor measurements. The pad's gain comes
-/// before the shared post chain, which may not be linear, so the level is
-/// found in a few correction steps; it is rounded to 0.1 dB.
-pub fn level_pad(preset: &mut Preset, key: u8) -> FloorReport {
-    let ceiling = preset.extra.analog_ceiling;
-    let set_level = |preset: &mut Preset, level_db: f32| {
-        if let Some(pad) = preset
-            .kit
-            .as_mut()
-            .and_then(|kit| kit.pads.iter_mut().find(|p| p.key == key))
-        {
-            pad.level_db = level_db;
-        }
-    };
-    let mut level_db = 0.0f32;
-    for _ in 0..5 {
-        set_level(preset, level_db);
-        let alone = pad_alone(preset, key);
-        let pre = render_preset_pre_limiter(
-            &alone,
-            &floor_notes_at(key),
-            FLOOR_SAMPLE_RATE,
-            FLOOR_SECONDS,
-        );
-        let full = render_preset_pre_limiter(
-            &alone,
-            &headroom_notes_at(key),
-            FLOOR_SAMPLE_RATE,
-            FLOOR_SECONDS,
-        );
-        let level = rms(&pre);
-        let peak = allowed_peak(&full);
-        if !(level.is_finite() && level > 0.0) {
-            break;
-        }
-        let mut step = TARGET_RMS / level;
-        if peak.is_finite() && peak > 0.0 {
-            step = step.min(HEADROOM_MARGIN * ceiling / peak);
-        }
-        let step_db = 20.0 * step.log10();
-        let next =
-            (level_db + step_db).clamp(*PAD_LEVEL_RANGE_DB.start(), *PAD_LEVEL_RANGE_DB.end());
-        let done = (next - level_db).abs() < 0.1;
-        level_db = next;
-        if done {
-            break;
-        }
+/// How loud the pad on `key` of the kit `preset` plays, held alone at
+/// `level_db`: its RMS over its role's target ([`TARGET_RMS`] moved by
+/// [`role_level_db`]), and its full-velocity peak over
+/// the headroom of [`level`]. The pad is level when the larger one is 1.
+fn pad_load(preset: &Preset, key: u8, level_db: f32) -> (f32, f32) {
+    let mut alone = pad_alone(preset, key);
+    if let Some(pad) = alone.kit.as_mut().and_then(|kit| kit.pads.first_mut()) {
+        pad.level_db = level_db;
     }
-    level_db = (level_db * 10.0).round() / 10.0;
-    set_level(preset, level_db);
+    let render = |notes: &[OfflineNote]| {
+        render_preset_pre_limiter(&alone, notes, FLOOR_SAMPLE_RATE, FLOOR_SECONDS)
+    };
+    let target = TARGET_RMS * 10f32.powf(role_level_db(key) / 20.0);
+    let loudness = rms(&render(&floor_notes_at(key))) / target;
+    let peak = allowed_peak(&render(&headroom_notes_at(key)))
+        / (HEADROOM_MARGIN * preset.extra.analog_ceiling);
+    (loudness, peak)
+}
+
+/// How far (dB) the pad on `key` of the kit `preset` sits from its target at
+/// the level it has: 0 when [`level_pad`] would leave it there.
+pub fn pad_off_db(preset: &Preset, key: u8) -> f32 {
+    let level_db = preset
+        .kit
+        .as_ref()
+        .and_then(|kit| kit.pad(key))
+        .map_or(0.0, |pad| pad.level_db);
+    let (loudness, peak) = pad_load(preset, key, level_db);
+    20.0 * loudness.max(peak).max(1e-12).log10()
+}
+
+fn set_pad_level(preset: &mut Preset, key: u8, level_db: f32) {
+    let pads = preset.kit.iter_mut().flat_map(|kit| kit.pads.iter_mut());
+    for pad in pads.filter(|p| p.key == key) {
+        pad.level_db = level_db;
+    }
+}
+
+/// How finely [`level_pad`] narrows a pad's level down, in dB, before it is
+/// rounded to 0.1 dB.
+const PAD_LEVEL_STEP_DB: f32 = 0.05;
+
+/// Set the level of the pad on `key` of the kit `preset` so the pad, held
+/// alone on its key, sits at its role's target ([`role_level_db`]) with the
+/// full-velocity headroom of [`level`], and return its floor measurements.
+///
+/// The pad's gain comes before the shared post chain, which compresses: near
+/// the target 1 dB of gain can give as little as 0.2 dB of loudness. So the
+/// level is bisected over [`PAD_LEVEL_RANGE_DB`], which needs only that a pad
+/// under the target stays under it at every lower gain
+/// (`print_pad_level_sweep`). The result doesn't depend on the level the pad
+/// had. A pad that can't reach the target takes the end of the range.
+pub fn level_pad(preset: &mut Preset, key: u8) -> FloorReport {
+    let too_quiet = |level_db: f32| {
+        let (loudness, peak) = pad_load(preset, key, level_db);
+        loudness.max(peak) < 1.0
+    };
+    let (mut low, mut high) = PAD_LEVEL_RANGE_DB.into_inner();
+    let level_db = if too_quiet(high) {
+        high
+    } else if !too_quiet(low) {
+        low
+    } else {
+        while high - low > PAD_LEVEL_STEP_DB {
+            let middle = 0.5 * (low + high);
+            if too_quiet(middle) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        0.5 * (low + high)
+    };
+    set_pad_level(preset, key, (level_db * 10.0).round() / 10.0);
     measure_floor_at(&pad_alone(preset, key), key)
 }
 

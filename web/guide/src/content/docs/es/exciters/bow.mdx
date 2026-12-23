@@ -8,13 +8,15 @@ covers: {"exciters": ["Bow"]}
 import Clips from '../../../../components/Clips.astro';
 import ModelControls from '../../../../components/ModelControls.astro';
 
-Un arco con resina que se pasa por el objeto: un tono sostenido y cantor mientras mantienes la tecla. Un arco no se limita a empujar. Su fricción es máxima cuando apenas resbala sobre el metal y más débil cuanto más rápido resbala, así que arrastra el metal de forma desigual, y ese agarre desigual es lo que mantiene el objeto cantando y da a los sonidos con arco su grano.
+Un arco con resina que se pasa por el objeto: un tono sostenido y cantor mientras mantienes la tecla. El arco se apoya en el metal y resbala por él sin soltarlo nunca, y la textura de la resina, al pasar por debajo, le da al sonido su grano.
 
 **Pruébalo:** carga **Lead → Bowed Cable Lead**, mantén una nota y sube **Bow Pressure**: el tono gana volumen y aspereza, y luego cruje.
 
 ## Qué es
 
 Un arco se desliza sobre el objeto y lo arrastra por fricción. La fricción es máxima cuando el arco agarra y menor cuando desliza, y la forma en que pasa de una a otra (la curva de Stribeck) da forma al tono. El arco sigue empujando mientras mantienes la tecla, siguiendo el [MSEG](/wiki/es/exciters/envelopes/#mseg-fricción) de fricción.
+
+Hay una diferencia con un violín: allí la cuerda se pega al arco y se suelta de golpe una vez por ciclo, cientos de veces por segundo. El arco de Corrosion solo resbala. Es a propósito: los tubos, las vigas y las placas no vibran con el orden de una cuerda, y cuando dejamos que el arco se pegara, se enganchaba a los armónicos equivocados y gruñía por debajo de la nota. Si buscas algo que se atasque y raspe, prueba [Stiff Point Scrape](/wiki/es/exciters/stiff-point-scrape/).
 
 ## Cómo suena
 
@@ -39,8 +41,8 @@ Suave y sostenido: cuerdas, pads, órganos y drones. Sobre un cable da un tono d
 
 - Da forma a la nota con el [MSEG](/wiki/es/exciters/envelopes/#mseg-fricción): un **Attack** lento para pads, uno corto para leads.
 - **Vel To Time** y **Vel To Level** hacen que las notas suaves entren con delicadeza ([modificadores de gesto](/wiki/es/exciters/gesture-modifiers/)).
-- **Chasquido al soltar:** El arco deja el objeto un poco fuera de su posición de reposo, y al soltarlo de golpe el objeto vuelve de un salto. En algunos objetos la cola suena más fuerte que la nota sostenida. Un **Release** del MSEG más largo, de medio segundo o más, lo suelta con suavidad. Consulta [Solución de problemas](/wiki/es/troubleshooting/).
-- Si un preset de Bow se queda en silencio, revisa **Env Amount**: en 0 los excitadores de fricción no suenan.
+- **Chasquido al soltar:** El arco deja el objeto un poco fuera de su posición de reposo, y al soltarlo de golpe el objeto vuelve de un salto. En algunos objetos la cola suena más fuerte que la nota sostenida. Baja **Snap** en el [MSEG](/wiki/es/exciters/envelopes/#mseg-fricción) para que vuelva con suavidad, o usa un **Release** de medio segundo o más. Consulta [Solución de problemas](/wiki/es/troubleshooting/).
+- Para un arco firme, como de órgano, baja **Env Amount**: en 0 el arco empuja de forma constante mientras mantengas la tecla. Suena más fuerte a medida que se aplana, así que baja **Pressure** a la vez ([modificadores de gesto](/wiki/es/exciters/gesture-modifiers/#env-amount)).
 - Los sonidos con arco reaccionan a **Strike Pos** igual que un violín de verdad: cerca del extremo suenan más delgados y vidriosos (*sul ponticello*), hacia el centro más redondos.
 
 ## Presets para probar

@@ -23,6 +23,14 @@ Lo fuerte que satura el drive de Lorenz, de <Data param="drive_amount" field="mi
 
 **Consejo:** la distorsión añade parciales, y el metal ya tiene de sobra. Si un sonido saturado se vuelve una papilla, baja un poco **Cutoff**, o usa menos drive y más **Asymmetry** en la etapa de diodo para una aspereza más limpia.
 
+### Cuando la curva se pliega
+
+La curva de válvula tiene una manía, y es a propósito. Si la aprietas lo suficiente no se aplana sin más como un clipper normal: a partir de cierto punto los picos más fuertes *se pliegan hacia abajo* y salen un poco más flojos que los que se quedan justo por debajo. Entra más, sale algo menos. Se oye como un borde más basto y roto en los momentos más calientes. Parte de esos armónicos de más caen por encima de lo que cabe en la frecuencia de muestreo y vuelven como [aliasing](/wiki/es/glossary/#aliasing), que también es parte de esa aspereza.
+
+No esperes oírlo en cualquier patch. Una nota sola nunca lleva la curva tan lejos, ni siquiera el patch por defecto con **Drive Amt** y **Chaos** al máximo y a velocidad máxima. Tampoco lo hace ningún preset de fábrica con una nota sola. Los acordes sí: seis notas apiladas con **Drive Amt** en 5 suman nivel suficiente para tocar el pliegue en sus picos más fuertes. Aun así el efecto es sutil, porque BODY, Space y la etapa de diodo que vienen detrás del drive suavizan buena parte.
+
+**Consejo:** si quieres buscarlo, mantén un acorde grande con **Drive Amt** en 4–5 y sube **Chaos**: en sus picos el atractor casi dobla el drive, así que el pliegue aparece y desaparece con el caos. ¿Quieres acordes calientes sin ese borde roto? Usa menos notas o un **Drive Amt** más bajo, y recupera el nivel con **OUTPUT**.
+
 ## Bias Starve
 
 Imagina un circuito al que de vez en cuando le baja la tensión de alimentación: la señal se cae, tose y vuelve. Eso es **Bias Starve**. Cada vez que el atractor pasa por una zona, la entrada del drive se queda sin alimentación, con suavidad y sin clics, y se recupera cuando el atractor sigue su camino.

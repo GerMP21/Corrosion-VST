@@ -36,7 +36,7 @@ Air blown past the object: white noise, scaled by a saturating function of the a
 
 `v² − chaos·v³` is the jet's turbulence law. It peaks at `v = 2/(3·chaos)` with the value `4 / (27·chaos²)`, then falls, and reaches zero at `v = 1/chaos`. Left alone, a harder note or more Air Pressure pushed the jet past its peak and **silenced** it. `saturation_knee` (computed in `set_parameters`) clamps the air speed at the peak, so above it the jet holds its loudest value: more air never makes it quieter. On the default patch (velocity 100: air 0.94, knee 1.11) the clamp doesn't act, so default notes are unchanged by it.
 
-`harder_playing_never_silences_the_jet` and `print_jet_default_notes` (in `src/voice/mod.rs`) cover it; `a_longer_release_keeps_the_jet_blowing` checks that Release reaches the jet.
+`harder_playing_never_silences_the_jet` and `print_jet_default_notes` (in `src/voice/tests.rs`) cover it; `a_longer_release_keeps_the_jet_blowing` (in `src/voice/adsr_release_tests.rs`) checks that Release reaches the jet.
 
 *History:* [the saturation fix](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-11-10-fix-pneumatic-jet-saturation).
 
@@ -111,4 +111,7 @@ On the default patch at velocity 100 the flow is 1.36, so 0.136 particles per sa
 ## Source files
 
 - [`src/dsp/exciters/other_specialty.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/other_specialty.rs): `PneumaticJet` and its saturation knee, `ElectromagneticHum`, `TensionSnap` and `ParticleRain` with `RAIN_SCALE`.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the Specialty ADSR, the dispatch, and the jet and release tests.
+- [`src/voice/envelope.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/envelope.rs): the Specialty ADSR.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the dispatch.
+- [`src/voice/tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/tests.rs): the jet tests.
+- [`src/voice/adsr_release_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/adsr_release_tests.rs): the release tests.

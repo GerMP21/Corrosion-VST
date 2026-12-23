@@ -145,6 +145,8 @@ It also warns about a bare number next to a parameter's name (a value that shoul
 
 CI's `guide` job (Node 22.23.4): `npm ci`, `npm run check -- --complete`, `npm test`, `npm run build`. It has no Rust: the data and clips are committed, and their drift tests run in the Rust lanes.
 
+**Forced versions.** `web/guide/package.json` has npm `overrides`: `css-what` 8.1.0 and `css-select` 7.0.0 under `svgo`, and `domutils` 4.1.2 for the whole tree. `svgo` 4.1.0, which Astro brings in, still asks for the older major versions, which have published advisories, and Dependabot can't get past it. The packages only run while the site is built; the output is byte for byte the same with and without them. Remove the overrides once `svgo` depends on `css-what` 8, and try without them at every Astro update. Update the lockfile with an npm that keeps its `libc` fields: npm that drops them makes `npm ci` install the glibc and the musl binaries both.
+
 ## Generated data
 
 `src/guide/mod.rs` builds two JSON files from the plugin; `src/bin/export_guide_data.rs` writes `guide::guide_files()` to disk relative to the repository root.
@@ -194,7 +196,7 @@ The fixed context:
 | `SILENCE_DB` | −60 dBFS RMS counts as silent |
 | `COMPARISON_OBJECT`, `COMPARISON_EXCITER` | Tank, Felt Mallet |
 
-`guide_base_patch()` is the default patch (Hand Strike) on Plate, Space off, Render quality. `with_values(preset, values)` sets parameters by ID through the preset loader, so values clamp as a loaded file's do.
+`guide_base_patch()` is the default patch (Hand Strike, BODY 0, Output +20 dB) on Plate, Space off, Render quality. Since BODY is 0 there, `fixed_setup` opens it (BODY 2.5) for Chassis Material and Chassis Volume, which only tune the body, and pushes Analog Ceiling's clips to +30 dB of Output so the note reaches the ceiling. `with_values(preset, values)` sets parameters by ID through the preset loader, so values clamp as a loaded file's do.
 
 The sets, 511 clips in all:
 
@@ -242,7 +244,7 @@ A parameter's `setup` puts it where it is heard: its model for a slot (`slot_of`
 
 `src/guide/control_response.rs` checks something the clips rely on: each sound-shaping control actually changes the sound. It measures, it doesn't listen.
 
-For each planned parameter not in `NOT_SOUND` (UI Scale, quality, note and limiter modes), `measure_points` renders a note at the parameter's Min, Mid and Max on its clip patch plus a `context(id)` it needs to act: the friction exciter (Bow) for the gesture modifiers and MSEG Release, Pneumatic Jet for envelope Release, the drive engaged for Bias Starvation and Chaos, the chain driven into the diode for Softness and Asymmetry, the echo on for its controls, two velocities (0.25 and 1.0) for velocity-sensitive controls, a 3 s hold for Position Wander, 120 BPM for Sync.
+For each planned parameter not in `NOT_SOUND` (UI Scale, quality, note and limiter modes), `measure_points` renders a note at the parameter's Min, Mid and Max on its clip patch plus a `context(id)` it needs to act: the friction exciter (Bow) for the gesture modifiers (Hand Strike and Pneumatic Jet in a second test, `gesture_modifiers_act_on_struck_and_specialty_notes`, through `measure_points_in`) and MSEG Release, Pneumatic Jet for envelope Release, the drive engaged for Bias Starvation and Chaos, the chain driven into the diode for Softness and Asymmetry, the echo on for its controls, two velocities (0.25 and 1.0) for velocity-sensitive controls, a 3 s hold for Position Wander, 120 BPM for Sync.
 
 `features` measures each render: RMS level; ring length (time within 40 dB of the loudest 10 ms window); nine octave-band levels of the first second (FFT, bands from 44 Hz doubling); stereo width (side over mid, dB); and the 10 ms level envelope. `compare` turns two renders into a `Response`, and `response` takes the largest over all pairs of points (with two velocities, also the change in the soft-to-hard gap). A control **acts** when any measure reaches its floor:
 
@@ -278,7 +280,7 @@ After an editor layout change, rerun it and check that the `<Screenshot>` callou
 | `fetch-nih-plug.sh` | The patched NIH-plug ([Web App](Web-App)). |
 | `serve.cjs` | Static server with the host's redirect and 404 rules. |
 | `site.cjs` | Headless check of the site shell: the three calls to action visible at 1280 × 720 and resolving, `/play` redirecting to `/play/`, an unknown path giving the themed 404 that links home, no sideways scroll at phone width. External links only checked with `CHECK_EXTERNAL=1`. |
-| `smoke.cjs`, `dpr.cjs`, `features.cjs` | Headless checks of the web app: playing, the canvas at device pixel ratios 1, 1.5 and 2, the page features ([Web App](Web-App#tests)). |
+| `smoke.cjs`, `dpr.cjs`, `features.cjs`, `visual.cjs` | Headless checks of the web app: playing, the canvas at device pixel ratios 1, 1.5 and 2, the page features, the editor against reference images ([Web App](Web-App#tests)). |
 | `screenshots.cjs`, `home-screenshot.cjs` | Screenshots, above. |
 | `bench-engine.mjs`, `bench-presets.mjs` | The engine wasm's cost per 128-frame block in Node's V8, by quality and voice count, or for named presets with held chords. |
 

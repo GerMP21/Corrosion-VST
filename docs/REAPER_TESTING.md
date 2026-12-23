@@ -2,7 +2,21 @@
 
 Use this guide to check the editor and the sound in a real host from a cloud Claude Code session, which is a Linux container with no screen. REAPER for Linux runs on a virtual X display. Its startup script loads the CLAP plugin and opens its window. Then `xdotool` clicks and types, and ImageMagick takes screenshots.
 
-These checks are manual. Nothing here runs in CI (see "DAW smoke automation" in `docs/BACKLOG.md`).
+## The one-command check
+
+Loading, rendering, saving and restoring are scripted (`add-test-infrastructure`). With REAPER unpacked (step 3) and a release build of the plugin:
+
+```bash
+cargo build --release --lib --target x86_64-unknown-linux-gnu
+```
+
+```bash
+REAPER=/tmp/claude-0/reaper-dl/reaper_linux_x86_64/REAPER/reaper tests/daw/reaper-smoke.sh
+```
+
+It takes about two seconds. It loads the CLAP plugin on a track with one MIDI note, sets Rust to 0.37, renders to WAV, saves the project, reopens it and reads Rust back. It exits 0 when all of that holds, 1 naming the step that failed, and 77 with "SKIPPED" when REAPER, the plugin or a display is missing: a skip is never a pass. It never opens the plugin's window, so Xvfb is enough, and it starts its own when `DISPLAY` is empty. REAPER runs with a temporary `HOME`, so your own configuration isn't touched. `CORROSION_SMOKE_KEEP=1` keeps the project and the WAV.
+
+The rest of this guide is for what the script can't tell you: how the editor looks and responds. Those checks are manual, and nothing here runs in CI. In a cloud session with limited network access, the environment must allow `www.reaper.fm` and `dlcf.reaper.fm` (the first redirects downloads to the second).
 
 Everything lives under `/tmp/claude-0/`, which is lost when the container is recycled. Each new session redoes steps 1–3; they take about five minutes.
 

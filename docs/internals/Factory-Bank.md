@@ -41,7 +41,7 @@ In words:
 
 ## Curated presets (`curated.rs`)
 
-Each folder is a function (`bass()`, `lead()`, `chords()`, `drones()`, `percussion()`) returning 12 presets made with `make(name, object, exciter, size, play_mode, edit)`. `make` starts from `base(name)`, which is `Preset::from_params(name, &CorrosionParams::default())`, so a preset only states what gives it its identity; a comment above each says what it is for. Output is never set by hand: levelling sets it.
+Each folder is a function (`bass()`, `lead()`, `chords()`, `drones()`, `percussion()`) returning 12 presets made with `make(name, object, exciter, size, play_mode, edit)`. `make` starts from `base(name)`, which is `Preset::from_params(name, &CorrosionParams::default())` with BODY at `BANK_BASE_BODY` (2.62, the default the bank was designed on before `default-patch-decay` moved it to 0) and Output 1.0, so a preset only states what gives it its identity; a comment above each says what it is for. Output is never set by hand: levelling sets it.
 
 The top of the file holds measured tuning notes, which are worth reading before designing a preset:
 
@@ -76,10 +76,10 @@ One preset per exciter (1–16) × object (0–8) pair, drawn from a determinist
 
 - **Seed.** `pair_seed(exciter, object, try_index)` is SplitMix64 (`mix`) of `exciter << 32 | object << 16 | try_index`. Each parameter's draw is `unit(seed, draw_index(id))`, where `draw_index` is an FNV-1a hash of the parameter ID. Hashing by ID means adding a parameter doesn't change any other parameter's draw. No `rand` crate: the output is the same on every platform.
 - **What is drawn.** The pair's own exciter slot parameters (`exciter_slot_ids(exciter)`) and object character parameters (`object_character_ids(object)`) from the inner 10–90 % of their normalized range (`SPECIFIC_RANGE`), and every shared voice and post-chain parameter from a playable range in `SHARED_RANGES` (for example Size 0.5–2.5 plain, Filter Cutoff 1.5–20 kHz geometric, Space Mode one of 0–3). Ranges are `Normalized`, `Plain`, `Log` or `Choice`; values are rounded to 4 significant digits so the files stay readable. Other exciters' and objects' own parameters keep their defaults, since they don't act on this pair.
-- **What is fixed.** `EXPERIMENTAL_FIXED_IDS`, each with its reason: `output` (set by levelling), `quality_mode` (Normal), `limiter_mode` (Hard), `analog_ceiling` (default, so levels compare), `ui_scale` (an editor preference).
+- **What is fixed.** `EXPERIMENTAL_FIXED_IDS`, each with its reason: `output` (set by levelling), `quality_mode` (Normal), `limiter_mode` (Hard), `analog_ceiling` (default, so levels compare), `release_snap` (1, or 0 for the pairs in `RELEASE_EASED`, whose released note would jump), `ui_scale` (an editor preference).
 - **Play mode.** The continuous exciters (`CONTINUOUS_EXCITERS`: 1, 10, 11, 12, 13, 14, 16, that is Bow, Heavy Grinding, Corrugated Drag, Tension Rise, Pneumatic Jet, Electromagnetic Hum, Particle Rain) play in Drone mode when the seed's first draw is under 0.5; everything else is Tonal.
 - **Writing values.** The generator serializes `base(name)` to JSON, writes each drawn value under its parameter ID (top level or `extra`, integers as integers), and parses the result with `Preset::from_json_str`, which clamps and sanitizes exactly as loading a file does.
-- **Slot lists mirror the editor.** `exciter_slot_ids` and `object_character_ids` repeat the editor panels' controls (the generator can't depend on the GUI). The GUI-lane test `experimental_generator_varies_what_the_panels_show` in `src/gui/editor.rs` keeps the two equal.
+- **Slot lists mirror the editor.** `exciter_slot_ids` and `object_character_ids` repeat the editor panels' controls (the generator can't depend on the GUI). The GUI-lane test `experimental_generator_varies_what_the_panels_show` in `src/gui/editor/tests.rs` keeps the two equal.
 
 ## Levelling (`mod.rs`)
 
@@ -115,30 +115,39 @@ The full-velocity drop check rejects presets that go quiet when played hard.
 
 ### Drum pads (`level_pad`)
 
-A kit is silent on middle C, so each pad is levelled alone: `pad_alone(preset, key)` keeps only that pad, and the floor note is held on the pad's key. The pad's gain comes before the shared post chain, which need not be linear, so `level_pad` corrects in up to 5 steps (stopping when a step is under 0.1 dB), applies the same headroom cap, clamps to `PAD_LEVEL_RANGE_DB` (−40…+60 dB) and rounds to 0.1 dB. One-shot hats put little energy into a 2 s window, so their levels are high: the stored pad levels run from +0.1 to +56.7 dB. A kit's own Output stays at 1.0.
+A kit is silent on middle C, so each pad is levelled alone: `pad_alone(preset, key)` keeps only that pad, and the floor note is held on the pad's key. The pad's gain comes before the shared post chain, which need not be linear and usually isn't: near the target it compresses, and 1 dB of gain can give as little as 0.2 dB of loudness. So `level_pad` doesn't correct step by step; it bisects over `PAD_LEVEL_RANGE_DB` (−40…+60 dB) down to 0.05 dB, with the same headroom cap, and rounds to 0.1 dB. One-shot hats put little energy into a 2 s window, so their levels are high: the stored pad levels run from −4.2 to +52.2 dB. A kit's own Output stays at 1.0.
+
+**Each role has its own target.** `role_level_db(key)` in `drums.rs` moves the bank's target per pad: kick +2 dB, hats and ride −4 dB, crash −2 dB, the rest 0. Equal energy isn't equal loudness: with every pad on the same target, the kick measured about 15 dB under the median pad with an ear-like weighting (K-weighted, loudest 0.4 s) and the hats about 6 dB over it. The balance was chosen by listening.
 
 ## The seeder (`src/bin/seed_presets.rs`)
 
 ```bash
 export CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu   # on Linux; see Building-and-Bundling
-cargo run --release --bin seed_presets               # level, check, write everything
-cargo run --release --bin seed_presets -- --target   # print the curated median RMS, write nothing
+cargo run --release --bin seed_presets                            # change what moved, write it
+cargo run --release --bin seed_presets -- --check                 # print it, write nothing, exit 1 if anything would change
+cargo run --release --bin seed_presets -- --redraw bow/taut_cable # also re-draw this experimental preset (repeatable)
+cargo run --release --bin seed_presets -- --target                # print the curated median RMS, write nothing
 ```
 
-It levels on every core (`parallel`, order kept):
+**It starts from what is stored.** Each platform's maths library rounds `sin`, `exp` and `tanh` its own way, so a fresh measurement never equals the stored one exactly, and a chaotic preset can miss it by tenths of a dB. A seeder that wrote every fresh result would change the bank on each machine it ran on. So it measures each preset at its stored seed and level, and `plan` (`src/presets/factory/reseed.rs`, no rendering, tested with given numbers) decides:
 
-- **Curated:** `level` then `check`. A failure is reported; it is fixed by hand.
-- **Kits:** `level_pad` for every pad; each pad must pass the floor.
-- **Experimental:** for `try_index` in 0..`MAX_SEED_TRIES` (8), draw, `level`, `check`, then the stability test; the first try that passes wins.
+| The stored preset | What happens |
+|---|---|
+| meets the floor, and its level is within the band of what `level` would set now | kept |
+| is past the band, or off the floor | re-levelled |
+| can't meet the floor at any level | re-drawn (experimental), or the run stops (curated: fix it by hand) |
+| moves more than 2 dB under tiny parameter changes | kept, with a warning: it already ships, and platforms disagree on which presets do this |
 
-If **any** preset still fails, it prints the list and exits with status 1, **writing nothing**. Otherwise it prints the re-drawn seeds, deletes every `.corrosion-preset` file under `presets/factory/` (and folders left empty), writes every preset with `Preset::save`, and regenerates `src/presets/factory/levels.rs`:
+The band is 0.1 dB (`LEVEL_BAND_DB`) plus the preset's own instability, up to 2 dB (`level_band_db`): about 0.1 dB for a steady preset, more for a chaotic one. It compares with the target, not with the last level, so small errors don't add up over many runs. A drum pad has the 0.1 dB band alone (`pad_off_db`).
+
+A re-draw goes through the other seed tries, starting after the stored one, up to `MAX_SEED_TRIES` (8); the first that meets the floor and holds still wins. A preset with no stored row is new and starts at try 0.
+
+If **any** preset still fails, it prints the list and exits with status 1, **writing nothing**. Otherwise it lists each change with its reason, writes only the files whose content differs, removes files no longer in the bank, and regenerates `src/presets/factory/levels.rs`:
 
 - `LEVELS: &[(path, try_index, output)]`, one row per preset, kits included (Output 1.0), read by `stored(path)`;
 - `PAD_LEVELS: &[(path, key, level_db)]`, one row per drum pad, read by `stored_pad(path, key)`.
 
 `levels.rs` says "Do not edit". Rows are keyed by the file's relative path, so renaming a preset (which changes its slug) loses its level until the next reseed. Four experimental presets currently use a re-drawn seed: `bow/taut_cable` (try 1), `felt_mallet/tank` (1), `metal_chain/plate` (2) and `tension_snap/chain` (1).
-
-Two ignored tests act as surgical tools when only a few presets move: `relevel_named_presets` (`RELEVEL=folder/slug,…`) prints new Outputs, and `redraw_named_preset` (`REDRAW=<exciter id>/<object slug>`) re-draws one experimental preset.
 
 ## Character checks (`character.rs`, `measure.rs`)
 
@@ -171,18 +180,21 @@ They live in `src/presets/factory/tests.rs` (module `presets::factory::tests`) a
 | `experimental_parameters_vary` | every slot parameter varies across its exciter's 9 presets, every character parameter across its object's 16, every other non-fixed parameter across the grid; it panics on a parameter ID that is not a numeric preset key |
 | `generated_bank_equals_the_files_on_disk` | each file equals `serde_json::to_string_pretty` of its definition, with no file missing or extra |
 | `every_factory_preset_meets_the_quality_floor` | the floor for all 204 non-kit presets, and the total of 214 |
+| `presets_release_near_their_held_level` | every non-kit preset, held 3 s and released at velocity 100 and 127: the 0.5 s tail at most 6 dB over the last held second. Four curated presets and one experimental pair store Release Snap 0 to meet it ([Friction Exciters](Friction-Exciters#release-snap)), and three Felt Mallet pairs (Tank, I-Beam, Taut Cable; `LEANS_OFF` in `experimental.rs`) are held at Env Amount 1, from when the mallet still leaned on the object below it ([why](Envelopes-and-Modulation)) |
 | `the_quality_floor_rejects_silent_and_clipping_presets` | the floor fails on silent, quiet, clipping, hard-quiet and hard-clipping variants |
 | `basses_sit_low`, `leads_are_pitched`, `chord_patches_are_pitched_harmonic_sustaining_and_clean`, `drones_sustain`, `percussion_decays` | each curated folder's character |
 | `character_checks_reject_wrong_presets` | each check fails on a preset of the wrong kind |
 | `the_drums_folder_holds_ten_kits`, `every_drum_pad_meets_the_quality_floor`, `drum_kits_have_drum_character` | the kits |
+| `a_compressed_pad_reaches_the_target`, `levelling_a_pad_repeats` | the pad leveller |
+| `every_drum_pad_sits_at_its_roles_level` | each of the 120 stored pads within 0.2 dB of its role's target |
 | `level_stability_*`, `the_felt_mallet_tank_in_the_bank_is_stable` | the stability measure |
 
-Ignored tables, run with `-- --ignored --nocapture`: `curated_measurements_table` (per-preset Output, RMS, centroid, decay and character values), `drum_pad_measurements_table`, `print_velocity_sweep`, `print_experimental_level_instability`. In `src/lib.rs`, the ignored `preset_levels_are_sane` renders every non-kit factory file at full velocity and checks limiter hits and distance from the median.
+Ignored tables, run with `-- --ignored --nocapture`: `curated_measurements_table` (per-preset Output, RMS, centroid, decay and character values), `drum_pad_measurements_table`, `print_pad_level_sweep` (whether each pad's loudness rises with its level, which the bisection needs), `print_velocity_sweep`, `print_experimental_level_instability`. In `src/tests/c5_measurements.rs`, the ignored `preset_levels_are_sane` renders every non-kit factory file at full velocity and checks limiter hits and distance from the median.
 
 ## Changing a preset
 
 1. Edit the preset in `curated.rs` or `drums.rs`, or the generator in `experimental.rs`. Never edit a file under `presets/factory/` or `levels.rs` by hand: the next reseed overwrites both, and `generated_bank_equals_the_files_on_disk` fails meanwhile.
-2. Reseed: `cargo run --release --bin seed_presets`. It re-levels **every** preset, so it can change Outputs you didn't touch; read the diff of `levels.rs`.
+2. Reseed: `cargo run --release --bin seed_presets`. Only the presets that moved change; read the list it prints and say what moved. `--check` shows it without writing.
 3. Run the bank tests: `cargo test --no-default-features presets::factory`. For a curated change, `curated_measurements_table` shows the numbers worth recording.
 4. The user Wiki's data lists the factory folders and presets, so run `cargo run --bin export_guide_data` too ([Site and User Wiki Tooling](Site-and-User-Wiki-Tooling)).
 
@@ -206,6 +218,7 @@ Traps:
 - [`src/presets/factory/levels.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/levels.rs): generated `LEVELS` and `PAD_LEVELS`
 - [`src/presets/factory/measure.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/measure.rs): renders, RMS windows, the FFT and spectral measures
 - [`src/presets/factory/character.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/character.rs): the folder character checks and their bounds
+- [`src/presets/factory/reseed.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/reseed.rs): what the seeder keeps, re-levels and re-draws
 - [`src/bin/seed_presets.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/bin/seed_presets.rs): the seeder that levels, re-draws and writes the bank and `levels.rs`
 - [`src/presets/factory/tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/tests.rs): the bank tests
 - [`src/offline/preset.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/offline/preset.rs): `PresetRenderer` and `render_preset_pre_limiter`, the renders levelling uses

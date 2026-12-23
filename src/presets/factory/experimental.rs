@@ -34,6 +34,10 @@ pub const EXPERIMENTAL_FIXED_IDS: &[(&str, &str)] = &[
         "analog_ceiling",
         "the default ceiling, so levels compare across the bank",
     ),
+    (
+        "release_snap",
+        "1, the plain release; only the pairs that jump at note-off take 0",
+    ),
     ("ui_scale", "an editor preference, not part of a sound"),
 ];
 
@@ -227,6 +231,20 @@ const SHARED_RANGES: &[(&str, Range)] = &[
 /// Tonal.
 const CONTINUOUS_EXCITERS: [i32; 7] = [1, 10, 11, 12, 13, 14, 16];
 
+/// Pairs whose released note jumps by more than the bank's bound (6 dB), at
+/// velocity 127: they let go gently (`add-release-snap`).
+const RELEASE_EASED: [(i32, Object); 1] = [(1, Object::CoilSpring)];
+
+/// Pairs that play at Env Amount 1. Below it a Felt Mallet used to lean on
+/// the object while the key was held and spring it by 13 to 22 dB on release
+/// (`ease-felt-mallet-release`). It leaves by itself since
+/// `let-the-felt-mallet-leave`; the presets keep the sound they were given.
+const LEANS_OFF: [(i32, Object); 3] = [
+    (3, Object::Tank),
+    (3, Object::IBeam),
+    (3, Object::TautCable),
+];
+
 const PLAY_MODE_TONAL: i32 = 0;
 const PLAY_MODE_DRONE: i32 = 2;
 
@@ -316,6 +334,9 @@ pub fn experimental_preset(exciter: i32, object: Object, try_index: u32) -> Pres
     } else {
         PLAY_MODE_TONAL
     };
+    if RELEASE_EASED.contains(&(exciter, object)) {
+        preset.extra.release_snap = 0.0;
+    }
     let mut json = serde_json::to_value(&preset).expect("serialize preset");
 
     let specific = exciter_slot_ids(exciter)
@@ -333,6 +354,9 @@ pub fn experimental_preset(exciter: i32, object: Object, try_index: u32) -> Pres
             value *= 2.0;
         }
         set(&mut json, id, value, matches!(ptr, ParamPtr::IntParam(_)));
+    }
+    if LEANS_OFF.contains(&(exciter, object)) {
+        set(&mut json, "env_amount", 1.0, false);
     }
     Preset::from_json_str(&json.to_string()).expect("generated preset parses")
 }

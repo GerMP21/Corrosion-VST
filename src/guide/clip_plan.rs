@@ -162,6 +162,11 @@ const QUIET: &[(&str, Point, &str)] = &[
     ),
     ("output", Point::Min, "Output's minimum mutes the plugin."),
     (
+        "surface_grit",
+        Point::Min,
+        "With no grit, Heavy Grinding's wheel only pushes steadily, and a steady push doesn't ring the object.",
+    ),
+    (
         "coil_proximity",
         Point::Min,
         "With the coil at its farthest, the hum doesn't reach the object.",
@@ -520,6 +525,12 @@ fn fixed_setup(id: &str) -> Vec<(&'static str, f32)> {
         "space_amount" => setup.push(("space_mode", 1.0)),
         // The loop's stages only matter with the loop on (Forward).
         "loop_start_stage" | "loop_end_stage" => setup.push(("loop_mode", 1.0)),
+        // BODY is 0 on the default patch (`default-patch-decay`): its
+        // material and volume act on the body's path, so open it.
+        "chassis_material" | "chassis_volume" => setup.push(("body", 2.5)),
+        // The default note peaks under the lowest ceiling: push it into
+        // the ceiling (+30 dB of Output).
+        "analog_ceiling" => setup.push(("output", 31.62)),
         _ => {}
     }
     for control in FIXED_CONTROLS.iter().filter(|c| c.id == id).take(1) {

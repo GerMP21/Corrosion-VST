@@ -20,6 +20,7 @@ const $ = (id) => document.getElementById(id);
 const status = $("status");
 const loadLabel = $("load");
 const SESSION_KEY = "corrosion.session";
+const LOADED_KEY = "corrosion.loaded-preset";
 const BPM_KEY = "corrosion.bpm";
 const LOAD_WARNING = 0.8;
 
@@ -89,11 +90,18 @@ async function persistSavedPresets() {
 }
 
 let lastSession = null;
+let lastLoaded = null;
 function autosave() {
   const session = editor.current_preset_json("Session");
   if (session && session !== lastSession) {
     local.set(SESSION_KEY, session);
     lastSession = session;
+  }
+  // The name the preset browser shows for that sound.
+  const loaded = editor.loaded_preset_json();
+  if (loaded && loaded !== lastLoaded) {
+    local.set(LOADED_KEY, loaded);
+    lastLoaded = loaded;
   }
 }
 
@@ -252,7 +260,7 @@ window.addEventListener("pagehide", autosave);
 
 await initEditor();
 const seed = (crypto.getRandomValues(new Uint32Array(1))[0] | 1) >>> 0;
-await editor.start($("editor"), postBatch, seed, local.get(SESSION_KEY) ?? undefined);
+await editor.start($("editor"), postBatch, seed, local.get(SESSION_KEY) ?? undefined, local.get(LOADED_KEY) ?? undefined);
 await loadUserPresets();
 setInterval(() => { autosave(); persistSavedPresets(); }, 1500);
 // For the page's own checks (web/scripts/features.cjs).

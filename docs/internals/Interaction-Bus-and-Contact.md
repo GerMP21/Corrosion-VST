@@ -130,4 +130,4 @@ Strike Position, Coupling Stiffness, Position Wander, Wander Rate, Position Enve
 - [`src/dsp/interaction.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/interaction.rs): `mode_coefficient_1d`, `sine_harmonics` (the recurrence for a moving position), `InteractionState` (position, wander, envelope offset, fed-back displacement and velocity) and `BidirectionalInteractionBus` with its weight cache.
 - [`src/dsp/utils/contact.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/contact.rs): `solve_force`, the Illinois regula falsi for `F = h(F)`, and its tests.
 - [`src/dsp/resonators/core.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core.rs): `ContactPrediction`, `ModalResonator::contact_prediction`, `set_interaction_params` and where the bus weights enter the per-sample loop.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `Voice::contact_prediction`, which scales and caps the prediction.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): `Voice::contact_prediction`, which scales and caps the prediction.

@@ -87,7 +87,7 @@ Set `CARGO_BUILD_TARGET` to your host first ([Building and Bundling](Building-an
 Depending on what changed, also:
 
 - **A parameter's meaning changed:** migrate user presets (`migrate_preset_json`, `src/presets/mod.rs`) and saved DAW projects (`Plugin::filter_state`, `src/lib.rs`). Host automation can't be migrated, which makes the change breaking. See [Presets and Migrations](Presets-and-Migrations).
-- **Levels or timbre moved engine-wide:** run the factory bank tests, reseed with `cargo run --release --bin seed_presets`, and say what moved. See [Factory Bank](Factory-Bank).
+- **Levels or timbre moved engine-wide:** run the factory bank tests, reseed with `cargo run --release --bin seed_presets`, and say what moved (it changes only those presets and lists them). See [Factory Bank](Factory-Bank).
 - **A claim that sound is unchanged:** prove it with a test-only switch or a render-hash comparison against a clean worktree ([Testing](Testing#proving-unchanged)).
 - **An intended change to note-on banks:** regenerate the golden mode-bank fixture with `CORROSION_UPDATE_GOLDEN=1 cargo test mode_banks_match_golden` and document why.
 - **A performance claim:** the median of 5 within-run ratios ([Benchmarks and Performance](Benchmarks-and-Performance)).

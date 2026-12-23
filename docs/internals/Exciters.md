@@ -24,7 +24,7 @@ The methods are the same by convention, not by type:
 
 ### The 16 models
 
-`ExciterType` (in `src/params.rs`) maps the host integer to a model and the model to its family. The host parameter `exciter` is an `IntParam` with range 1–16; the editor's menu lists the models in another order (Hand Strike first, Bow eighth), but the stored value is always the ID below.
+`ExciterType` (in `src/params/enums.rs`) maps the host integer to a model and the model to its family. The host parameter `exciter` is an `IntParam` with range 1–16; the editor's menu lists the models in another order (Hand Strike first, Bow eighth), but the stored value is always the ID below.
 
 | ID | Model (`ExciterType`) | Struct | Family | What `process_sample` reads | Drive level |
 |---|---|---|---|---|---|
@@ -77,7 +77,7 @@ flowchart TD
     N --> O["update_governor"]
 ```
 
-The same steps, in order (`Voice::process_exciter` and `Voice::process_sample` in `src/voice/mod.rs`):
+The same steps, in order (`Voice::process_exciter` and `Voice::process_sample` in `src/voice/render.rs`):
 
 1. **Pressure smoothing.** `pressure_gain` moves toward `pressure_target` with a 10 ms one-pole (`PRESSURE_SMOOTHING_S`). At rest the step adds exactly zero, so a constant Pressure stays bit-exact.
 2. **Idle check.** If the key is up and the family's envelope is idle (`OneShotEnvelopePhase::Idle`, `AdsrPhase::Idle`, `!MSEG::is_active()`), the force is 0 and the exciter is not called. This is the only way the voice stops calling a model; a model can also go quiet by itself (a mallet that has left, a brush out of impulses), through its own `active` flag.
@@ -101,11 +101,11 @@ The voice then sanitizes the sample, adds the damage rattle, applies the velocit
 
 | Family | Models | Envelope | Its controls |
 |---|---|---|---|
-| Hit | Hand Strike, Felt Mallet, Hard Mallet, Drumstick, Wire Brush, Metal Pipe, Metal Chain | one-shot AR: linear rise over Attack, then linear fall over Release, whether or not the key is held | Attack (`env_attack`), Release (`env_release`) |
+| Hit | Hand Strike, Felt Mallet, Hard Mallet, Drumstick, Wire Brush, Metal Pipe, Metal Chain | one-shot AR: linear rise over Attack, then linear fall over Release, whether or not the key is held | Attack (`env_attack`), Release (`env_release`), and the six Gesture Modifiers |
 | Friction | Bow, Stiff Point Scrape, Heavy Grinding, Corrugated Drag, Tension Rise | 6-stage `MSEG`, loopable | Onset Time and Level, MSEG Attack, Hold, MSEG Decay, MSEG Sustain, MSEG Release, loop controls, and the six Gesture Modifiers |
-| Specialty | Pneumatic Jet, Electromagnetic Hum, Tension Snap, Particle Rain | linear ADSR | Attack, Decay, Sustain, Release (`env_*`) |
+| Specialty | Pneumatic Jet, Electromagnetic Hum, Tension Snap, Particle Rain | linear ADSR | Attack, Decay, Sustain, Release (`env_*`), and the six Gesture Modifiers |
 
-The envelope multiplies the exciter's force; it is not an amplitude envelope on the sound. A struck object keeps ringing after its Hit envelope ends, and a friction exciter's envelope shapes how hard it presses, which the object then answers. The details, including two traps (the Gesture Modifiers reach only the MSEG; a Specialty note with Sustain 0 released early never stops), are on [Envelopes and Modulation](Envelopes-and-Modulation).
+The envelope multiplies the exciter's force; it is not an amplitude envelope on the sound. A struck object keeps ringing after its Hit envelope ends, and a friction exciter's envelope shapes how hard it presses, which the object then answers. The details, including how the Gesture Modifiers shape all three envelopes and why on a strike they mostly change how hard it lands, are on [Envelopes and Modulation](Envelopes-and-Modulation).
 
 **Trap: the Hit envelope gates the whole strike.** A struck model's force is multiplied by the AR envelope, so anything the model schedules late (Drumstick re-strikes, Metal Chain links up to 400 ms in, a Wire Brush spread up to 250 ms) is scaled by the falling envelope and cut off when it reaches 0, after Attack + Release (0.55 s at the defaults). The envelope also scales the first contact: at the default Attack of 50 ms, a mallet that touches the surface 10 ms in pushes at a fifth of its force.
 
@@ -171,7 +171,7 @@ Three host parameters act on every model on top of its dedicated controls. Each 
 `Voice::note_off` clears `active` and calls `release_force_envelope`; it does **not** touch the exciter.
 
 - **Hit:** the AR envelope jumps to its release from wherever it is (it was going to release anyway).
-- **Friction:** `MSEG::release` ramps from the current level to 0 over MSEG Release. The model keeps running and its force fades with the envelope, so MSEG Release shapes the tail. Bow, Stiff Point Scrape and Corrugated Drag push one way while held and leave the object deflected; when the force fades the object springs back and rings: the release snap, on [Friction Exciters](Friction-Exciters#the-release-snap).
+- **Friction:** `MSEG::release` ramps from the current level to 0 over MSEG Release. The model keeps running and its force fades with the envelope, so MSEG Release shapes the tail. Bow, Stiff Point Scrape and Corrugated Drag push one way while held and leave the object deflected; when the force fades the object springs back and rings: the release snap, which Release Snap scales, on [Friction Exciters](Friction-Exciters#the-release-snap).
 - **Specialty:** the ADSR enters its release; the model keeps running until the ADSR is idle.
 
 The exciter structs still have `release()` and `is_active()` methods, but nothing in the voice calls them: a released model keeps running until its envelope is idle or it finishes on its own. `a_longer_mseg_release_keeps_the_bow_on` and `a_longer_release_keeps_the_jet_blowing` check that the release controls reach the sound.
@@ -184,7 +184,8 @@ At note-on the voice derives one seed per note, `note_seed(note, velocity, start
 
 | Salt | Consumer |
 |---|---|
-| 0 | the voice's damage rattle |
+| 0 | the voice's damage rattle (left channel in stereo) |
+| 1 | the voice's damage rattle, right channel in stereo |
 | 6 | `WireBrush` |
 | 8 | `MetalChain` |
 | 10 | `HeavyGrinding` |
@@ -227,8 +228,9 @@ Every voice, idle ones included, is rated for the host rate before it plays (`Vo
 
 - [`src/dsp/exciters/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/mod.rs): the exciter registry: one module per model and the re-exports.
 - [`src/dsp/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/mod.rs): the `dsp` module root that re-exports the exciter structs, `ContactPrediction` and the envelope types to the voice.
-- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): `ExciterType`, `ExciterFamily`, the Hand Strike fallback and the `exciter` host parameter.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the dispatch, `EXCITER_DRIVE_LEVEL`, the drive governor, the global controls, seeding and releases.
+- [`src/params/enums.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/enums.rs): `ExciterType`, `ExciterFamily`, the Hand Strike fallback and the `exciter` host parameter.
+- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): one of each exciter per voice, `EXCITER_DRIVE_LEVEL`, the global controls, seeding and releases.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the dispatch (`process_exciter`) and the drive governor.
 - [`src/dsp/utils/noise.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/noise.rs): `Noise`, `note_seed` and `salted`.
 - [`src/dsp/utils/rate.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/rate.rs): the 48 kHz conversions and `EventSplitter`.
 - [`src/dsp/exciters/event_timing_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/event_timing_tests.rs): the sub-sample event tests at 44.1, 48 and 96 kHz.

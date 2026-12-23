@@ -73,3 +73,52 @@ Curated presets SHALL match their folder, measured on offline renders:
 #### Scenario: Percussion decays
 - **WHEN** a percussion preset plays a held note
 - **THEN** its level 1.5 seconds after the onset is at least 30 dB below its peak, without the key being released
+
+### Requirement: Letting go of a note doesn't play it again
+Every non-kit factory preset, held at middle C for 3 s and released, SHALL have an RMS in the 0.5 s after note-off no more than 6 dB above the RMS of its last held second, at velocities 100 and 127.
+
+#### Scenario: Felt Mallet on I-Beam
+- **WHEN** the experimental Felt Mallet · I-Beam preset is held for 3 s and released
+- **THEN** the 0.5 s after note-off is at most 6 dB louder than the last held second
+
+#### Scenario: The whole bank
+- **WHEN** the bank test measures all 204 non-kit presets at both velocities
+- **THEN** none exceeds 6 dB, and a failure names the preset, the velocity and the difference
+
+### Requirement: Levelling a drum pad converges and repeats
+Levelling a factory drum pad SHALL reach its role's target loudness within 0.2 dB (the bank's target, moved by +2 dB for the kick, −4 dB for the hats and the ride and −2 dB for the crash), unless the full-velocity headroom or the pad level's range stops it first, and SHALL give the same level whatever level it starts from.
+
+#### Scenario: A pad the chain compresses
+- **WHEN** the leveller runs on the Rust Belt Kit's low tom, whose loudness rises less than 0.3 dB per dB of pad gain near the target
+- **THEN** the pad, held alone, measures within 0.2 dB of its role's target
+
+#### Scenario: The start doesn't matter
+- **WHEN** the same pad is levelled from its committed level, from 0 dB and from +40 dB
+- **THEN** the three results agree within 0.1 dB
+
+#### Scenario: Levelling twice
+- **WHEN** a kit is levelled and levelled again on the same engine
+- **THEN** no pad's level changes
+
+#### Scenario: The committed kits
+- **WHEN** each of the 120 pads of the factory kits is held alone
+- **THEN** it measures within 0.2 dB of its role's target
+
+### Requirement: Reseeding an unchanged engine changes nothing
+Running the preset seeder on a tree whose engine and preset definitions haven't changed SHALL leave every preset file and stored level as committed, on every platform the project builds on. When something did change, the seeder SHALL rewrite only the presets whose level left its tolerance or that fail the quality floor, and SHALL list each one with the reason.
+
+#### Scenario: A no-op reseed
+- **WHEN** `seed_presets` runs on an unchanged tree on Linux gnu and on Linux musl
+- **THEN** neither run changes a file
+
+#### Scenario: A committed draw is kept
+- **WHEN** an experimental preset's committed draw meets the quality floor but fails the knife-edge check on this platform
+- **THEN** the seeder keeps the draw and prints a warning naming the preset
+
+#### Scenario: A real change
+- **WHEN** one exciter becomes 1 dB louder and the seeder runs
+- **THEN** that exciter's presets are re-levelled and listed, and presets of other exciters keep their files
+
+#### Scenario: Checking without writing
+- **WHEN** `seed_presets --check` runs and a preset would change
+- **THEN** it names the preset, writes nothing and exits non-zero

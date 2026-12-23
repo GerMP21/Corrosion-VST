@@ -49,7 +49,7 @@ The transitions:
    - resets peak hold, governor, the tail counter, poly pressure, per-note tuning, voice ID, choke;
    - starts Pressure at its target, unsmoothed;
    - reseeds every noise source from `note_seed(note, velocity, start_frame)`, one salted stream per consumer, so a note is deterministic given the frame it starts on;
-   - rebuilds the resonator in place (`ModalResonator::rebuild_in_place`) for the profile, size, material transforms, pitch (`midi_to_hz`), damping, brightness, character and mode-count scale, at the voice's rate. This is the expensive part of a note-on; it reuses buffers preallocated to the largest bank;
+   - rebuilds the resonator in place (`ModalResonator::rebuild_in_place`) for the profile, size, material transforms, pitch (`midi_to_hz`), damping, brightness, character and mode-count scale, at the voice's rate. This is the expensive part of a note-on; it reuses buffers preallocated to the largest bank. The mode-count scale comes from Quality at this moment and stays with the note: a later Quality change reaches only the next notes ([Modal Resonator](Modal-Resonator#mode-count-and-quality));
    - sets the interaction parameters (strike position, coupling, wander, anchor) and the Position Envelope amount;
    - applies the pitch (channel bend plus tuning);
    - configures the force envelope for the exciter's family;
@@ -60,7 +60,7 @@ The transitions:
 
 ## Release, tail and end
 
-- **`note_off`** clears `active` and `pedal_held` and releases the force envelope: the Hit one-shot goes to its release ramp, the ADSR to Release, the MSEG to its release stage. The exciters keep running until their envelope reaches 0, so Release and MSEG Release shape the tail. Friction exciters that held a static deflection let go at once; the object rings out from it (up to about +30 dB over the held note on the default patch, a known behaviour).
+- **`note_off`** clears `active` and `pedal_held` and releases the force envelope: the Hit one-shot goes to its release ramp, the ADSR to Release, the MSEG to its release stage. The exciters keep running until their envelope reaches 0, so Release and MSEG Release shape the tail. A friction exciter that held a static deflection lets the object spring back and ring; Release Snap below 1 eases that push out over 1.5 s, and the voice keeps running its exciter until then ([Friction Exciters](Friction-Exciters#release-snap)).
 - **Tail.** The resonator decays at its own rate. Each sample `peak_hold` takes the larger clamped output and decays by `PEAK_DECAY` = 0.999 per sample (at 48 kHz).
 - **End.** While `!active` and `peak_hold < TAIL_ENERGY_THRESHOLD` (1e-4, −80 dBFS), a counter runs; after `TAIL_DEACTIVATE_FRAMES` (4800 at 48 kHz, 100 ms, converted with `rate::frames`) the voice sets `rendering = false`. Any louder sample resets the counter.
 - **`reset`** returns a voice to idle in place: flags, resonator state, envelopes, expression, address. It doesn't touch the resonator's bank; the next note-on rebuilds it.
@@ -114,7 +114,7 @@ The panic fade is on the output, not per voice, so it also fades reverb and echo
 
 ## The voice mix
 
-Every sample, `VoiceManager::process_sample_stereo(rate, width)` advances `frame_counter`, records the rate, and adds the stereo output of every rendering voice. Nothing divides the sum by the voice count, so one note is as loud alone as in a chord (`single_voice_is_not_downmixed_by_empty_slots`). The sum goes to the voice-mix DC blocker, then the master drive and the post chain ([Signal Chain](Signal-Chain)).
+Every sample, `VoiceManager::process_sample_stereo(rate, width)` advances `frame_counter`, records the rate, and adds the stereo output of every rendering voice. (`process_sample` is the same for the mono path; `Voice::render_frame` is behind both.) Nothing divides the sum by the voice count, so one note is as loud alone as in a chord (`single_voice_is_not_downmixed_by_empty_slots`). The sum goes to the voice-mix DC blocker, then the master drive and the post chain ([Signal Chain](Signal-Chain)).
 
 Other manager services:
 
@@ -129,5 +129,8 @@ Each `Voice` contains one instance of all 16 exciters plus a `ModalResonator` pr
 ## Source files
 
 - [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `Voice`, `VoiceControls`, note-on, `note_off`, `reset`, tail tracking, the constants `TAIL_ENERGY_THRESHOLD`, `TAIL_DEACTIVATE_FRAMES`, `PEAK_DECAY`.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the per-sample pipeline: `process_exciter`, the governor, the rattle, `render_frame`.
+- [`src/voice/envelope.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/envelope.rs): the force envelopes.
+- [`src/voice/expression.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/expression.rs): bend, tuning, address, choke, pressure and the mod wheel.
 - [`src/voice/manager.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/manager.rs): `VoiceManager`, `start_voice`, `steal_index`, the pedal, `silence`, `reset` and the voice mix.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `note_setup`, `handle_note_event`, the CC routing and the panic fade.

@@ -183,6 +183,11 @@ MIDI Note Event
 
 ### Per-Sample Voice Loop (`Voice::process_sample[_stereo]`)
 
+Both entry points run one pipeline, `Voice::render_frame`, generic over `Frame`
+(`f32` or `(f32, f32)`), and the resonator's run `ModalResonator::run_modes`,
+generic over `ModeSum`; each compiles to its own loop
+(`merge-mono-stereo-render-paths`, review O7).
+
 1. **Render gate** — return early if `!rendering` (idle/decayed voices cost nothing).
 2. **Force envelope** — one of three families (see §6): one-shot AR (Hit), ADSR
    (Specialty), or 6-stage MSEG (Friction).
@@ -190,7 +195,7 @@ MIDI Note Event
    velocity (`get_displacement()` / `get_velocity()`), producing a force.
 4. **Resonator** — force is distributed across modes by strike-position
    coefficients and the coupling blend, then each second-order mode is advanced.
-5. **Damage rattle** — amplitude-gated noise injected when `damage > 0`.
+5. **Damage rattle** — amplitude-gated noise injected when `damage > 0`; in the stereo path each channel draws its own noise at the same gain (`m17-decorrelate-damage-rattle`, 2026-12-05), the mono path one stream.
 6. **Velocity highpass boost** — velocity-scaled spectral lift.
 7. **Clamp + denormal flush** — output bounded to [-1, 1]; `DENORMAL_FLUSH` trick.
 8. **Peak-hold / tail tracking** — drives voice stealing and tail deactivation
@@ -203,13 +208,19 @@ MIDI Note Event
 ```text
 src/
   lib.rs              Plugin trait impls, MIDI routing, apply_drive, output limiter,
-                      per-sample post-chain parameter updates
-  params.rs           149 host parameters, one constructor each (`<id>_param`);
-                      ExciterType (16), Object (9), QualityMode (Eco/Normal/High/Render),
-                      14 per-object character params; `filter_state` migrations
+                      per-sample post-chain parameter updates; `filter_state` migrations
+  tests/              Unit tests of lib.rs, one file per module
+  params.rs           CorrosionParams: 150 host parameters
+  params/
+    constructors.rs   One constructor per parameter (`<id>_param`)
+    enums.rs          ExciterType (16), Object (9), QualityMode (Eco/Normal/High/Render),
+                      PlayMode, and the parameters shown as names, factors or units
   voice/
     mod.rs            Voice: 16 exciter slots + ModalResonator + 3 envelope models,
                       VoiceControls snapshot, midi_to_hz, tail/rendering lifecycle
+    envelope.rs       Force envelopes (AD, ADSR, MSEG wiring), EnvShape, SnapEase
+    expression.rs     Bend, tuning, address, choke, pressure, mod wheel
+    render.rs         Per-sample pipeline: exciter dispatch, governor, rattle, render_frame
     manager.rs        VoiceManager: 16-voice pool, tiered stealing (tails → held ≥100 ms → oldest), idle gating
   dsp/
     mod.rs            Re-exports
@@ -251,7 +262,9 @@ src/
                       Corrosion Icons, a 5-glyph TrueType font built in code for
                       the triangles egui draws as text (the submenu arrow ⏵);
                       `UI_EM_SCALE`; files and licenses in assets/fonts/
-    editor.rs         egui editor: knobs/faders, UI scale (50–150 % in 5 % steps, `UI_SCALE_CHOICES`; the original five keep indices 0–4, the added steps are 5–20; default 75%: 810×630,
+    editor/           The editor's parts: widgets, header, browser, exciter_column,
+                      resonator_column, processing_column, keyboard, tests
+    editor.rs         egui editor: window, layout, UI scale (50–150 % in 5 % steps, `UI_SCALE_CHOICES`; the original five keep indices 0–4, the added steps are 5–20; default 75%: 810×630,
                       of which 54 are the keyboard strip;
                       a change asks the host to resize; the layout never exceeds the
                       window's width), quality,
@@ -285,6 +298,7 @@ src/
       drums.rs        10 factory drum kits (12 GM pads each)
       experimental.rs 16 × 9 generated presets, seeded, varied by parameter ID
       levels.rs       Output and seed try per preset, written by seed_presets
+      reseed.rs       What the seeder keeps, re-levels and re-draws
       measure.rs      Offline measurement helpers (FFT, peaks, flatness, RMS windows)
       character.rs    Folder character checks
       tests.rs        Bank tests: counts, grid, determinism, variation, disk equality,
@@ -558,6 +572,29 @@ and its voice never ended, and above a low Sustain the release took
 note-off check, unreachable since `note_off` moves the ADSR to Release, is gone
 (review N6).
 
+The six Gesture Modifiers shape the AR and the ADSR too (`scope-gesture-modifiers`,
+2026-12-06; they used to configure only the MSEG while the panel showed for every
+exciter). `EnvShape`, built at note-on, carries the MSEG's laws: time scale
+`global · (1 − vtt·(1 − vs))` on every stage's step, gain `(1 − vtl) + vtl·vs`, Env
+Amount's blend with a flat gate that rises over the Attack and holds while the key
+is down (a hit then rests at `1 − a` after its fall, in a new `Rest` phase, until
+note-off; a Felt Mallet instead releases by itself, `let-the-felt-mallet-leave`,
+2026-12-23, because it muted the held note and rang at note-off), and Release from the shaped level at note-off. The AR's peak is
+`0.5 + 0.5·vtp`; the ADSR's is `1 − (1 − S)·(1 − vtp)`, relative to Sustain, because
+with the AR's law the default peak (0.75) sat on the default Sustain (0.7) and Env
+Decay stopped acting (maintainer). Curve bends the falls, and the attacks only above
+0: a strike's contact lands in the Attack's first milliseconds, and a slow-starting
+bend silenced it (Hand Strike −60 dB at Curve −1). At neutral values (Env Amount 1,
+Vel To Peak 1, Global Time 1, Vel To Level 0, Vel To Time 0, Curve 0) both envelopes
+are bit-identical to the old ones (`neutral_modifiers_leave_the_ad_bit_identical`,
+`..._adsr_...`); old presets, kit pads and projects with a Hit or Specialty exciter
+load at those values (`migrate_gesture_modifiers`, `migrate_host_gesture_modifiers`,
+marker `gesture_modifiers_all_families`). At the defaults a Hit or Specialty note
+at velocity 100 is 0.3–3.4 dB quieter and follows velocity; 132 factory presets and
+every kit pad were re-levelled, Beam Anvil's Damping went 0.7 → 0.8 to keep its
+decay, and every guide clip was regenerated. BREAKING for the six parameters'
+automation on Hit and Specialty patches.
+
 The friction MSEG's onset stage rises from 0 to **Onset Level**
 (`mseg_onset_level`, 0–1, default 0.01) over **Onset Time** (`mseg_onset`,
 0.001–1 s). Onset Time used to set the level too, clamped to 0–1; the new
@@ -565,6 +602,99 @@ default keeps that level, so default notes are bit-identical
 (`m01-m04-m05-clarify-parameters`). Presets (`migrate_preset_json`) and saved
 host state (`Plugin::filter_state`) without Onset Level get
 `legacy_onset_level(mseg_onset)`, the level they had.
+
+The MSEG's Forward loops (a preset's own, and the Forward Decay → Sustain loop
+that Drone mode forces on every friction note in `note_setup`) restart their
+start stage **through a glide**
+(`decide-drone-loop-step`, 2026-12-05, review R6; option A at 2 ms, chosen by
+ear by the maintainer). A restarted stage starts at its own start level (Decay
+at the peak, Attack at Onset Level), and the MSEG used to jump there in one
+sample: a step of 0.25 at the defaults (Sustain 0.5 → peak 0.75; 0.223 in the
+force of the Drone presets at velocity 100), every pulse of a Drone note,
+heard as a click at each pulse. Now `advance_stage` starts a linear glide from
+the current level to that start level over `LOOP_RESTART_GLIDE` = 2 ms, a
+duration (96 samples at 48 kHz, 88 at 44.1 kHz, 384 at 192 kHz; Global Time
+and Vel To Time don't scale it), then the stage runs from its start as before.
+Largest step on the Drone presets 0.223 → 0.0023; the pulse keeps its rate
+and depth, and its period grows by the glide (0.305 → 0.307 s at the Drone
+defaults). A restart with no level change takes no glide and is bit-identical
+to the jump; a note-off during a glide releases from the glide's level.
+Rejected by ear: 5 and 10 ms glides, which let the bow or drag settle between
+pulses (Chain Drag Drone −6.7 / −9.7 dB, Bowed Beam Drone −0.7 / −4.0 dB), and
+dropping Drone's forced loop (a held bow sits nearly still: Bowed Beam Drone
+−16.5 → −29.5 dBFS). 28 presets re-levelled at their committed seed tries (bowed chords
++2.0 to +4.8 dB of Output, Chain Drag Drone +4.8 dB); Beam Bow Chorale's bow
+speed 0.6 → 0.7 so its chord stays harmonic (an I-Beam mode near 2.56 kHz came
+back 31 cents off the series at 0.6); no kit moved; 22 guide clips re-encoded;
+`loop_output_matches_golden` re-captured (loop Off kept its hash). Not
+BREAKING: no parameter changes meaning, looped notes sound slightly different.
+Tests: `loop_restart_glides_to_the_peak`,
+`the_restart_glide_lasts_the_same_time_at_every_rate`,
+`release_during_a_glide_starts_from_the_glide_level`,
+`a_restart_without_a_level_change_is_unchanged`,
+`drone_loop_restart_has_no_step`.
+
+Loop Mode **PingPong** plays the loop region forward, then backward, then
+forward again while the gate is held (`mseg-pingpong-loop`, 2026-12-05; the
+maintainer chose "implement" over removing the mode, after A/B clips). It used
+to ignore Loop Start and Loop End and loop Decay → Sustain exactly like Forward
+3 → 4. Now it plays the stages from Loop Start up to the one before Loop End,
+then the same stages in reverse order, each played backward: mirrored in time,
+from its end level to its start level over its own time and curve. A
+`loop_backward` flag on `MSEG` (cleared by `trigger` and `release`) makes
+`process_sample` use `1 − progress`, and `advance_stage` walks the region with
+`next_stage` / `previous_stage`; each turn repeats the boundary stage
+(`s → … → e−1 → (e−1)← → … → s← → s`), so it turns where the levels already
+meet: no jump, no restart, no glide. The default 3 → 4 region is a triangle
+between the peak and MSEG Sustain, one MSEG Decay per slope; 1 → 3 swings
+Attack and Hold and never enters Decay or Sustain while held. Same numbering,
+clamping (0 acts as 1, 5 as 4) and empty region (start ≥ end, as Off) as
+Forward; release from a backward stage ramps from the current level; the
+`MAX_TRANSITIONS` cap still bounds zero-length regions. Off and Forward are
+bit-identical (their `loop_output_matches_golden` rows kept their hashes; the
+`pingpong` row was re-pinned). Drone mode still forces Forward 3 → 4, so
+PingPong never runs there, and only the friction exciters run the MSEG.
+A/B renders (C4 held 6 s at velocity 100, full post chain, 48 kHz, against the
+old Forward 3 → 4 loop): the **default Bow patch with PingPong 3 → 4 drops
+17 dB** (−11.4 → −28.6 dBFS) and pulses hard (largest 10 ms level change
+7.4 → 25.4 dB), because the triangle never kicks the bow back to the peak at
+once and the bow stalls on the slow way up (the physics of Drone without its
+forced loop); with 1 → 3 it is 1.8 dB louder (−9.6 dBFS) and flutters
+(about 0.14 s per cycle at the default MSEG Attack and Hold). Of the 9
+friction presets that store PingPong (all experimental), 3 are in Drone mode
+and render identically; the 6 Tonal ones move −2.2 dB (`bow/tank`) to +0.1 dB
+over 6 s, and the reseed moved two stored levels (`heavy_grinding/plate`
++0.10 dB, `heavy_grinding/tank` 0.00 dB): the rest reach their first turn
+after the seeder's 2 s floor render. One guide clip re-encoded
+(`params/loop_mode/max`). Not BREAKING: same parameter, range and values; old
+projects and presets with PingPong play the new loop. Tests:
+`default_pingpong_is_a_triangle`, `pingpong_honours_start_and_end`,
+`pingpong_differs_from_forward`, `degenerate_pingpong_matches_loop_off`,
+`pingpong_releases_from_a_backward_stage`.
+
+**Env Amount** is the MSEG's depth (`env-amount-flat-envelope`, 2026-12-05;
+the maintainer chose the blend over keeping the gain, after A/B clips). It used
+to be a gain on the output, `clamp(level · gain, 0, 1) · env_amount`, so at 0
+the five friction exciters made no sound. Now, while the gate is held, the
+level is shaped first, `shaped = a · level + (1 − a) · g`, and then velocity's
+gain applies, `clamp(shaped · gain, 0, 1)`; `g` is a flat gate that rises with
+the Onset stage (1 at once if Onset is 0) and is 1 from then on. At note-off
+`release_level` stores the shaped value, so Release ramps from the blend and
+ends without a step. At Env Amount 1 the output is bit-identical (every loop
+mode × start × end, held and released, against the old law kept behind
+`MSEG::legacy_env_gain`; all 16 exciters' 48 kHz render hashes). Below 1 the
+note gets louder, not quieter, because the flat push holds full force while the
+default envelope sits at Sustain 0.5: at Env Amount 0, Bow · Plate is +9.4 dB
+and Corrugated Drag · Pipe +13.6 dB over 1 (C4, velocity 100, full chain). The
+45 experimental friction presets below 1 were re-levelled at their committed
+tries, all to a lower Output (30 by less than 3 dB, `bow/taut_cable`
+−21.7 dB); no curated preset or kit moved (all at 1). Two guide clips
+re-encoded (the Gentle Release recipe). Not BREAKING for automation (same range
+and default), but a sweep down now flattens the force instead of fading it, and
+old projects and presets below 1 sound louder. Tests: `flat_share_at_zero_level`,
+`env_amount_zero_is_a_flat_push`, `full_velocity_gives_the_stage_level`,
+`velocity_scales_level_multiplicatively`, `env_amount_one_matches_the_gain_law`,
+`bow_at_env_amount_zero_is_audible`.
 
 The per-exciter DSP models implement the formulas in
 `docs/original-specs/exciter-algorithms.md` (Kelvin–Voigt, Hertzian contact,
@@ -661,9 +791,18 @@ plays every exciter 12 dB over its drive with the governor off.
   velocity never silences it (`fix-pneumatic-jet-saturation`).
 - **Releasing a friction exciter snaps the object free.** Bow, StiffPoint and
   CorrugatedDrag hold a static deflection while in contact (the voice-mix DC
-  blocker hides it); note-off drops the contact at once and the object rings
-  out from it, up to +30 dB over the held note on the default patch. Kept as
-  a feature; a Release Snap control is proposed in `docs/BACKLOG.md`.
+  blocker hides it); at note-off the push fades over MSEG Release and the
+  object rings out from it: held 3 s on the default patch, the 0.5 s tail is
+  up to +22 dB over the last held second (Bow · Chain). Kept as a feature.
+- **Release Snap scales it** (`add-release-snap`, default 1). `SnapEase` in
+  the voice tracks the force's part below 20 Hz while held; after note-off a
+  share `1 − snap²` of it leaves as a 1.5 s raised cosine instead of with the
+  MSEG, so the snap keeps `snap²` of its size. At 1 the code never runs
+  (16 exciter render hashes equal). At 0 no friction exciter's tail is louder
+  than the held second, except on Taut Cable, which grows for as long as it
+  is pushed (+3.5 → +6.1 dB). State without the field loads at 1. Five bank
+  presets that jumped by more than 6 dB at velocity 100 or 127 store 0, and a
+  bank test holds every friction preset to that bound.
 
 ### Controls that reach the sound (`fix-inert-controls`)
 
@@ -677,7 +816,7 @@ Every sound-shaping control changes its note by at least the floor: 1 dB in leve
 - **Hand Strike:** keeps flesh on landing, set by Flesh Stiffness.
 - **Heavy Grinding:** tearing scales with `√pressure`.
 - **Drumstick:** after the first contact and its micro-bounces, the stick re-strikes Micro Bounce Limit − 1 times. Flights start at 40 ms × Restitution and shorten by Restitution each time. Each re-strike is a real Hertzian contact that lands on its scheduled frame, so its timing is the same at any rate.
-- **Bow:** Slip Curve also sets how far the grip carries into sliding: the fall-off is `10·(0.485/slip)²`. The bow never sticks; real stick-slip is in the backlog.
+- **Bow:** Slip Curve also sets how far the grip carries into sliding: the fall-off is `10·(0.485/slip)²`. The bow never sticks (`the_default_bow_always_slides`). Real stick-slip was prototyped and declined (`bow-stick-slip`, 2026-12-23): solved against the surface, the contact stuck 17–66 % of the time but slipped at a high mode's rate instead of once per period, and 8 of 12 object and key pairs had a low peak within 20 dB of the fundamental.
 
 **Releases**
 - Note-off no longer zeroes the friction and specialty exciters' force. Release and MSEG Release now shape the tail, and the friction exciters' release snap follows MSEG Release.
@@ -808,7 +947,7 @@ note.
 | Thickness | stiffness `√(1 + (t−0.5)·0.15·n²)` raises/inharmonicizes partials |
 | Heat | pitch drop (`·(1 − heat·0.05)`), spectral darkening (`gain /= 1 + heat·2·w^1.5`, `decay /= 1 + heat·0.5·w`) and a thermal warble (pitch dynamic, up to about ±8 cents at Heat 1, two LFOs at 0.37 and 0.83 Hz) |
 | Sludge | mass loading `f·√(1/(1+sludge))` + broadband damping |
-| Damage | mode splitting into detuned pairs, driven by a saturating amount `3·(1 − e^(−d/3))` so the fundamental keeps its note and no decay reaches zero, + amplitude-gated rattle (in the voice) |
+| Damage | mode splitting into detuned pairs, driven by a saturating amount `3·(1 − e^(−d/3))` so the fundamental keeps its note and no decay reaches zero, + amplitude-gated rattle (in the voice; independent noise per channel in the stereo path since `m17-decorrelate-damage-rattle`; it sits 47–60 dB under the note) |
 
 Velocity expressiveness (force `V^1.5`, brightness, decay) is applied in the
 exciters and envelope velocity response.
@@ -838,9 +977,9 @@ Stage summary (as implemented):
 | Stage | Reality |
 |---|---|
 | Ladder filter | 4-pole ladder, soft transistor clip, hash-noise "tolerance" — not a Newton-Raphson WDF circuit (`LadderFilter` in `ladder_filter.rs`; named `WdfLadderFilter` / `wdf_filter.rs` until `fix-internals-wiki-findings`). With Component Tolerance on and the cutoff and resonance still, the drifted `tan` is refreshed every 4 samples (every 50 ms window within 0.046 dB of a per-sample refresh; 16 moved one window 0.119 dB; `trim-post-chain-per-sample-work`, review O3) |
-| Lorenz drive | real Lorenz attractor state used as a mild gain modulator + soft tube curve. Bias Starvation starves the input gain to 0.3 while the attractor's `z` is above `38 − 22·starvation` (starved about 5 % of the time at 0.1, 87 % at 1, switching at every value), through a 5 ms one-pole follower so it sags rather than clicks; at 0 the stage is bit-identical to no starvation (`m06-m09-smooth-starvation-and-oversample-clipper`) |
-| FEM body | 8 fixed modal resonators — not a finite-element mesh. Per-mode constants precomputed when Material, Volume or the rate change, bit-identical to the old per-sample arithmetic; at BODY 0 (target and smoothed) the body isn't run and its ringing is cleared, so raising BODY starts it from rest (−36 dB difference in the first 50 ms on a held note, inaudible by the maintainer's ear; `trim-post-chain-per-sample-work`, review O2) |
-| HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping (steps 0.2 / 0.5 at 48 kHz, rate-converted with `rate::smoother` since `rate-invariant-spread-and-ridge-wrap`, bit-identical at 48 kHz), plus the undelayed side, then crossfeed — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
+| Lorenz drive | real Lorenz attractor state used as a mild gain modulator + soft tube curve. The tube curve is linear to 0.5, then `0.5 + u/(1 + u²)` (`u = |x| − 0.5`): it peaks at 1.0 for an input of 1.5 and folds back to 0.845 at 3 and 0.712 at the ±5 clamp. The fold is intended: the maintainer kept it by ear over a monotonic `tanh` shoulder (`decide-lorenz-foldback`, 2026-12-04, review R8), and `tube_curve_folds_back_as_documented` pins it. It aliases, because the drive runs at the host rate. Only chords or a hot input reach it: no factory preset passes 1.5 with a single note (bank peak 1.12; at velocity 127, 206 of 214 presets render identically with the monotonic curve). Bias Starvation starves the input gain to 0.3 while the attractor's `z` is above `38 − 22·starvation` (starved about 5 % of the time at 0.1, 87 % at 1, switching at every value), through a 5 ms one-pole follower so it sags rather than clicks; at 0 the stage is bit-identical to no starvation (`m06-m09-smooth-starvation-and-oversample-clipper`) |
+| FEM body | 8 fixed modal resonators — not a finite-element mesh. Per-mode constants precomputed when Material, Volume or the rate change, bit-identical to the old per-sample arithmetic; at BODY 0 (target and smoothed) the body isn't run and its ringing is cleared, so raising BODY starts it from rest (−36 dB difference in the first 50 ms on a held note, inaudible by the maintainer's ear; `trim-post-chain-per-sample-work`, review O2). Each mode is clamped to ±10 and the sum to ±1 before the × BODY / 5 mix, so a hot, long-ringing note holds the body at the clamp: a near-square wave at constant level about 20 dB over the dry note. On the old default patch (BODY 2.62, Output 0 dB) the Pipe C4 note sat at the clamp 86 → 21 % of each half second for 2.5 s and fell 0.2 dB in its first second (6.4 dB at BODY 0); lowering BODY only scales the plateau. `default-patch-decay` (2026-12-06, maintainer's option over re-voicing 202 presets for a quieter body input) made the default BODY 0 and Output +20 dB: C2–C5 at velocity 100 fall 6.4 dB in the first second at the old loudness within 0.4 dB, and the first peak of a hard strike now reaches the diode and the limiter (pre-limiter 1.33 at velocity 127). The factory bank keeps BODY 2.62 where its presets don't set it (`BANK_BASE_BODY`), so no preset moved; presets and host states without `body`/`output` load the old values (`migrate_default_patch`, `migrate_host_default_patch`) |
+| HRTF spread | mid (L+R) delayed ≤1 ms with Width, common to both channels (not an ITD), through 1-pole LP/HP proximity shaping (steps 0.2 / 0.5 at 48 kHz, rate-converted with `rate::smoother` since `rate-invariant-spread-and-ridge-wrap`, bit-identical at 48 kHz), levelled ×1/0.65 so the mono low end keeps its level at the default proximity, plus the undelayed side ×(1 + Width), no crossfeed (`widen-hrtf-spread`, 2026-12-05; before it the side fell as `(1 − w/2)(1 − 0.6w)` and Spread narrowed) — not HRIR convolution; one delay buffer (`m07-m08-interpolate-echo-and-tidy-spread`) |
 | Factory reverb | 4 comb + 2 allpass (Schroeder) per channel — not 3D FDTD. Stereo tail from the mono sum since `smooth-quality-switch-and-stereo-factory` (review O10, maintainer's choice by ear): the right channel's combs and all-passes run 48 samples (1 ms at 48 kHz) longer, Freeverb style; the left is the old mono room bit for bit. Impulse L/R correlation 0.009 (was 1), wet level within 0.02 dB, right T30 +3 % |
 | Delay-length glides | Echo Delay Time (and the synced division), Factory Size and Spring Tank Size glide instead of jumping (`glide-delay-length-controls`, review O5): a 50 ms one-pole on the delay (or on Size / Tank, for the longest comb or the tank line), capped at one sample per sample, so the read head runs between 0× and 2× real time (tape-like, at most an octave of pitch while moving); read through the echo's Hermite or linear interpolation (combs, spring) while moving, and snapped to the exact whole-sample delay within 1e-3 samples, so static renders are bit-identical (checked at 44.1 / 48 / 96 kHz against a clean tree, and by stored libm-free hashes). Glide state in `f64` (an `f32` one-pole stalls a few samples short). The Factory combs and the Spring line became full-buffer rings read at `write − delay`. Size and Tank's wet gain follows the glide. The first value after `new`/`reset`/a rate change applies at once. (Until `trim-post-chain-per-sample-work` the plugin re-sent the rate every block, which re-primed the glides, so in the plugin they jumped at the next block; fixed there.) Glide vs a 30 ms two-head crossfade judged by ear for the echo: glide (maintainer, 2026-12-02). Post-chain benchmarks within noise (0.99–1.05×). |
 | Space Mode / Space Amount | only the selected processor runs; a mode change crossfades the outgoing and incoming wets linearly over 20 ms, then clears the outgoing processor's buffers, so no tail is cut and none replays when the mode is chosen again; Space Amount goes through BODY's 20 ms one-pole; both snap on their first set after `new`/`reset` (`smooth-space-and-width`, review R1/R2). Clearing the Echo in one go costs about 57 µs in its block. The spread fades from dry to processed over Spread Width 0–0.05 with its delay and filters always running (R3); bit-identical from 0.05 up, and the bank's 214 renders are unchanged |
@@ -855,8 +994,13 @@ Stage summary (as implemented):
 clipper's oversampling changes at once; each voice's mode count is taken at
 note-on (`VoiceControls.mode_count_scale`), so sounding notes keep theirs until
 they end. Switching Eco ↔ Render mid-note therefore changes the clipper
-immediately and the modal density only for new notes. Rebuilding held notes'
-banks on a mode change is a possible later change, not done.
+immediately and the modal density only for new notes. This is kept by choice
+(maintainer, 2026-12-04, `m14-quality-reaches-held-notes`): a prototype that
+faded a held note's extra modes out on a downward switch cut a 16-voice drone's
+render time from 0.301 s to 0.188 s per 2 s, but changed Chain's timbre (−16 dB
+difference) while Pipe and I-Beam didn't change audibly (−50 to −54 dB); it was
+removed. `held_notes_keep_their_mode_count_on_a_quality_change` pins the
+behaviour.
 
 | Mode | Clipper | Clips from | Alias, 5 kHz at 2× ceiling | Delay at 1 kHz |
 |---|---|---|---|---|
@@ -897,7 +1041,8 @@ Brightness, Brush / Spring Wire Stiffness, Onset Time / Onset Level
 (`m01-m04-m05-clarify-parameters`).
 
 **One constructor per parameter** (`m10-m18-tidy-dead-code-and-docs`, M15):
-each parameter is built by a `params.rs` function taking its value
+each parameter is built by a function in `params/constructors.rs` or `params/enums.rs`,
+taking its value
 (`<id>_param(value)`, e.g. `ui_scale_param`, `filter_cutoff_param`, plus the
 older shared builders such as `exciter_param` and `output_param`), which sets
 its name, range, clamp and formatters. `CorrosionParams::default()` calls it
@@ -1034,7 +1179,7 @@ The editor draws with its own fonts, and no Corrosion build embeds egui's defaul
 
 **Migration.** A preset (`migrate_old_kit_mode`) or project (`migrate_host_old_kit_mode` in `filter_state`) with Note Mode (formerly Play Mode) Kit and no `kit` field loads as Tonal. Host automation can't be migrated (BREAKING).
 
-**Factory kits.** `src/presets/factory/drums.rs`: ten kits, 12 GM pads each, role-tuned (kicks −12, snares and claps +12, side sticks +24, hats +48, cymbals +36, toms 0). The seeder levels each pad alone with `level_pad` (to the bank's floor, capped for headroom at velocity 127) and stores the levels in `levels.rs` (`PAD_LEVELS`, range `PAD_LEVEL_RANGE_DB` −40…+60 dB: one-shot hats put little energy in the floor's 2 s window). `every_drum_pad_meets_the_quality_floor` and `drum_kits_have_drum_character` check them.
+**Factory kits.** `src/presets/factory/drums.rs`: ten kits, 12 GM pads each, role-tuned (kicks −12, snares and claps +12, side sticks +24, hats +48, cymbals +36, toms 0). The seeder levels each pad alone with `level_pad` (bisecting its gain to the bank's target moved by the pad's role, `role_level_db`: kick +2 dB, hats and ride −4, crash −2, by ear, `converge-drum-pad-levels`; capped for headroom at velocity 127) and stores the levels in `levels.rs` (`PAD_LEVELS`, range `PAD_LEVEL_RANGE_DB` −40…+60 dB: one-shot hats put little energy in the floor's 2 s window). `every_drum_pad_meets_the_quality_floor` and `drum_kits_have_drum_character` check them.
 
 ### Web app (`add-web-app`)
 
@@ -1056,9 +1201,9 @@ The plugin also runs in a browser, with the same engine and editor, as two WebAs
 - **Engine.** `src/web/mod.rs::WebEngine` plays the host: `prepare` at the page's rate, parameters by index in `param_map()` order, MIDI through `NoteEvent::from_midi` into a 512-event queue played at the next block's first sample, `process_block` into preallocated 1024-frame buffers, `load_preset`. `web/engine` exports it as C-ABI functions over a `Handle` (inbox, report buffer). The worklet (`web/www/engine-worklet.js`) gets the wasm bytes and compiles them itself: Chromium drops a `WebAssembly.Module` posted to a worklet.
 - **Protocol.** `src/web/protocol.rs`: `[tag u8][len u32 LE][payload]` frames (`Param`, `Midi`, `EditorNoteOn/Off`, `ReleaseEditorNotes`, `Tempo`, `Kit` JSON) and a 24-byte `Report` (diode meter peak, voices, held-note mask). `WebEngine::apply` decodes without allocating; a kit rebuilds the pad table.
 - **Editor side.** `src/web/editor_side.rs`: `WebGuiContext` is NIH-plug's `GuiContext` over the editor's own parameters, queuing what each parameter took; `EditorBridge` batches a frame (parameters, the keyboard's notes from its `EditorNotes` ring, a release-all, the kit when `KitTable::generation()` moves) and applies reports. With `web-gui`, `src/gui/editor.rs` compiles on plain `egui` without baseview, and `WebEditor` draws `render_page_body` in a `CentralPanel`: the panels and the strip with no scroll view, scaled to the page's width (`page_scale`). The page sets the canvas height to `content_height()` in CSS px (points × `pixels_per_point` ÷ `devicePixelRatio`), so only the page scrolls. Every frame the canvas's drawing buffer is set to its CSS size × `devicePixelRatio` when it differs (`fix-web-canvas-dpr`): eframe takes the buffer from `devicePixelContentBoxSize` and egui's scale from `devicePixelRatio`, and headless Chromium's ratio emulation reports them inconsistently, which cut the editor off at 938 / 704 CSS px (ratio 1.5 / 2) in the screenshots; `web/scripts/dpr.cjs` checks ratios 1, 1.5 and 2 in CI's `web` job. The wheel goes to eframe only over a popup (`wants_wheel`), and `focus()` doesn't scroll the page. The randomizer's seed comes from the page (`SystemTime::now` panics on `wasm32-unknown-unknown`).
-- **Presets and session.** On wasm the editor keeps user presets in `presets::browser` (an in-memory store with the folder rules and overwrite confirmation of the user preset folder) instead of a folder; the page loads it from IndexedDB and stores what the editor saves. "Open folder" isn't drawn. The session is the current sound as preset JSON, autosaved to `localStorage`.
+- **Presets and session.** On wasm the editor keeps user presets in `presets::browser` (an in-memory store with the folder rules and overwrite confirmation of the user preset folder) instead of a folder; the page loads it from IndexedDB and stores what the editor saves. "Open folder" isn't drawn. The session is the current sound as preset JSON, autosaved to `localStorage`. The loaded preset's name (`CorrosionParams::loaded_preset`, `show-loaded-preset-name`) is kept beside it; in a DAW it is the persisted field `loaded-preset`, and state without it clears the name (`forget_host_loaded_preset`).
 - **Cost.** wasm runs 1.3–2.1× slower than native; the heaviest factory preset with 16 voices takes about 61 % of a 128-frame block in V8 with `simd128` (design.md of `add-web-app`). The worklet reports its load (from `Date.now()`: worklets have no `performance.now()`).
-- **Tests.** `web/engine/tests/`: `engine.rs` (notes, parameters, the offline renderer on seven presets), `bridge.rs` (each command, the report, the synced echo following the page tempo), `no_alloc.rs`. `web/scripts/smoke.cjs` and `features.cjs` drive the built app in headless Chromium; `site.cjs` checks the site shell (below). Each takes the site's base URL.
+- **Tests.** `web/engine/tests/`: `engine.rs` (notes, parameters, the offline renderer on seven presets), `bridge.rs` (each command, the report, the synced echo following the page tempo), `no_alloc.rs`. `web/scripts/smoke.cjs`, `dpr.cjs` and `features.cjs` drive the built app in headless Chromium; `visual.cjs` compares four views of the editor with `tests/fixtures/visual/` (a channel more than 16 away on more than 0.2 % of the pixels fails; `add-test-infrastructure`); `site.cjs` checks the site shell (below). Each takes the site's base URL.
 - **Site** (`add-site-shell`). The host serves the whole site at `https://corrosion-vst.org`, as static assets:
 
   | Path | Source | What |
@@ -1085,6 +1230,8 @@ The plugin also runs in a browser, with the same engine and editor, as two WebAs
 | `scripts/verify-local.sh` | CI's Linux `checks` job (fmt, clippy, tests, GUI lane, `no_alloc`, docs with warnings denied, bench compile, render smoke) plus notices and a Linux bundle; its header names what it skips (validators, web, guide, Windows/macOS) |
 | `scripts/validate-plugins.sh` | optional `pluginval` + `clap-validator` wrapper |
 | `scripts/check_wav.py` / `analyze_wav.py` / `check_clicks.py` | offline artifact validation |
+| `tests/daw/reaper-smoke.sh` | REAPER on Linux loads the CLAP, renders a note, saves, reopens and reads a parameter back; exit 77 when skipped. Local, not in CI |
+| `scripts/bench_baseline.py` | per-machine benchmark medians, saved in `~/.cache/corrosion-bench` and compared later (flags > 1.25×) |
 | `benches/performance.rs` | Criterion harness (voice, dense excitation, post chain, idle, offline, the plugin's whole output path via `offline::PresetRenderer`) |
 | `tests/` | integration tests: no_alloc (with `the_checker_is_armed`), automation_stress, preset_roundtrip, preset_loading, body, drive dynamics, stereo width, velocity brightness and expressivity, chain distinctness, limiter, damage rattle, bow, MSEG loop safety, post-chain default DC, tidy render hash, plugin metrics |
 | `src/bin/render.rs` | offline QA renderer incl. `--suite aliasing` → `aliasing_report.txt` |
@@ -1099,7 +1246,7 @@ and the Linux bundle/validator flow uses `x86_64-unknown-linux-gnu`.
 
 | Feature | Status | Evidence |
 |---|---|---|
-| Quality modes (Eco/Normal/High/Render) | Implemented | `params.rs` `QualityMode`, `post_chain.rs` `set_quality_mode`, `lib.rs` mapping |
+| Quality modes (Eco/Normal/High/Render) | Implemented | `params/enums.rs` `QualityMode`, `post_chain.rs` `set_quality_mode`, `lib.rs` mapping |
 | Configurable oversampling 1/4/8/16 | Implemented | `oversampled_clipper.rs` + `half_band.rs`: half-band IIR up/down (`m06-m09-smooth-starvation-and-oversample-clipper`) |
 | Idle rendering optimization | Implemented | `Voice::rendering` flag + `is_rendering()` gating in `manager.rs` |
 | Aliasing measurement | Implemented (DFT proxy) | `offline/mod.rs::analyze_post_chain_aliasing`, `render --suite aliasing` |

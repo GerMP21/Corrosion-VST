@@ -42,18 +42,23 @@ fn bow_and_hand_strike_produce_different_output() {
         bow_samples.push(bow_voice.process_sample(sample_rate));
     }
 
+    // How far apart the two waveforms are, against their own energy: 0 for
+    // the same output, about 1 for unrelated ones, 2 for opposite ones. It
+    // used to compare the two energies (> 1.5×), a proxy that the Gesture
+    // Modifiers' velocity response on Hand Strike brought to 1.19×
+    // (`scope-gesture-modifiers`) although the outputs stay unrelated.
     let hand_strike_energy: f32 = hand_strike_samples.iter().map(|s| s * s).sum();
     let bow_energy: f32 = bow_samples.iter().map(|s| s * s).sum();
-
-    let ratio = if hand_strike_energy > bow_energy {
-        hand_strike_energy / bow_energy.max(1e-10)
-    } else {
-        bow_energy / hand_strike_energy.max(1e-10)
-    };
+    let difference: f32 = hand_strike_samples
+        .iter()
+        .zip(&bow_samples)
+        .map(|(h, b)| (h - b) * (h - b))
+        .sum();
+    let distance = difference / (hand_strike_energy + bow_energy).max(1e-10);
 
     assert!(
-        ratio > 1.5,
-        "bow and hand strike should produce significantly different energy: ratio={ratio}"
+        distance > 0.5,
+        "bow and hand strike should produce clearly different output: distance={distance}"
     );
 }
 

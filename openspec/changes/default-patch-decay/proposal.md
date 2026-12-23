@@ -13,6 +13,8 @@ Recommended option (decided by ear first; design, Decision 2):
 
 Alternatives: an engine change so long-ringing objects don't hold the plateau (moves the whole bank and needs a reseed), or keep it and document it.
 
+*As built (2026-12-06):* task 1 found the plateau in the FEM body's ±1 safety clamp, not in the voice (see design, Measurements). The maintainer chose the defaults: **BODY 2.62 → 0 and Output 0 → +20 dB**, not Rust, Sludge or the object. No factory preset moved: the bank's base keeps BODY 2.62 (`BANK_BASE_BODY`). Old preset files and host states without `body` or `output` load 2.62 and 0 dB.
+
 Whichever is chosen, task 1 first re-measures the plateau on current `dev` and finds what holds it (the voice's drive governor, repeated hand contacts, or Pipe's own decay), since the claim predates `fix-inert-controls`' Hand Strike change.
 
 ## Capabilities

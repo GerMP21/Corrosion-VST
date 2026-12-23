@@ -953,6 +953,7 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         "pressure" => "How hard the exciter presses on the object. Higher drives the object harder: louder and more strained.",
         "speed" => "How fast the exciter moves across or against the object. Higher sounds brighter and more agitated.",
         "roughness" => "Irregularity of the contact. Higher adds grit, noise and jitter to the excitation.",
+        "snap" => "How suddenly the object springs back when you let go. Lower eases it back; higher snaps.",
         // Hand strike
         "hand mass" => "Weight of the striking hand. Heavier hands hit louder and brighter.",
         "flesh stiffness" => "Stiffness of the hand's flesh at contact. Higher throws the hand back off the metal: a shorter, lighter slap.",
@@ -1070,12 +1071,12 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         "onset lvl" => "Level of the friction envelope's onset stage. Higher starts the note stronger.",
         "sustain time" => "How long the friction envelope sustains in Drone and looped modes. Higher sustains longer.",
         "friction decay" => "Decay time of the friction envelope. Higher fades the friction slower.",
-        "env amount" => "Scales the friction envelope's force. Lower is quieter, and 0 silences the friction exciters.",
-        "vel to peak" => "Peak level of the friction envelope, from half to full. Higher gives a stronger attack over the sustain.",
-        "vel to level" => "How much velocity changes the friction envelope's level. Higher makes soft notes quieter, down to half.",
-        "vel to time" => "How much soft notes slow the friction envelope. Higher makes soft notes slower than hard ones.",
-        "curve" => "Shape of the friction envelope's segments. Turning it away from the middle bends them more.",
-        "global time" => "Speed of the whole friction envelope. Higher plays every stage faster.",
+        "env amount" => "How much the force envelope shapes the push. At 0 the exciter pushes steadily while the key is held; at 1 it follows the envelope.",
+        "vel to peak" => "Peak level of the force envelope, from half to full (on Specialty, from Sustain to full). Higher gives a stronger attack.",
+        "vel to level" => "How much velocity changes the force envelope's level. Higher makes soft notes quieter, down to half.",
+        "vel to time" => "How much soft notes slow the force envelope. Higher makes soft notes slower than hard ones.",
+        "curve" => "Shape of the force envelope's segments. Turning it away from the middle bends them more.",
+        "global time" => "Speed of the whole force envelope. Higher plays every stage faster.",
         // Processing
         "cutoff" => "Cutoff of the low-pass filter after the voices. Lower sounds darker.",
         "resonance" => "Resonant peak at the cutoff. Higher rings and whistles more.",
@@ -1085,7 +1086,7 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         "chaos" => "How much the Lorenz attractor modulates the drive. Higher makes the distortion move unpredictably.",
         "chassis mat" => "Material of the body that resonates with the sound. Changes the body's tone.",
         "chassis vol" => "Size of the body. Higher gives lower, slightly louder resonances.",
-        "spread" => "Stereo spread of the image. Higher sounds wider.",
+        "spread" => "Widens the mix: higher raises its side signal, up to twice as wide at the top. 0 leaves the image as it is.",
         "proximity" => "How close the listener sits. Higher sounds nearer and fuller.",
         "amount" => "Mix of the Space effect. Higher sounds wetter.",
         "factory size" => "Size of the factory room. Higher gives a longer, bigger reverb.",
@@ -1150,12 +1151,14 @@ pub(crate) fn selector_help(label: &str, selected: &str) -> &'static str {
             "Turns peaks down smoothly ahead of time. Adds about 1 ms of latency."
         }
         ("loop", "Off") => "The envelope plays once.",
-        ("loop", "Forward") => "The envelope jumps back to the Start stage each time it reaches the End stage.",
+        ("loop", "Forward") => {
+            "Each time the envelope reaches the End stage it swings back to the Start stage in 2 ms and plays on."
+        }
         ("loop", "Ping-Pong") => {
-            "For now the same as Forward from stage 3 to 4, whatever Start and End say."
+            "The envelope plays from Start up to End, then backward down to Start, and again, with no jump."
         }
         ("start", _) => "The stage where the envelope loop begins.",
-        ("end", _) => "Reaching this stage sends the loop back to Start.",
+        ("end", _) => "Reaching this stage sends the loop back toward Start.",
         ("scale", _) => "Size of the editor window.",
         _ => "",
     }
@@ -1354,6 +1357,13 @@ pub const FIXED_CONTROLS: &[FixedControl] = &[
     fixed(
         "mseg_release",
         "Release",
+        Exciter,
+        "Force Envelope (MSEG)",
+        Family(Friction),
+    ),
+    fixed(
+        "release_snap",
+        "Snap",
         Exciter,
         "Force Envelope (MSEG)",
         Family(Friction),

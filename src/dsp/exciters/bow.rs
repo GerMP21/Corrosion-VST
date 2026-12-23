@@ -1,13 +1,18 @@
 //! Bow friction exciter.
 //!
-//! This model uses a Stribeck-style friction curve plus a moving contact state
-//! to approximate stick-slip motion. The output is a force signal that can be
-//! fed into the resonator each sample.
+//! A bow sliding over the surface: a Stribeck-style friction curve on the
+//! relative speed, plus a roughness ripple. The output is a force signal fed
+//! into the resonator each sample.
+//!
+//! The bow slides on purpose; it doesn't stick and slip. A contact solved for
+//! real stick-slip was prototyped and declined (`bow-stick-slip`): on a modal
+//! bank it slips at a high mode's rate instead of once per period, and most
+//! notes gain a low peak that isn't the note's.
 
 use crate::dsp::utils::rate;
 use std::f32::consts::PI;
 
-/// Smooth stick-slip bow model with a moving contact state.
+/// Sliding bow model with a moving contact state.
 #[derive(Clone, Debug)]
 pub struct BowExciter {
     /// Normal force applied to the surface.
@@ -36,6 +41,10 @@ pub struct BowExciter {
     /// The ripple's phase step per sample and per unit of bow speed:
     /// `RIPPLE_HZ_PER_SPEED / fs`, so the ripple is in hertz at every rate.
     ripple_step: f32,
+    /// Samples whose relative speed fell to the friction curve's sticking
+    /// part, for `the_default_bow_always_slides`.
+    #[cfg(test)]
+    pub(crate) stuck_samples: usize,
 }
 
 /// Slip Curve's default (the host parameter's): the sliding branch falls
@@ -69,6 +78,8 @@ impl BowExciter {
             speed_smoothing: 0.001,
             slide_falloff: SLIDE_FALLOFF,
             ripple_step: RIPPLE_HZ_PER_SPEED / 48_000.0,
+            #[cfg(test)]
+            stuck_samples: 0,
         }
     }
 
@@ -117,6 +128,11 @@ impl BowExciter {
         let static_mu = 0.4 + self.roughness * 0.3;
         let dynamic_mu = 0.2 + self.roughness * 0.1;
         let stribeck_speed = 0.01 + self.speed * 0.02 * self.slip_curve;
+
+        #[cfg(test)]
+        {
+            self.stuck_samples += usize::from(abs_v_rel < stribeck_speed);
+        }
 
         let mu = if abs_v_rel < stribeck_speed {
             let t = abs_v_rel / stribeck_speed;

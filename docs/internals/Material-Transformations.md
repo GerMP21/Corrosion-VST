@@ -161,7 +161,7 @@ Any Damage above 0 doubles the mode count (`damage_splits_modes`), which is why 
 
 ### The rattle
 
-Damage is the only transform with a per-sample part, and it lives in the voice, not the resonator. `Voice::rattle_noise(level)` adds white noise gated by the resonator's output level:
+Damage is the only transform with a per-sample part, and it lives in the voice, not the resonator. `Voice::rattle_gain(level)` computes a gate from the resonator's output level, and white noise times that gain is added:
 
 ```text
 d         = min(damage, 1)
@@ -170,9 +170,10 @@ rattle    = 0                                       if level < threshold
           = 0.5 · noise · d · (level − threshold) · 0.08   otherwise
 ```
 
-- The noise is the voice's `rattle_noise` generator (xorshift32, reseeded per note with salt 0; see [DSP Utilities](DSP-Utilities#noise)) through `rate::white_noise`, so its level in the audible band doesn't depend on the sample rate.
+- The noise is the voice's `rattle_noise` generator (xorshift32, reseeded per note with salt 0; see [DSP Utilities](DSP-Utilities#noise)) through `rate::white_noise`, so its level in the audible band doesn't depend on the sample rate. The stereo path's right channel draws a second generator, `rattle_noise_right` (salt 1).
 - It saturates at Damage 1: higher Damage changes the split, not the rattle.
-- The same value goes to both channels and then through the voice's brightness high-pass and clamp. Decorrelating or filtering it was deliberately not done, since it would change the sound.
+- **Stereo.** The gate is computed once, from the mono level `(L + R)/2`; each channel then gets its own noise at that gain (`Voice::rattle_noise_stereo`), so the rattle spreads across the image instead of sitting in the centre. On a bowed Tank at Damage 6 the two channels' rattles correlate at −0.01 and each keeps the single rattle's level within 0.02 dB (`the_rattle_is_independent_per_channel`, `each_channel_keeps_the_shared_rattle_level`). The voice's brightness high-pass is a mono path and takes the two rattles' mean. Its mono fold-down is 3 dB quieter than a shared rattle's, since independent noises sum by power. The mono path (`process_sample`, offline mono renders) keeps one stream. Damage 0 is bit-identical to before (`undamaged_notes_are_bit_identical`).
+- **It is quiet.** The rattle sits 47–60 dB under the note on every patch measured; on some (a bowed Plate, Particle Rain on a Tank) the gate never opens. Damage's audible character comes from the mode split.
 
 `tests/damage_rattle.rs` checks that heavy damage adds energy, that Damage 0 adds none, and that the rattle follows the signal.
 
@@ -188,7 +189,7 @@ Each transform protects the first mode by construction:
 | Sludge | same factor on every mode, so the lowest stays lowest |
 | Damage | saturating amount; first-mode detunes ≤ 1.2 % / 2.9 %; decay ≥ 0.74× |
 
-The tests in `src/voice/mod.rs` (`material_transform_tests`) sweep each control on all nine objects with a HandStrike C4 at velocity 100 and fail if a render goes silent, its lowest mode moves more than a semitone, or its 2 s RMS falls more than 6 dB below the control at 0:
+The tests in `src/voice/material_transform_tests.rs` sweep each control on all nine objects with a HandStrike C4 at velocity 100 and fail if a render goes silent, its lowest mode moves more than a semitone, or its 2 s RMS falls more than 6 dB below the control at 0:
 
 - `rust_never_silences_or_loses_the_fundamental` (Rust 1–5)
 - `rust_shortens_high_modes_more`
@@ -206,6 +207,7 @@ Older checks render the legacy table path: `rust_*` and `damage_*` in `src/dsp/t
 - [`src/dsp/transforms.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/transforms.rs): the bounded control types `SizeScale`, `RustAmount`, `DamageAmount`, `ThicknessAmount`, `HeatAmount` and `SludgeAmount`.
 - [`src/dsp/profile.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/profile.rs): the transforms themselves, as `ModalModeSpec` methods (`corroded`, `thickened`, `heated`, `sludge_loaded`, `damaged`).
 - [`src/dsp/resonators/core.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core.rs): the order they run in (`transform_algorithm_modes_into`) and Heat's warble (`HEAT_WANDER_DEPTH`, `heat_wander_factor`).
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the Damage rattle and the transform sweep tests.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the Damage rattle.
+- [`src/voice/material_transform_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/material_transform_tests.rs): the transform sweep tests.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): the macro offsets on Size, Rust and Damage (`resolve_macro_bias`).
 - [`tests/damage_rattle.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/damage_rattle.rs): the rattle tests.

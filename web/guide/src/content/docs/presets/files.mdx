@@ -38,6 +38,10 @@ Corrosion keeps loading presets made by older versions, and makes them sound as 
 - **Onset Level:** presets from before it existed get the level their **Onset** used to set.
 - **Wander Rate:** presets from before it existed get the rate their **Pos Env** used to set, and Pos Env 0.
 - **Pos Wander:** its whole range now acts (the top half used to do nothing), so the same drift sits at twice the value. Older presets load with their value doubled, the drift they always had.
+- **Gesture modifiers:** they used to act only on the friction exciters, and now shape every exciter's envelope. Older presets with a struck or specialty exciter (and such kit pads) load with them at the values that keep their sound: Env Amount, Vel To Peak and Global Time at 1, Vel To Level, Vel To Time and Curve at 0. Friction presets keep theirs.
+- **BODY and OUTPUT:** every saved preset stores both. A hand-written file without them gets BODY 2.62 and OUTPUT 0 dB, the defaults it was written against, not the +20 dB and BODY 0 a new instance starts with.
 - **Kit mode:** presets that used the old Kit mode, which mapped keys to objects, load in **Tonal**.
+
+Four sound changes aren't converted: **Spread**, the MSEG loop's restart, the **Ping-Pong** loop mode and **Env Amount**. See [Old projects sound different](/wiki/troubleshooting/#old-projects-sound-different) for what changed and how to get close to the old sound.
 
 Nothing is rewritten on disk: the conversion happens each time the preset loads. Save it again to store it in the current form.

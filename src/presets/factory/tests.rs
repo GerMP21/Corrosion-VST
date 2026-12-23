@@ -766,15 +766,18 @@ fn drum_kits_have_drum_character() {
 
 /// `experimental/felt_mallet/tank`'s first draw sat on a knife edge: on Linux
 /// at the target, on Windows 8 dB under it, and on Linux too when Size,
-/// Damage or Pressure moves by 0.01 %. The stability measure must reject it.
+/// Damage or Pressure moves by 0.01 %. Since `scope-gesture-modifiers` its
+/// strike follows the Gesture Modifiers and it holds (1.5 dB), so the
+/// fixture is now `experimental/metal_chain/plate`'s first draw, which the
+/// bank re-draws to try 2 (4.7 dB). The stability measure must reject it.
 #[test]
 fn level_stability_rejects_a_knife_edge_preset() {
-    let mut preset = experimental_preset(3, Object::Tank, 0);
+    let mut preset = experimental_preset(8, Object::Plate, 0);
     level(&mut preset);
     let spread = level_instability_db(&preset);
     assert!(
         spread > MAX_LEVEL_INSTABILITY_DB,
-        "felt_mallet/tank try 0 moved only {spread:.2} dB"
+        "metal_chain/plate try 0 moved only {spread:.2} dB"
     );
 }
 
@@ -805,7 +808,8 @@ fn the_felt_mallet_tank_in_the_bank_is_stable() {
 }
 
 /// Every experimental preset's level holds under tiny parameter changes, so
-/// it measures alike on every platform's libm. Slow; the seeder enforces it.
+/// it measures alike on every platform's libm. Slow; the seeder warns about
+/// those that don't.
 #[test]
 #[ignore]
 fn print_experimental_level_instability() {
@@ -820,65 +824,288 @@ fn print_experimental_level_instability() {
     }
 }
 
-/// Re-level named presets only (`fix-inert-controls`: the maintainer keeps
-/// the bank as it is and re-levels just the presets a fix moves). Prints
-/// each one's new Output, floor check and level instability.
-/// `RELEVEL=folder/slug,… cargo test --release relevel_named -- --ignored --nocapture`
+/// Held middle C for [`SNAP_HELD`] seconds, then released, at the plugin's
+/// output: the RMS of the 0.5 s after note-off over the RMS of the last held
+/// second, in dB (`add-release-snap`). The hold is long enough for the attack
+/// to have died away; on a 1 s note it hides the snap.
+fn released_over_held_db(preset: &Preset, velocity: f32) -> f32 {
+    use super::measure::*;
+    use crate::offline::{OfflineNote, PresetRenderer};
+    let at = |t: f32| (t * SAMPLE_RATE as f32) as usize;
+    let notes = [
+        OfflineNote::on(0, FLOOR_NOTE, velocity),
+        OfflineNote::off(at(SNAP_HELD), FLOOR_NOTE),
+    ];
+    let render = PresetRenderer::new(preset).render(&notes, SAMPLE_RATE, at(SNAP_HELD + 0.5));
+    let out = mono(&render.output);
+    db(
+        rms_between(&out, SNAP_HELD, SNAP_HELD + 0.5),
+        rms_between(&out, SNAP_HELD - 1.0, SNAP_HELD),
+    )
+}
+
+const SNAP_HELD: f32 = 3.0;
+const CORRUGATED_DRAG: i32 = 11;
+
+/// The default patch with `exciter` on `object` at `release_snap`.
+fn snap_probe(exciter: i32, object: Object, release_snap: f32) -> Preset {
+    let mut p = Preset::from_params("Probe", &CorrosionParams::default());
+    p.exciter = exciter;
+    p.object = object;
+    p.extra.release_snap = release_snap;
+    p
+}
+
+/// Release Snap 0 bounds the released note. Taut Cable is left out: its
+/// level grows for as long as the bow or the drag pushes it, so its louder
+/// tail isn't a snap.
 #[test]
-#[ignore = "tool; run with RELEVEL=… --release -- --ignored --nocapture"]
-fn relevel_named_presets() {
-    let names = std::env::var("RELEVEL").unwrap_or_default();
-    for entry in bank() {
-        let path = entry.relative_path();
-        if !names.split(',').any(|n| !n.is_empty() && path.contains(n)) {
-            continue;
+fn release_snap_zero_is_no_louder_than_the_held_note() {
+    let mut failures = Vec::new();
+    for exciter in [BOW, STIFF_POINT, CORRUGATED_DRAG] {
+        for object in (0..OBJECT_COUNT).map(Object::from_int) {
+            if object == Object::TautCable {
+                continue;
+            }
+            let over = released_over_held_db(&snap_probe(exciter, object, 0.0), FLOOR_VELOCITY);
+            if over > 0.1 {
+                failures.push(format!(
+                    "{} on {}: {over:+.1} dB",
+                    exciter_name(exciter),
+                    object.name()
+                ));
+            }
         }
-        let mut preset = entry.preset.clone();
-        let before = preset.output;
-        let report = level(&mut preset);
-        println!(
-            "{path}: Output {before} -> {} | floor {:?} | instability {:.2} dB",
-            preset.output,
-            report.check(),
-            level_instability_db(&preset)
-        );
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn the_tail_rises_with_release_snap() {
+    let tails = [0.0, 0.25, 0.5, 0.75, 1.0]
+        .map(|snap| released_over_held_db(&snap_probe(BOW, Object::Pipe, snap), FLOOR_VELOCITY));
+    assert!(
+        tails.windows(2).all(|w| w[1] >= w[0] - 0.1),
+        "the tail falls as Release Snap rises: {tails:?}"
+    );
+    assert!(tails[4] - tails[0] > 10.0, "{tails:?}");
+}
+
+/// No preset jumps by more than 6 dB when its note is released: a friction
+/// exciter's snap, or a mallet leaning on the object below Env Amount 1
+/// (`ease-felt-mallet-release`).
+#[test]
+fn presets_release_near_their_held_level() {
+    let failures: Vec<String> = bank()
+        .iter()
+        .filter(|e| e.preset.kit.is_none())
+        .flat_map(|e| {
+            [FLOOR_VELOCITY, 1.0].map(|velocity| {
+                let over = released_over_held_db(&e.preset, velocity);
+                (over > 6.0)
+                    .then(|| format!("{} at {velocity:.2}: {over:+.1} dB", e.relative_path()))
+            })
+        })
+        .flatten()
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+#[ignore = "prints a table"]
+fn print_release_by_mseg_release() {
+    for exciter in [BOW, CORRUGATED_DRAG] {
+        for object in [
+            Object::Pipe,
+            Object::Chain,
+            Object::IBeam,
+            Object::CoilSpring,
+        ] {
+            let row = [0.1, 0.5, 1.0, 2.0].map(|release| {
+                let mut p = snap_probe(exciter, object, 1.0);
+                p.extra.mseg_release = release;
+                released_over_held_db(&p, FLOOR_VELOCITY)
+            });
+            println!("REL {} {} {row:.1?}", exciter_name(exciter), object.name());
+        }
     }
 }
 
-/// Re-draw one experimental preset only, as the seeder would (the next seed
-/// try that meets the floor), and write its file (`fix-inert-controls`: the
-/// maintainer re-draws just the presets a fix moves off the floor). Prints
-/// the try and Output for `levels.rs`.
-/// `REDRAW=<exciter id>/<object slug> cargo test --release redraw_named -- --ignored --nocapture`
+/// A preset file and a kit pad from before Release Snap keep the release
+/// they had; a file that stores it keeps its value.
 #[test]
-#[ignore = "tool; run with REDRAW=… --release -- --ignored --nocapture"]
-fn redraw_named_preset() {
-    let Ok(spec) = std::env::var("REDRAW") else {
-        return;
-    };
-    let (exciter, object_slug) = spec.split_once('/').expect("exciter/object");
-    let exciter: i32 = exciter.parse().expect("exciter id");
-    let object = (0..OBJECT_COUNT)
-        .map(Object::from_int)
-        .find(|o| slug(o.name()) == object_slug)
-        .expect("object slug");
-    for try_index in 1..MAX_SEED_TRIES {
-        let mut entry = experimental_entry(exciter, object, try_index);
-        let check = level(&mut entry.preset).check();
-        let spread = level_instability_db(&entry.preset);
-        println!(
-            "{} try {try_index}: Output {} | floor {check:?} | instability {spread:.2} dB",
-            entry.relative_path(),
-            entry.preset.output
-        );
-        if check.is_ok() && spread <= MAX_LEVEL_INSTABILITY_DB {
-            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("presets/factory");
-            entry
-                .preset
-                .save(entry.path_under(&dir))
-                .expect("write preset");
-            return;
+fn old_presets_load_with_the_full_release_snap() {
+    let mut json: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/presets/legacy/cable_bow.corrosion-preset"
+    ))
+    .expect("legacy preset is JSON");
+    assert!(json["extra"].get("release_snap").is_none());
+    let old = Preset::from_json_str(&json.to_string()).expect("legacy preset loads");
+    assert_eq!(old.extra.release_snap, 1.0);
+    json["extra"]["release_snap"] = serde_json::json!(0.3);
+    let current = Preset::from_json_str(&json.to_string()).expect("preset loads");
+    assert_eq!(current.extra.release_snap, 0.3);
+
+    let mut kit = serde_json::to_value(&drum_kits()[0].preset).expect("serialize kit");
+    for pad in kit["kit"]["pads"].as_array_mut().expect("pads") {
+        let values = pad["values"].as_object_mut().expect("pad values");
+        assert!(values.remove("release_snap").is_some());
+    }
+    let old = Preset::from_json_str(&kit.to_string()).expect("old kit loads");
+    let kit = serde_json::to_value(&old).expect("serialize kit");
+    for pad in kit["kit"]["pads"].as_array().expect("pads") {
+        assert_eq!(pad["values"]["release_snap"], serde_json::json!(1.0));
+    }
+}
+
+/// Every drum pad's loudness and full-velocity peak, over their targets, as
+/// its level goes up: the bisection of [`level_pad`] needs both to rise
+/// (`converge-drum-pad-levels`). Prints each fall over 0.02 dB between steps
+/// of 5 dB, and the shallowest slope around the target.
+#[test]
+#[ignore = "measurement: 2520 pairs of renders, about a minute in release"]
+fn print_pad_level_sweep() {
+    let mut jobs = Vec::new();
+    for entry in bank() {
+        let keys: Vec<u8> = entry
+            .preset
+            .kit
+            .iter()
+            .flat_map(|kit| kit.pads.iter().map(|p| p.key))
+            .collect();
+        for key in keys {
+            jobs.push((entry.clone(), key));
         }
     }
-    panic!("no try meets the floor");
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((entry, key)) = jobs.get(i) else {
+                    return;
+                };
+                let curve: Vec<(f32, f32, f32)> = (0..21)
+                    .map(|n| {
+                        let gain = -40.0 + 5.0 * n as f32;
+                        let (loudness, peak) = pad_load(&entry.preset, *key, gain);
+                        (gain, 20.0 * loudness.log10(), 20.0 * peak.log10())
+                    })
+                    .collect();
+                let mut falls = String::new();
+                for w in curve.windows(2) {
+                    for (what, a, b) in [("loudness", w[0].1, w[1].1), ("peak", w[0].2, w[1].2)] {
+                        if b < a - 0.02 {
+                            falls += &format!(" {what} {:+.2} at {}", b - a, w[1].0);
+                        }
+                    }
+                }
+                let worst = |c: &(f32, f32, f32)| c.1.max(c.2);
+                let cross = curve
+                    .windows(2)
+                    .find(|w| worst(&w[0]) < 0.0 && worst(&w[1]) >= 0.0);
+                println!(
+                    "SWEEP {} {key}: crosses {} slope {} end {:.2}{}{falls}",
+                    entry.relative_path(),
+                    cross.map_or("never".into(), |w| format!("{}..{}", w[0].0, w[1].0)),
+                    cross.map_or("-".into(), |w| format!(
+                        "{:.3}",
+                        (worst(&w[1]) - worst(&w[0])) / 5.0
+                    )),
+                    worst(curve.last().unwrap()),
+                    if falls.is_empty() { "" } else { " FALLS" },
+                );
+            });
+        }
+    });
+}
+
+/// Levels each `(kit, key, starting level)` and returns the level found and
+/// what is left to the target there, in dB (the louder of the two ratios).
+fn levelled_pads(jobs: &[(&str, u8, f32)]) -> Vec<(f32, f32)> {
+    let bank = bank();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = jobs
+            .iter()
+            .map(|&(name, key, start)| {
+                let entry = bank.iter().find(|e| e.preset.name == name).expect(name);
+                let mut preset = entry.preset.clone();
+                scope.spawn(move || {
+                    set_pad_level(&mut preset, key, start);
+                    level_pad(&mut preset, key);
+                    let found = preset.kit.as_ref().unwrap().pad(key).unwrap().level_db;
+                    let (loudness, peak) = pad_load(&preset, key, found);
+                    (found, 20.0 * loudness.max(peak).log10())
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    })
+}
+
+/// A pad whose loudness rises only a fraction of a dB per dB of gain, from
+/// the post chain's compression, still reaches the target
+/// (`converge-drum-pad-levels`): the old leveller stopped short.
+#[test]
+fn a_compressed_pad_reaches_the_target() {
+    for (level, off) in levelled_pads(&[("Rust Belt Kit", 41, 0.0), ("Pipe Kit", 36, 0.0)]) {
+        assert!(off.abs() < 0.2, "at {level:+.1} dB: {off:+.2} dB off");
+    }
+}
+
+/// The level found doesn't depend on the level the pad had.
+#[test]
+fn levelling_a_pad_repeats() {
+    let found = levelled_pads(&[
+        ("Rust Belt Kit", 41, 24.3), // committed
+        ("Rust Belt Kit", 41, 0.0),
+        ("Rust Belt Kit", 41, 40.0),
+    ]);
+    assert!(
+        found.iter().all(|f| (f.0 - found[0].0).abs() < 0.1),
+        "{found:?}"
+    );
+}
+
+/// The kits are balanced by ear, not by energy (maintainer, 2026-12-23):
+/// against the bank's target the kick sits 2 dB over, hats and ride 4 dB
+/// under and the crash 2 dB under.
+#[test]
+fn every_drum_pad_sits_at_its_roles_level() {
+    let kits: Vec<_> = bank()
+        .into_iter()
+        .filter(|e| e.folder == DRUMS_FOLDER)
+        .collect();
+    let failures: Vec<String> = std::thread::scope(|scope| {
+        let handles: Vec<_> = kits
+            .iter()
+            .map(|entry| {
+                scope.spawn(move || {
+                    let mut failures = Vec::new();
+                    for pad in &entry.preset.kit.as_ref().unwrap().pads {
+                        let expected = match pad.key {
+                            KICK => 2.0,
+                            CLOSED_HAT | PEDAL_HAT | OPEN_HAT | RIDE => -4.0,
+                            CRASH => -2.0,
+                            _ => 0.0,
+                        };
+                        let alone = pad_alone(&entry.preset, pad.key);
+                        let level = measure_floor_at(&alone, pad.key).level_db();
+                        if (level - expected).abs() > 0.2 {
+                            failures.push(format!(
+                                "{} pad {}: {level:+.2} dB, expected {expected:+.1}",
+                                entry.preset.name, pad.key
+                            ));
+                        }
+                    }
+                    failures
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

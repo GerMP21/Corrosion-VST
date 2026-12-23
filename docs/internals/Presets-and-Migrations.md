@@ -23,7 +23,7 @@ A preset is pretty-printed JSON (`serde_json::to_string_pretty`) with the extens
 }
 ```
 
-- **Every host parameter is a key.** There are 149 parameters. Eleven sit at the top level (`object`, `exciter`, `size`, `rust`, `damage`, `drive`, `output`, `width`, `body`, `quality_mode`, `play_mode`); the other 138 sit under `extra` (`PresetParameters`). The key is the parameter's nih-plug ID, so code can write a value "by ID" by looking for the key at the top level, then under `extra`. The experimental generator and `KitPad::params` both rely on that.
+- **Every host parameter is a key.** There are 150 parameters. Eleven sit at the top level (`object`, `exciter`, `size`, `rust`, `damage`, `drive`, `output`, `width`, `body`, `quality_mode`, `play_mode`); the other 138 sit under `extra` (`PresetParameters`). The key is the parameter's nih-plug ID, so code can write a value "by ID" by looking for the key at the top level, then under `extra`. The experimental generator and `KitPad::params` both rely on that.
 - **Values are plain values**, not normalized ones. `output` is the linear gain (0 to 100, which is +40 dB), not dB. `object` is the `Object` variant name in PascalCase (`"TautCable"`, `"IBeam"`): renaming a variant breaks every file that names it.
 - **Required keys.** `name`, `object`, `exciter`, `size`, `rust`, `damage`, `drive`, `output`, `width` and `body` have no serde default; a file without one of them fails to parse. `version` is required by the struct, but the migration inserts it when missing.
 - **Optional keys.** `quality_mode` defaults to 1 (Normal), `play_mode` to 0 (Tonal), `extra` to the plugin's defaults, and `kit` to none (`skip_serializing_if = "Option::is_none"`: a preset in Tonal or Drone with an empty kit has no `kit` key; one in Kit mode always has it, empty or not, so it isn't mistaken for an old Kit preset). `PresetParameters` has a container-level `#[serde(default)]` whose `Default` is `PresetParameters::from_params(&CorrosionParams::default())`, so any missing `extra` field takes the plugin's default. Two exceptions with their own field defaults: the four macros (`macro_mass`, `macro_corrosion`, `macro_violence`, `macro_brightness`) default to 0.5, and `limiter_mode` to 0 (Hard).
@@ -72,7 +72,7 @@ The same flow as a list:
 
 ### Adding a parameter
 
-A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `PresetParameters::from_params`, a line in `apply_to` calling its shared constructor, and the constructor in `src/params.rs`. The factory bank test `experimental_parameters_vary` reads almost every parameter ID (all but `exciter`, `object` and the generator's fixed ones) as a preset key and panics on one that is not. Old files without the field get the struct default (the plugin's default); if that doesn't reproduce the old sound, the field also needs a migration on both paths (below), and the factory bank must be reseeded so its files carry the field ([Factory Bank](Factory-Bank)).
+A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `PresetParameters::from_params`, a line in `apply_to` calling its shared constructor, and the constructor in `src/params/constructors.rs`. The factory bank test `experimental_parameters_vary` reads almost every parameter ID (all but `exciter`, `object` and the generator's fixed ones) as a preset key and panics on one that is not. Old files without the field get the struct default (the plugin's default); if that doesn't reproduce the old sound, the field also needs a migration on both paths (below), and the factory bank must be reseeded so its files carry the field ([Factory Bank](Factory-Bank)).
 
 ## Migrating preset files
 
@@ -87,7 +87,7 @@ A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `Pr
 | `"3"` | set `"4"` (v4's new fields all have serde defaults) |
 | anything else | stop (a newer or unknown version is left for serde to accept or reject) |
 
-**Field migrations.** Then, whatever the version, five functions run on the value. Each is keyed on a field being absent and writes that field, so a file saved by the current plugin is never touched and running the migration twice changes nothing (`migration_idempotent_on_current_version`).
+**Field migrations.** Then, whatever the version, seven functions run on the value. Each is keyed on a field being absent and writes that field, so a file saved by the current plugin is never touched and running the migration twice changes nothing (`migration_idempotent_on_current_version`).
 
 | Function | Trigger | What it writes | Why |
 |---|---|---|---|
@@ -96,6 +96,9 @@ A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `Pr
 | `migrate_diode_stage` | `extra` has no `diode_asymmetry` | `diode_softness = 0`, `diode_asymmetry = 0`, whatever the old Softness | The old clipper had a hard, symmetric knee; 0/0 is the closest setting of the new diode stage ([Output Protection](Output-Protection)) |
 | `migrate_old_kit_mode` | no `kit` key and `play_mode` = Kit (1) | `play_mode = 0` (Tonal) | Old Kit mode mapped keys to objects in 10-note slots; an empty per-key kit would be silent, so the preset plays as Tonal instead |
 | `migrate_position_wander` | `extra` has no `position_wander_full_range: true` | `extra.position_wander` and every kit pad's `position_wander` = `legacy_position_wander(v)` = `min(2v, 1)`, then the marker | Pos Wander's depth is now half its value (the top half of the range used to do nothing); doubling keeps the old depth exactly. `Preset::from_params` always writes the marker. |
+| `migrate_gesture_modifiers` | `extra` has no `gesture_modifiers_all_families: true` | when the preset's `exciter` (or a kit pad's `exciter`; missing means Hand Strike) is a Hit or Specialty model (`gestures_were_inert`), the six Gesture Modifiers at `NEUTRAL_GESTURE_MODIFIERS` (Env Amount, Vel To Peak, Global Time 1; Vel To Level, Vel To Time, Curve 0); then the marker | The modifiers used to act only on the friction MSEG; at the neutral values the AR and ADSR are bit-identical to the old ones ([Envelopes and Modulation](Envelopes-and-Modulation#the-gesture-modifiers-on-the-ar-and-the-adsr-envshape)). Friction presets keep their values. The 50 legacy fixture presets render bit-identically. |
+| `migrate_default_patch` | no top-level `body` or `output` | the missing one at `OLD_DEFAULT_BODY` 2.62 or `OLD_DEFAULT_OUTPUT` 1.0 (0 dB) | The defaults before `default-patch-decay` (BODY 0, Output +20 dB since). Every saved preset stores both, so only a hand-written file can lack them; it keeps the patch it was written against. |
+| `migrate_release_snap` | `extra`, or a kit pad's values, has no `release_snap` | 1 (`LEGACY_RELEASE_SNAP`) there | Friction notes keep the release they had, whatever the parameter's default is |
 
 The first three need an `extra` object to act on. A v1 or v2 file always has one after the version loop; a v3 or v4 file without `extra` skips them and gets the defaults.
 
@@ -105,7 +108,7 @@ The kit's pads are not migrated field by field: `KitPad::params` overlays a pad'
 
 ## Migrating saved projects (`filter_state`)
 
-A DAW project doesn't hold a preset. nih-plug saves a `PluginState`: a map of parameter ID to `ParamValue` (`F32`, `I32`, …) plus the `#[persist]` fields (`"kit"`, and `"editor-state"` with the `gui` feature). On load the host restores those values by ID, never through `migrate_preset_json`. So `Plugin::filter_state(state)` in `src/lib.rs`, which nih-plug calls before it applies a saved state, repeats each migration on the state:
+A DAW project doesn't hold a preset. nih-plug saves a `PluginState`: a map of parameter ID to `ParamValue` (`F32`, `I32`, …) plus the `#[persist]` fields (`"kit"`, `"loaded-preset"`, the migration markers, and `"editor-state"` with the `gui` feature). On load the host restores those values by ID, never through `migrate_preset_json`. So `Plugin::filter_state(state)` in `src/lib.rs`, which nih-plug calls before it applies a saved state, repeats each migration on the state:
 
 ```mermaid
 flowchart LR
@@ -114,11 +117,16 @@ flowchart LR
     W --> O["migrate_host_onset_level"]
     O --> D["migrate_host_diode_stage"]
     D --> K["migrate_host_old_kit_mode"]
-    K --> R["nih-plug restores parameters by ID"]
+    K --> P["migrate_host_position_wander"]
+    P --> G["migrate_host_gesture_modifiers"]
+    G --> B["migrate_host_default_patch"]
+    B --> S2["migrate_host_release_snap"]
+    S2 --> L["forget_host_loaded_preset"]
+    L --> R["nih-plug restores parameters by ID"]
     R --> I["Plugin::initialize, then prepare: kit_table rebuilt from params.kit"]
 ```
 
-In order: wander rate, onset level, diode stage, old Kit mode, wander depth; then nih-plug restores the values, and `initialize` calls `prepare`, which rebuilds `kit_table` from the restored kit.
+In order: wander rate, onset level, diode stage, old Kit mode, wander depth, gesture modifiers, default patch, Release Snap, loaded preset's name; then nih-plug restores the values, and `initialize` calls `prepare`, which rebuilds `kit_table` from the restored kit.
 
 | Host function | Trigger | What it writes |
 |---|---|---|
@@ -127,6 +135,10 @@ In order: wander rate, onset level, diode stage, old Kit mode, wander depth; the
 | `migrate_host_diode_stage` | the parameter map is **not empty** and has no `diode_asymmetry` | Softness 0, Asymmetry 0 |
 | `migrate_host_old_kit_mode` | no `"kit"` persist field, and `play_mode` is `I32(1)` | `play_mode = 0` |
 | `migrate_host_position_wander` | no `"position-wander-full-range"` persist field, and a non-empty state | `position_wander` and every pad in the `kit` field doubled with `legacy_position_wander`, then the field |
+| `migrate_host_gesture_modifiers` | no `"gesture-modifiers-all-families"` persist field, and a non-empty state | for a Hit or Specialty `exciter` (missing means Hand Strike), and every such pad in the `kit` field, the six Gesture Modifiers at `NEUTRAL_GESTURE_MODIFIERS`; then the field |
+| `migrate_host_default_patch` | a non-empty state without `body` or `output` | the missing one at `F32(2.62)` or `F32(1.0)`, as the preset path (nih-plug saves every parameter, so only a hand-edited or truncated state lacks them; an empty state keeps the new defaults) |
+| `migrate_host_release_snap` | a non-empty state without `release_snap` | `F32(1.0)`; a pad in the `kit` field that lacks it takes the parameter's default, which is also 1 |
+| `forget_host_loaded_preset` | a non-empty state without the `"loaded-preset"` persist field | the field as `null`. nih-plug leaves a field that isn't in the state untouched, so an old project restored over a loaded preset would otherwise keep that preset's name |
 
 The rules are shared, not copied: `legacy_wander_rate` and `legacy_onset_level` are public functions of `presets` called by both paths. The two paths differ in small ways: the host wander migration needs `position_envelope` in the state (the preset one treats it as 0), and the host diode migration leaves an empty state alone, so a host that restores nothing gets the new defaults (Asymmetry 0.25) instead of 0/0. The host-side tests are in `src/lib.rs` (they call `Corrosion::filter_state` on hand-built states); `src/kit/tests.rs` covers the old Kit project.
 
@@ -156,7 +168,9 @@ All of this is file I/O and runs on the GUI thread only, never on the audio thre
 
 ## The browser
 
-The editor's PRESET BANK row (in `src/gui/editor.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_preset` is an index into that combined list.
+The editor's PRESET BANK row (in `src/gui/editor/browser.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_preset` is an `Option` index into that combined list.
+
+**The name it shows.** What came from which preset is part of the project, not of the editor: `CorrosionParams::loaded_preset` (`#[persist = "loaded-preset"]`) holds a `LoadedPreset { folder, name }`, or `None`. It isn't an index, because an index moves whenever a preset is added. `EditorUiState::select` writes it on every load, save and import, and `sync_selection` looks its index up again on each frame, because the host may restore another state while the window is open. A name with no entry (a deleted user preset, another computer) is still shown, with nothing highlighted. With no name, the row shows "Init" when `presets::is_default_patch` finds every parameter at its default and no pads, and "Unsaved sound" otherwise; the arrows then start at the ends of the factory bank (`arrow_target`). Editing a loaded preset keeps its name.
 
 **Factory presets are embedded.** `static FACTORY_PRESETS_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/presets/factory")` compiles the whole [`presets/factory`](https://github.com/GerMP21/Corrosion-VST/tree/main/presets/factory) tree into the binary, so the plugin needs no files beside it. `load_factory_presets` walks it when the editor state is created, parses every `.corrosion-preset` (a file that doesn't parse is silently left out; `factory_preset_loader_finds_factory_bank` checks none are), and keeps the JSON as `PresetSource::Factory(&'static str)`. Loading a factory preset parses that JSON again. Folder slugs become display folders: the curated folders in `CURATED_FOLDERS` order (Bass, Lead, Chords, Drones, Percussion), then Drums, then Experimental, whose subfolders are named and ordered by exciter number (`exciter_folder`); presets sort by name within a folder. User presets appear under a **User** folder that is always present, even when empty.
 
@@ -215,7 +229,8 @@ The browser build has no file system. `src/presets/browser.rs` keeps user preset
 - [`src/presets/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/browser.rs): the web app's in-memory user preset store
 - [`src/gui/file_dialog.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/file_dialog.rs): the Import and Export dialogs on their own thread, `classify` and the 250 ms rule
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `Plugin::filter_state` and the `migrate_host_*` functions
-- [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): the embedded factory bank, the browser menu, arrows, Save row, Open folder, Import… and Export…, `apply_preset`
-- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): the shared parameter constructors `into_params` uses, and the `#[persist = "kit"]` field
+- [`src/gui/editor/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/browser.rs): the embedded factory bank, the browser menu, arrows, Save row, Open folder, Import… and Export…, `apply_preset`
+- [`src/params/constructors.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/constructors.rs): the shared parameter constructors `into_params` uses
+- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): the `#[persist = "kit"]` field
 - [`tests/preset_roundtrip.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/preset_roundtrip.rs): round trips, migrations of old files, display of preset-built parameters, out-of-range exciters
 - [`presets/factory`](https://github.com/GerMP21/Corrosion-VST/tree/main/presets/factory): the factory files embedded with `include_dir!`

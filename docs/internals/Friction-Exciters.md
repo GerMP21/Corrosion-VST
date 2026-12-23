@@ -2,7 +2,7 @@
 
 The Friction family is everything that rubs, scrapes or pulls: Bow, Stiff Point Scrape, Heavy Grinding, Corrugated Drag and Tension Rise. They are continuous: they push for as long as their force envelope, the six-stage `MSEG`, is above zero, and the key being held is what keeps the MSEG up.
 
-What they share with the other families (dispatch, drive levels, the governor, Speed and Roughness) is on [Exciters](Exciters). The MSEG itself, its loop and the Gesture Modifiers that only it obeys are on [Envelopes and Modulation](Envelopes-and-Modulation#friction-the-six-stage-mseg).
+What they share with the other families (dispatch, drive levels, the governor, Speed and Roughness) is on [Exciters](Exciters). The MSEG itself, its loop and the Gesture Modifiers (which also shape the other families' envelopes) are on [Envelopes and Modulation](Envelopes-and-Modulation#friction-the-six-stage-mseg).
 
 ## Conventions on this page
 
@@ -40,11 +40,13 @@ A bow drawn across the object with a Stribeck friction curve: static friction be
 - The ripple's phase advances by `bow speed · RIPPLE_HZ_PER_SPEED / fs` per sample (3150 Hz per unit of speed) and wraps at 1; the ripple is `1 + 0.3 · grip · sin(2π · phase)`. So the ripple is `3150 · speed` Hz at every rate: 2956 Hz on the default patch (bow speed 0.938 at velocity 100), 15.75 kHz at the top speed (5), under 44.1 kHz's Nyquist frequency (`the_bow_ripple_has_one_pitch_at_every_rate`, `the_bow_ripple_never_folds` in `tests/bow_exciter.rs`).
 - Force `= P · μ · sign(v_rel) · ripple · 2`.
 
-**What it really does.** `v_rel` is about 0.94 at velocity 100 and `V` hardly moves it, so the bow stays on the sliding branch and never sticks. At the default Slip Curve `exp(−9.2)` makes `μ ≈ μd` (0.2485); at Slip Curve 1.5 the falloff drops to about 1 and `μ` rises to about 0.36. So Slip Curve acts as a force level, and the sound is a steady push, shaped by the MSEG, with the ripple on top. A bow that really sticks and slips is an open item in `docs/BACKLOG.md`: seeing the resonator ×1000 makes it stick, but drives the bowed presets into a raucous regime.
+**What it really does.** `v_rel` is about 0.94 at velocity 100 and `V` hardly moves it, so the bow stays on the sliding branch and never sticks. At the default Slip Curve `exp(−9.2)` makes `μ ≈ μd` (0.2485); at Slip Curve 1.5 the falloff drops to about 1 and `μ` rises to about 0.36. So Slip Curve acts as a force level, and the sound is a steady push, shaped by the MSEG, with the ripple on top. `the_default_bow_always_slides` (in `src/voice/tests.rs`) pins this.
 
-**Why the ripple is in hertz.** It used to advance by the bow speed per 48 kHz sample, about 45 kHz on the default patch, which folded to a different pitch at every rate (942 Hz at 44.1 kHz, 2 959 Hz at 48 kHz, 45 kHz at 96 kHz) and fell as the bow sped up. The constant was chosen so the default note keeps its old 48 kHz pitch. The bowed presets were re-levelled where it moved them: four leads, whose old folded ripple drove them hard, by +4.9 to +14.6 dB of Output; Beam Bow Chorale's bow speed went 0.5 → 0.6 so its chord stays harmonic.
+**Why it doesn't stick and slip.** A real bowed string sticks to the bow and slips free once per period. Two attempts to get that here failed. Letting the bow see the resonator ×1000 made it stick, but drove the bowed presets into a raucous regime. Solving the friction against the surface's response every sample made the contact stick 17–66 % of the time, but it slipped at a high mode's rate instead of once per period, and 8 of the 12 object and key pairs tried had a low peak, unrelated to the note, within 20 dB of the fundamental. The likely reason is the resonator: a string's harmonic partials return together once per period, while a modal bank here has few modes (8 at C3 on the default patch), often inharmonic, and the friction locks onto whichever high mode answers fastest. So the sliding bow is the model, on purpose.
 
-`bow_controls_change_output` (in `src/voice/mod.rs`) and `tests/bow_exciter.rs` cover the basics.
+**Why the ripple is in hertz.** It used to advance by the bow speed per 48 kHz sample, about 45 kHz on the default patch, which folded to a different pitch at every rate (942 Hz at 44.1 kHz, 2 959 Hz at 48 kHz, 45 kHz at 96 kHz) and fell as the bow sped up. The constant was chosen so the default note keeps its old 48 kHz pitch. The bowed presets were re-levelled where it moved them: four leads, whose old folded ripple drove them hard, by +4.9 to +14.6 dB of Output; Beam Bow Chorale's bow speed went 0.5 → 0.6 so its chord stays harmonic (and later 0.6 → 0.7, for the same reason, when the MSEG's loop restarts started to glide: at 0.6 an inharmonic I-Beam mode near 2.56 kHz came back 31 cents off the series).
+
+`bow_controls_change_output` (in `src/voice/tests.rs`) and `tests/bow_exciter.rs` cover the basics.
 
 ## Stiff Point Scrape
 
@@ -89,7 +91,7 @@ Coulomb friction against a rough surface, plus a tearing noise from asperities b
 
 **Why the noise follows the grinder's own speed, not the slip.** Taking it from the slip let the resonator's motion modulate the noise force that drives it, which built a high-Q mode into a large limit cycle (Plate at C6). Its friction term is static and the voice-mix DC blocker removes what it does to the output, which is why Grind Pressure also scales the tearing: without it the pressure was not heard.
 
-`mallet_and_grinder_contact_is_stable_far_above_default_drive` and `grind_pressure_shapes_the_heavy_grinding` (in `src/voice/mod.rs`) cover it.
+`mallet_and_grinder_contact_is_stable_far_above_default_drive` (in `src/voice/tests.rs`) and `grind_pressure_shapes_the_heavy_grinding` (in `src/voice/contact_control_tests.rs`) cover it.
 
 ## Corrugated Drag
 
@@ -108,7 +110,7 @@ A stick dragged over a ribbed surface: a constant Coulomb drag plus a bump each 
 
 Why a wrapped phase: the contact used to keep an unwrapped position in `f32`, growing by about 340 a second. After a minute its `f32` spacing was 28 % of the per-sample step, so the ridge rate drifted; after a few minutes the step fell under half an `f32` step and the position stopped, so a 10-minute drone lost its ridges entirely (2343 bumps in the first second, 0 in the last). With the phase, the count is the same in the first and the last second (`ridge_rate_holds_over_a_ten_minute_drone`, `ridge_rate_holds_at_the_fastest_drag_on_the_finest_ridges`).
 
-The ridge rate is about `speed · 0.01 · 48 000 / spacing` Hz: 2.3 kHz on the default patch at velocity 100. **Trap:** at the extremes (Drag Speed 2.5, Ridge Spacing 0.01) that is 120 kHz, and the half-wave bumps alias. The force is one-signed, so Corrugated Drag has the largest release snap measured on the default patch (below).
+The ridge rate is about `speed · 0.01 · 48 000 / spacing` Hz: 2.3 kHz on the default patch at velocity 100. **Trap:** at the extremes (Drag Speed 2.5, Ridge Spacing 0.01) that is 120 kHz, and the half-wave bumps alias. The force is one-signed, so Corrugated Drag leaves the object deflected and snaps on release (below).
 
 ## Tension Rise
 
@@ -148,12 +150,28 @@ sequenceDiagram
 The same, as a list:
 
 1. While the key is held, Bow, Stiff Point Scrape and Corrugated Drag push the object with a force that has a large constant part. The modes settle around a deflected position; the held note sounds only the force's small varying part. The static part is DC at the output, removed by the voice-mix DC blocker ([Output Protection](Output-Protection)).
-2. `Voice::note_off` releases the MSEG but leaves the exciter running, so the force fades over MSEG Release (minimum 0.01 s).
-3. The object springs back from its deflection and rings freely: the release is louder than the held note. On the default patch it is up to +30 dB (Plate with Corrugated Drag: −48.1 → −17.6 dB); in the factory bank up to +37 dB (Bow on Taut Cable).
+2. `Voice::note_off` releases the MSEG but leaves the exciter running, so the force fades over MSEG Release (minimum 0.01 s). Below Release Snap 1, `SnapEase` holds back part of the constant push and lets it go more slowly.
+3. The object springs back from its deflection and rings freely: the release is louder than the held note. Held 3 s on the default patch, the half second after note-off is up to 22 dB over the last held second (Bow on Chain), and its loudest 50 ms up to 30 dB over. After 1 s the attack still hides it.
 
-The maintainer keeps it as a feature. A longer MSEG Release turns the snap into a ramp, since the deflection is let go more slowly. A Release Snap control is proposed in `docs/BACKLOG.md`. Heavy Grinding's friction also has a constant part, but the snap is documented for these three only; its size for Heavy Grinding is not measured.
+It is kept as a feature. A longer MSEG Release turns the snap into a ramp, since the deflection is let go more slowly. Heavy Grinding and Tension Rise don't snap: Release Snap barely moves their tails.
 
-**Trap:** Env Amount scales the whole MSEG, so at Env Amount 0 the friction models make no sound at all (an open item in `docs/BACKLOG.md`). And in Tonal mode, with the loop off, a held friction note sits at MSEG Sustain with a nearly constant force: the object is held still and the note is quiet. Drone mode forces a Decay ↔ Sustain loop, so the force keeps moving ([Envelopes and Modulation](Envelopes-and-Modulation#drone-mode)).
+### Release Snap
+
+`release_snap` (0–1, default 1, "Snap" in the editor) sets how much of the spring is left. `SnapEase` in `src/voice/envelope.rs` does it, for the friction family only:
+
+- **While held**, a 20 Hz one-pole (`rate.snap_smoothing`) tracks the slow part of the exciter's force, and the envelope's last value is kept.
+- **At note-off**, a share `1 − snap²` of that slow part is marked to leave as a raised cosine over `SNAP_EASE_S` (1.5 s). The rest leaves with the envelope, so the spring keeps `snap²` of its size: about −12 dB at 0.5.
+- **After note-off**, each sample adds `share · max(ramp − envelope / held envelope, 0)`: only what the envelope has already dropped. The voice keeps running until the ease ends, even after the envelope is idle.
+
+Scaling the amount, not the ramp's length, makes the control even: a ramp shorter than MSEG Release does nothing, so a length control bunches its whole effect at the bottom.
+
+At 1 none of this runs, so notes are bit-identical to the engine without it. The value is read at note-on, like the other envelope settings.
+
+**Trap: Taut Cable goes the other way.** Its level grows for as long as something pushes it, so a slower release makes the tail louder (default Bow, +3.5 dB at 1, +6.1 dB at 0). It isn't a snap, and the tests leave it out.
+
+`release_snap_zero_is_no_louder_than_the_held_note`, `the_tail_rises_with_release_snap` and `presets_release_near_their_held_level` (in `src/presets/factory/tests.rs`) and `release_snap_acts_on_friction_notes_below_one` (in `src/voice/tests.rs`) check it.
+
+**Trap:** Env Amount is the MSEG's depth, not its level. Lowering it blends the envelope toward a flat push at full force, so a friction note usually gets louder, not quieter, as Env Amount goes down (+9.4 dB at 0 for Bow · Plate on the default patch), and at 0 it pushes steadily while held and fades with MSEG Release ([Envelopes and Modulation](Envelopes-and-Modulation#friction-the-six-stage-mseg)). And in Tonal mode, with the loop off, a held friction note sits at MSEG Sustain with a nearly constant force: the object is held still and the note is quiet. Drone mode forces a Decay → Sustain loop, so the force keeps moving: it pulses at the MSEG Decay's rate and glides back to the peak over 2 ms at each restart ([Envelopes and Modulation](Envelopes-and-Modulation#drone-mode)). That quick rise at each pulse is part of what keeps a friction drone going: a slower one lets the bow or drag settle, and the drone loses level (Chain Drag Drone −6.7 dB with a 5 ms glide). A Ping-Pong loop never jumps back: it climbs as slowly as it fell, so with a long stage it can stall a bow the same way: the default Bow patch with Ping-Pong 3 → 4 is 17 dB quieter than with Forward 3 → 4 ([Envelopes and Modulation](Envelopes-and-Modulation#ping-pong)).
 
 ## Source files
 
@@ -164,4 +182,4 @@ The maintainer keeps it as a feature. A longer MSEG Release turns the snap into 
 - [`src/dsp/exciters/tension_rise.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/tension_rise.rs): `TensionRise`, integrate-and-fire breaks.
 - [`src/dsp/envelopes/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/envelopes/mod.rs): the `MSEG` these models are scaled by.
 - [`tests/bow_exciter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/bow_exciter.rs): a held bow note sounds and differs from a strike.
-- [`docs/BACKLOG.md`](https://github.com/GerMP21/Corrosion-VST/blob/main/docs/BACKLOG.md): the open items on Release Snap, Bow stick-slip and Env Amount.
+- [`src/voice/envelope.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/envelope.rs): `SnapEase`, which eases the static push out after note-off.

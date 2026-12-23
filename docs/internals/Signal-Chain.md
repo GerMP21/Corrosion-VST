@@ -122,7 +122,7 @@ Each mode of the resonator responds to a constant force with a constant deflecti
 | 1 | `LadderFilter` ×2 | per channel | Four-pole ladder low-pass with soft saturation between stages; cutoff and resonance glide at audio rate. Cutoff is the parameter times the Brightness macro's factor `2^((b − 0.5)·2)`, clamped to 20 Hz–20 kHz. | [Filter and Drive](Filter-and-Drive) |
 | 2 | `LorenzDrive` ×2 | per channel | Soft tube curve whose gain a Lorenz attractor modulates; Drive Amount, Bias Starvation, Chaos Depth (Violence adds to the first and last). | [Filter and Drive](Filter-and-Drive) |
 | 3 | `FemBodyResonator` | mono sum `(L + R)/2` | Eight modal body resonators. The result times the body mix (`Body / 5`, smoothed with a 20 ms time constant) is added to both channels, in parallel with the dry signal. | [Body, Spread and Space](Body-Spread-and-Space) |
-| 4 | `HrtfSpread` | stereo | Delays the mid signal by up to 1 ms with Spread Width, shapes it with proximity filters, adds the side back, crossfeeds. | [Body, Spread and Space](Body-Spread-and-Space) |
+| 4 | `HrtfSpread` | stereo | Delays the mid signal by up to 1 ms with Spread Width, shapes it with proximity filters, adds the side back scaled by `1 + Spread Width`. | [Body, Spread and Space](Body-Spread-and-Space) |
 | 5 | Space | stereo | Off; Factory (a Schroeder reverb fed `(L + R)/2`, same wet on both sides); Spring (one tank per channel); Echo (stereo delay). The wet signal times Space Amount is added to the dry. | [Body, Spread and Space](Body-Spread-and-Space) |
 | 6 | `OversampledClipper` | stereo | The diode stage: a tanh knee per polarity limited at Analog Ceiling ÷ 1.3, oversampled 1×/4×/8×/16× by quality mode through half-band IIR filters, with a 2 Hz DC blocker. | [Output Protection](Output-Protection) |
 
@@ -171,7 +171,7 @@ At 0.5 every bias is exactly neutral (`neutral_macros_produce_neutral_bias`). Th
 
 ## The per-voice loop
 
-`Voice::process_sample_stereo(sample_rate, width)` is called once per sample for every rendering voice. It is the hottest code in the plugin after the resonator's mode loop. In order:
+`Voice::process_sample_stereo(sample_rate, width)` is called once per sample for every rendering voice. It is a thin entry point to `render_frame`, where the steps below are written once for mono and stereo. It is the hottest code in the plugin after the resonator's mode loop. In order:
 
 1. **Gate.** Return `(0, 0)` at once if the voice isn't rendering.
 2. **Rate check.** `set_rate` compares the rate with the cached one; only a change re-derives the per-sample constants (`VoiceRateConstants`) and re-rates all 16 exciters.
@@ -195,7 +195,7 @@ At 0.5 every bias is exactly neutral (`neutral_macros_produce_neutral_bias`). Th
 12. **Peak and tail tracking.** `peak_hold` takes the larger clamped channel and decays by 0.999 per sample at 48 kHz (a time constant of about 21 ms). When the key is up and `peak_hold` stays under `TAIL_ENERGY_THRESHOLD` = 1e-4 for `TAIL_DEACTIVATE_FRAMES` (4800 at 48 kHz, 100 ms), the voice stops rendering. `peak_hold` also ranks voices for stealing.
 13. **Choke fade.** If a host choke is running, the frame is scaled by the choke's linear ramp (`choke_gain`, out of line), and the voice resets to idle on its last sample.
 
-`Voice::process_sample(sample_rate)` is the mono twin, used by tests and benchmarks through `VoiceManager::process_sample`. It is the same loop without per-mode panning: the resonator returns the full mode sum, so its level is the sum of the stereo pair, not either channel.
+`Voice::process_sample(sample_rate)` is the mono twin, used by the offline renderer, tests and some benchmarks through `VoiceManager::process_sample`. Both call `render_frame`, generic over `Frame`: `f32` for mono, `(f32, f32)` for stereo. `Frame` holds the few things that differ (the resonator call, the rattle, the mid, the order of the gains), so a fix to a step reaches both. The mono path has no per-mode panning: the resonator returns the full mode sum, so its level is the sum of the stereo pair, not either channel.
 
 **Traps:**
 
@@ -206,7 +206,9 @@ At 0.5 every bias is exactly neutral (`neutral_macros_produce_neutral_bias`). Th
 ## Source files
 
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `process_block`, `begin_block`, `render_frame_unlimited`, `limit_frame`, the master drive, the macro biases, the panic fade.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `Voice::process_sample_stereo` and `process_sample`, the force envelopes, the governor, the expression gain.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): `Voice::process_sample_stereo`, `process_sample` and the `render_frame` they share, and the governor.
+- [`src/voice/envelope.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/envelope.rs): the force envelopes.
+- [`src/voice/expression.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/expression.rs): the expression gain.
 - [`src/voice/manager.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/manager.rs): the voice sum.
 - [`src/dsp/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/mod.rs): the DSP module's re-exports (`PostProcessingChain`, `StereoDcBlocker`, `LookaheadLimiter`, `LOOKAHEAD_LIMITER_SAMPLES`, the exciters and resonators).
 - [`src/dsp/post_processing/post_chain.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/post_chain.rs): the post chain's stage order and body mix.

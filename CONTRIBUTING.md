@@ -131,7 +131,8 @@ word-for-word translation.
   prove it, for example by comparing render hashes against a clean worktree.
   Hashes differ between gnu and musl, so they can't be asserted in CI.
 - **Factory presets** are built in code in `src/presets/factory/` and written
-  by `cargo run --release --bin seed_presets`, which also re-levels them. Never
+  by `cargo run --release --bin seed_presets`, which also re-levels those that
+  moved and lists them (`-- --check` only lists). Never
   edit the preset files by hand. A change that moves levels or timbre
   engine-wide can push presets off the quality floor: run the bank tests
   (`presets::factory::tests`), reseed, and say in the pull request what moved.

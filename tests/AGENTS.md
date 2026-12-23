@@ -7,8 +7,8 @@
 | Task | Location | Notes |
 |------|----------|-------|
 | Integration regressions | `tests/*.rs` | metrics, real-time safety, presets, polyphony, the Internals wiki check |
-| Fixtures | `tests/fixtures/` | the golden mode-bank hashes and the legacy preset corpus; use repo-root-relative paths |
-| Checking the plugin in a host | `docs/REAPER_TESTING.md` | manual REAPER recipe for a Linux machine; there is no automated DAW test yet |
+| Fixtures | `tests/fixtures/` | the golden mode-bank hashes, the legacy preset corpus and the editor's reference images (`visual/`, updated only by `web/scripts/visual.cjs --update`); use repo-root-relative paths |
+| Checking the plugin in a host | `tests/daw/reaper-smoke.sh`, `docs/REAPER_TESTING.md` | loads, renders, saves and reopens in REAPER; exit 77 means skipped, never a pass. The guide has the manual recipe for the editor |
 
 ## CONVENTIONS
 - Prefer deterministic metric assertions over subjective audio claims.

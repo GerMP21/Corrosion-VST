@@ -12,6 +12,7 @@ use corrosion::dsp::DiodeMeter;
 use corrosion::gui::WebEditor;
 use corrosion::gui_notes::EditorNotes;
 use corrosion::presets::browser::{self, BrowserPreset};
+use corrosion::presets::LoadedPreset;
 use corrosion::web::EditorBridge;
 use corrosion::{CorrosionParams, Preset};
 use wasm_bindgen::prelude::*;
@@ -84,12 +85,21 @@ struct CorrosionApp {
     canvas_height: f32,
 }
 
+/// Name the preset the sound came from, for the preset browser.
+fn set_loaded(params: &CorrosionParams, loaded: Option<LoadedPreset>) {
+    *params
+        .loaded_preset
+        .write()
+        .unwrap_or_else(|e| e.into_inner()) = loaded;
+}
+
 impl CorrosionApp {
     fn new(
         canvas: web_sys::HtmlCanvasElement,
         post: js_sys::Function,
         seed: u32,
         session: Option<Preset>,
+        loaded: Option<LoadedPreset>,
     ) -> Self {
         let params = Arc::new(CorrosionParams::default());
         let notes = Arc::new(EditorNotes::new());
@@ -99,6 +109,7 @@ impl CorrosionApp {
             // Before the editor's first frame: its batch carries the session
             // to the engine.
             bridge.load_preset(&session);
+            set_loaded(&params, loaded);
         }
         PARAMS.with(|shared| *shared.borrow_mut() = Some(params.clone()));
         let editor = WebEditor::new(params, diode_meter, notes, seed);
@@ -151,6 +162,14 @@ impl eframe::App for CorrosionApp {
         }
         if let Some(preset) = &inbox.load {
             self.bridge.load_preset(preset);
+            // `open_preset_file` put it in the user presets' root folder.
+            set_loaded(
+                self.bridge.params(),
+                Some(LoadedPreset {
+                    folder: vec!["User".into()],
+                    name: preset.name.clone(),
+                }),
+            );
         }
         if inbox.refresh_presets || inbox.load.is_some() {
             self.editor.refresh_user_presets();
@@ -194,15 +213,18 @@ impl eframe::App for CorrosionApp {
 
 /// Start the editor in `canvas`. `post` receives each command batch (a
 /// `Uint8Array`) for the engine; `seed` seeds the randomizer; `session` is
-/// the last session's preset JSON, if any (an unreadable one is ignored).
+/// the last session's preset JSON, if any (an unreadable one is ignored), and
+/// `loaded` what `loaded_preset_json` returned then.
 #[wasm_bindgen]
 pub async fn start(
     canvas: web_sys::HtmlCanvasElement,
     post: js_sys::Function,
     seed: u32,
     session: Option<String>,
+    loaded: Option<String>,
 ) -> Result<(), JsValue> {
     let session = session.and_then(|json| Preset::from_json_str(&json).ok());
+    let loaded = loaded.and_then(|json| serde_json::from_str(&json).ok());
     let options = eframe::WebOptions::default();
     let app_canvas = canvas.clone();
     eframe::WebRunner::new()
@@ -213,7 +235,9 @@ pub async fn start(
                 // The editor's own fonts (Inter, IBM Plex Sans); egui's
                 // defaults aren't built in.
                 corrosion::gui::install_fonts(&cc.egui_ctx);
-                Ok(Box::new(CorrosionApp::new(app_canvas, post, seed, session)))
+                Ok(Box::new(CorrosionApp::new(
+                    app_canvas, post, seed, session, loaded,
+                )))
             }),
         )
         .await
@@ -313,5 +337,16 @@ pub fn current_preset_json(name: &str) -> Option<String> {
         let params = shared.borrow();
         let params = params.as_ref()?;
         serde_json::to_string_pretty(&Preset::from_params(name, params)).ok()
+    })
+}
+
+/// The preset the current sound came from, as JSON (`{folder, name}` or
+/// `null`): kept with the session, so a reload shows its name again.
+#[wasm_bindgen]
+pub fn loaded_preset_json() -> Option<String> {
+    PARAMS.with(|shared| {
+        let params = shared.borrow();
+        let loaded = params.as_ref()?.loaded_preset.read().ok()?;
+        serde_json::to_string(&*loaded).ok()
     })
 }

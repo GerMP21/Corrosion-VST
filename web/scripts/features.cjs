@@ -52,16 +52,23 @@ const sameSound = (a, b) => {
   // fractions of the width from the canvas's top edge.
   const at = (fx, fy) => [canvas.x + canvas.width * fx, canvas.y + canvas.width * fy];
   const fresh = await sound(page);
+  /** The preset the browser names, or null for none. */
+  const loaded = () => page.evaluate(async () =>
+    JSON.parse((await import("./corrosion_web_editor.js")).loaded_preset_json()));
+  check("a fresh page names no preset", (await loaded()) === null);
 
   // Session: pick the next factory preset, let the autosave run, reload.
   await page.mouse.click(...at(0.584, 0.037));
   await wait(page, 2000);
   const changed = await sound(page);
   check("the editor changes the sound", !sameSound(changed, fresh));
+  const named = await loaded();
+  check("› loads the bank's first preset", named?.folder?.[0] === "Bass", JSON.stringify(named));
   await page.reload();
   await ready();
   await wait(page, 300);
   check("a reload restores the session", sameSound(await sound(page), changed));
+  check("a reload keeps the preset's name", JSON.stringify(await loaded()) === JSON.stringify(named));
 
   // Save in the editor: type a name in the bank's field and press Save.
   await page.mouse.click(...at(0.444, 0.0574));
@@ -113,6 +120,7 @@ const sameSound = (a, b) => {
     });
     const file = JSON.parse(fs.readFileSync(presetFile, "utf8"));
     check("opening a file loads its sound", opened.exciter === file.exciter && opened.object === file.object, name);
+    check("the opened file is named", (await loaded())?.name === name);
   }
 
   // Download the current sound.

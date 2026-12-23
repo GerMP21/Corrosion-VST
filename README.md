@@ -92,13 +92,14 @@ Each object is an algorithmic modal resonator generator with curated **character
 ### Main Control Groups
 
 - **Sound**: `Exciter`, `Object`, `Size`, `Rust`, `Damage`, `Drive`, `Output`, `Width`, `Body`. Master **Drive** (0–5) fades from clean to fully shaped over 0–1; above 1 it pushes the shaper harder (more saturation, not more level). **Output** is shown and typed in dB (−∞ to +40 dB); its knob puts 0 dB a little past the middle and spreads −20 to +6 dB over about a fifth of its travel. Presets and saved projects keep their level, but **host automation of Output recorded before this taper plays back at different levels** (BREAKING).
-- **Friction envelope (MSEG)**: six stages; **Onset Time** sets the onset stage's length and **Onset Level** (0–1, default 0.01) the level it rises to. Loop modes Off, Forward and PingPong (PingPong currently always loops Decay → Sustain). **Env Amount** scales the whole envelope; at 0 the friction exciters are silent. Older presets and projects load with Onset Level equal to their old Onset value (clamped to 0–1).
+- **Friction envelope (MSEG)**: six stages; **Onset Time** sets the onset stage's length and **Onset Level** (0–1, default 0.01) the level it rises to. Loop modes Off, Forward and PingPong, between the **Start** and **End** stages: Forward restarts the Start stage each time the envelope reaches End, gliding back to that stage's level over 2 ms instead of jumping, so a looping envelope pulses without a click; PingPong plays from Start up to End, then backward down to Start, and again, turning where the levels meet, so it never jumps (the default Decay → Sustain region becomes a triangle between the peak and Sustain). A PingPong Decay → Sustain loop has no kick back to the peak, so it can stall a bowed note: on the default Bow patch it is 17 dB quieter than Forward, while Start 1, End 3 (Attack and Hold swinging, about 0.14 s per cycle at the defaults) flutters instead, 1.8 dB louder; a slow Attack there stalls the bow again. Projects and presets saved with PingPong now play this loop (it used to repeat Decay → Sustain like Forward). Older presets and projects load with Onset Level equal to their old Onset value (clamped to 0–1).
+- **Gesture Modifiers** (Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To Time, Curve) shape every family's force envelope: the struck AR, the specialty ADSR and the friction MSEG. **Env Amount** is the envelope's depth: at 0 the exciter pushes steadily while the key is held (on friction usually louder than 1; on a strike, a hand that stays on the object). **Vel To Peak** sets the Attack's peak (half to full; on the ADSR from Sustain to full), **Global Time** and **Vel To Time** the speed, **Vel To Level** how much velocity scales the force, and **Curve** the segments' shape (above the middle it bends the AR and ADSR attacks too, below it only their falls, so a strike keeps its force). On a strike they mostly change how hard it lands. Presets and projects saved before they reached the struck and specialty exciters load with them at neutral values, keeping their sound; **their automation on such patches now acts** (BREAKING).
 - **Host parameter names** are unique, so automation lists can tell them apart: `Resonator Brightness` and `Macro Brightness`, `Brush Wire Stiffness` and `Spring Wire Stiffness`, `Onset Time` and `Onset Level`. Parameter IDs are unchanged.
 - **Global exciter controls** (under the exciter selector, each neutral at its default): **Pressure** trims every exciter's force by −12 to +12 dB and follows automation on held notes; **Speed** scales motion speeds ×0.5 to ×2 (bow, scrape, grind, drag, pull, particle flow); **Roughness** scales grit and randomness ×0 to ×3.33 (rosin grip, surface grit, slip, turbulence, brush and rattle randomness, particle mass variance). Speed and Roughness apply at note-on. Exciters with no motion or grit parameter ignore them.
 - **Rust, Damage, Heat**: Rust (0–5) dulls and shortens the high partials first while the low thud keeps ringing; Damage (0–10) cracks the object into beating, detuned mode pairs without losing the note; Heat (0–1) lowers the pitch slightly, darkens, and adds a slow thermal warble. None of them silences a note: across each range the level stays within about 3 dB.
 - **Macros** (neutral at 0.5): `Mass`, `Corrosion`, `Violence`, `Brightness`. Each biases a cluster of destinations: Mass the exciter's mass controls and the object's size; Corrosion damping and rust; Violence drive, chaos and damage; Brightness the post-chain filter and resonator brightness.
-- **Note Mode** (the header's NOTE MODE selector): `Tonal` (default: the key sets the pitch; friction notes follow the envelope and fade even while held), `Kit` (each key plays its own pad, see [Kit mode](#kit-mode); keys without a pad are silent), `Drone` (the friction envelope loops Decay and Sustain, so friction notes ring until release; struck notes still decay).
-- **Quality**: `Eco` / `Normal` / `High` / `Render`. Controls the final clipper's oversampling (1×/4×/8×/16×, half-band IIR filters) **and** per-voice modal density (0.5×/1.0×/1.5×/2.0× the object's base mode count). Every mode runs the full post chain and the same diode curve, so modes trade fidelity and CPU, not effects. **The two parts change at different times:** the clipper's oversampling switches at once, but a note's mode count is fixed when it starts, so held notes and their tails keep their density until the next note-on.
+- **Note Mode** (the header's NOTE MODE selector): `Tonal` (default: the key sets the pitch; friction notes follow the envelope and fade even while held), `Kit` (each key plays its own pad, see [Kit mode](#kit-mode); keys without a pad are silent), `Drone` (the friction envelope loops Decay and Sustain, so friction notes ring until release, pulsing at the MSEG Decay's rate; struck notes still decay).
+- **Quality**: `Eco` / `Normal` / `High` / `Render`. Controls the final clipper's oversampling (1×/4×/8×/16×, half-band IIR filters) **and** per-voice modal density (0.5×/1.0×/1.5×/2.0× the object's base mode count). Every mode runs the full post chain and the same diode curve, so modes trade fidelity and CPU, not effects. **The two parts change at different times:** the clipper's oversampling switches at once, but a note's mode count is fixed when it starts, so held notes and their tails keep their density (and their CPU cost) until they end, by choice: dropping to Eco lightens only the notes played after the switch.
 - **Limiter**: `Hard` (default, zero-latency hard clamp at ≈−0.3 dBFS) or `Lookahead` (48-sample window, instant attack, 50 ms release; reports its 1 ms latency to the host).
 - **Diode stage** (the final clipper, in the Brickwall Limiter panel): a soft-knee diode curve that sounds good driven hot.
   - **Diode Softness** (0–1, default 0.5) sets the knee: 0 is a hard clip, 1 starts bending about 14 dB under the limit.
@@ -107,12 +108,12 @@ Each object is an algorithmic modal resonator generator with curated **character
   - Presets and projects saved before this stage load with Softness 0 and Asymmetry 0, close to their old hard clip. **Host automation of Diode Softness recorded before it plays back with a different knee** (BREAKING).
 - **Inline help**: every control has a small ⓘ badge after its label. Hover the badge (not the control) for a one- or two-sentence explanation; exciter and object controls explain themselves for the selected model. Selectors explain the selected option (a trial feature).
 - **No DC at the output**: bowed and slow-contact notes push the resonators to one side while they play. A 10 Hz high-pass on the voices' mix, before the master drive, removes that offset (30 Hz loses 0.05 dB), so the drives and the clipper bite both halves of the wave evenly and the host gets no DC.
-- **Post chain**: per-channel 4-pole ladder filter → Lorenz drive (dual-mono, so the stereo image survives), plus the FEM body resonance added in parallel on the mono sum → HRTF spread → Space (Factory / Spring / Echo) → oversampled diode clipper → limiter. **BODY** (0–5) sets the body's mix level; **Chassis Volume** only sets its size (larger = lower resonances, which also ring a little louder at the same BODY). Cutoff, resonance, master drive, BODY and Space Amount are smoothed at audio rate (~20 ms) with a first-call snap, so static settings are unchanged. Changing Space mode crossfades the old and new effects over 20 ms and empties the one you left, so it never cuts a tail or replays an old one; Spread Width fades in from 0 over its first 5 %. Echo Delay Time (and the synced division), Factory Size and Spring Tank Size glide to a new value like varispeed tape (the read head never runs faster than twice real time) instead of jumping, and settle on the exact delay.
+- **Post chain**: per-channel 4-pole ladder filter → Lorenz drive (dual-mono, so the stereo image survives; its tube curve folds hot peaks back down past an input of 1.5, on purpose, which chords at a high Drive Amount reach), plus the FEM body resonance added in parallel on the mono sum → HRTF spread → Space (Factory / Spring / Echo) → oversampled diode clipper → limiter. **BODY** (0–5) sets the body's mix level; a new instance starts at BODY 0 and Output +20 dB, because a body driven hard by a long-ringing note hits its internal limit and holds the note at one level for a second or two (presets and projects keep their own values); **Chassis Volume** only sets its size (larger = lower resonances, which also ring a little louder at the same BODY). Cutoff, resonance, master drive, BODY and Space Amount are smoothed at audio rate (~20 ms) with a first-call snap, so static settings are unchanged. Changing Space mode crossfades the old and new effects over 20 ms and empties the one you left, so it never cuts a tail or replays an old one; Spread Width fades in from 0 over its first 5 %. Echo Delay Time (and the synced division), Factory Size and Spring Tank Size glide to a new value like varispeed tape (the read head never runs faster than twice real time) instead of jumping, and settle on the exact delay.
 - **Echo**: Machinery Movement sweeps the delay smoothly (interpolated reads, no zipper). High Frequency Damping darkens the repeats, more with each one, without changing their level: 0 leaves them full-range, 1 rolls them off above about 1.5 kHz.
 - **Tempo sync**: off by default. `sync_rate < 0.05` (shown as "Off") keeps the Echo free-running on Delay Time. Above it, six musical divisions (1/16 → 2/1, shown by name) drive the delay from the host tempo when the host reports one. A division longer than the echo's 0.8 s is halved until it fits, so it stays on the beat (1/1 at 120 BPM plays as 1/4).
 - **Per-voice modulation**: damping, brightness, strike position, coupling, position wander and its rate, position envelope, and fundamental anchor automate through to held notes; released tails keep their note-on values so decays stay consistent.
 - **Strike position movement**: **Position Envelope** moves the strike point with the note's force envelope (up to half the bar at full envelope), so a strike or a bow swell sweeps the timbre. **Wander** adds a slow drift at its own **Wander Rate** (0.1–5 Hz); its whole range acts (the drift's depth is half its value, up to ±0.5 of the bar). Older presets and saved DAW projects that used Position Envelope as the wander's rate load as the equivalent Wander Rate, and those saved before Wander's whole range acted load with their value doubled, the drift they had. **Host automation of Wander recorded before that plays back with half the drift** (BREAKING).
-- **Release snap**: releasing a bowed, scraped or dragged note snaps the object free of the friction and can ring out louder than the held note (up to about +30 dB on the default patch). It is kept as a feature; a control to tame it is on the roadmap.
+- **Release snap**: releasing a bowed, scraped or dragged note snaps the object free of the friction and can ring out louder than the held note (up to about +22 dB on the default patch). **Snap**, in the friction envelope, eases the object back instead; it starts at 1, the full snap.
 
 **Loudness.**
 - Every object's mode bank is normalized at note-on to one strike level, so objects, registers (C2–C6), quality modes and damage settings land within a few dB of each other.
@@ -196,7 +197,7 @@ A kit is saved with presets and with your DAW project. Loading a pad moves every
 ├── src/
 │   ├── lib.rs             Plugin trait impls, MIDI routing (incl. CCs), note setup,
 │   │                      macros, note modes, state migration, drive/output smoothers
-│   ├── params.rs          130+ host parameters (ExciterType×16, Object×9,
+│   ├── params.rs, params/ 150 host parameters (ExciterType×16, Object×9,
 │   │                      QualityMode×4, PlayMode×3, character×14, macros×4 …)
 │   ├── kit/               Kit mode: pads, the lock-free pad table, persistence
 │   ├── gui_notes.rs       Editor notes to the audio thread (lock-free ring)
@@ -284,9 +285,9 @@ scripts/bundle.sh linux release
 - **bundle**: VST3 and CLAP built on each platform's own runner (macOS universal and ad-hoc signed), their layout checked, then validated with clap-validator and pluginval;
 - **nightly**: after a fully green run on `main`, the `nightly` pre-release is replaced with that commit's six zips. Runs on `dev` and pull requests never publish, and a failing run leaves the previous nightly in place.
 
-DAW checks remain manual: `docs/REAPER_TESTING.md` has the recipe for loading the plugin in REAPER from a Linux machine. The aliasing tests assert the whole chain at Render stays under −18 dB (`offline::tests::render_mode_alias_ratio_stays_within_budget`; the Lorenz drive isn't oversampled), that Render beats Eco (`higher_quality_reduces_alias_ratio`), and that the clipper alone, with and without the hard clamp after it, folds a 5 kHz tone at twice the ceiling back at least 40 dB down in Normal and 60 dB in Render (`clipper_alias_bounds_hold`, `clipper_alias_bounds_hold_through_the_hard_clamp`). The factory bank tests check counts, determinism, a quality floor for every preset and drum pad, and each folder's character.
+The web job also compares four views of the editor with reference images (`web/scripts/visual.cjs`, `tests/fixtures/visual/`). DAW checks are local: `tests/daw/reaper-smoke.sh` loads the plugin in REAPER on Linux, renders a note and checks that a saved project restores its settings, and `docs/REAPER_TESTING.md` has the recipe for checking the editor there by hand. The aliasing tests assert the whole chain at Render stays under −18 dB (`offline::tests::render_mode_alias_ratio_stays_within_budget`; the Lorenz drive isn't oversampled), that Render beats Eco (`higher_quality_reduces_alias_ratio`), and that the clipper alone, with and without the hard clamp after it, folds a 5 kHz tone at twice the ceiling back at least 40 dB down in Normal and 60 dB in Render (`clipper_alias_bounds_hold`, `clipper_alias_bounds_hold_through_the_hard_clamp`). The factory bank tests check counts, determinism, a quality floor for every preset and drum pad, and each folder's character.
 
-Benchmarks are local and manual: `cargo bench --no-default-features --target x86_64-unknown-linux-gnu --bench performance` measures voice rendering, stochastic excitation, post-processing and offline rendering. Run-to-run noise is ±10–15 %; compare within one run (`scripts/bench_ratios.py`).
+Benchmarks are local and manual: `cargo bench --no-default-features --target x86_64-unknown-linux-gnu --bench performance` measures voice rendering, stochastic excitation, post-processing and offline rendering. Run-to-run noise is ±10–15 %; compare within one run (`scripts/bench_ratios.py`), or save this machine's medians before a change and compare after it (`scripts/bench_baseline.py save`, then `compare`).
 
 ## Real-Time Safety
 
@@ -305,43 +306,18 @@ Active design and implementation references:
 - `docs/BACKLOG.md`: open work only (sound and behaviour items, deferred features, testing and release infrastructure), each with an acceptance check.
 - `openspec/specs/`: the behaviour contract, one spec per capability; `openspec/changes/archive/` holds every change's proposal, design, measurements and tasks.
 - `FABLE-CODE-REVIEW-2026-11-14.md`: the current code review of the plugin; its open findings are in `docs/BACKLOG.md` and under Roadmap below.
-- `docs/archive/FABLE-CODE-REVIEW-2026-07-07.md`: the previous code review, closed; each fixed finding names its OpenSpec change, and the three items it left open are in the backlog. The earlier review (2026-05-27) is in `docs/archive/CODE-REVIEW-2026-05-27.md`, superseded.
+- `docs/archive/FABLE-CODE-REVIEW-2026-07-07.md`: the previous code review, closed; each fixed finding names its OpenSpec change, and the two items it left open (M17, the HRTF spread's mono remix) are in the backlog; M14 was decided (held notes keep their density). The earlier review (2026-05-27) is in `docs/archive/CODE-REVIEW-2026-05-27.md`, superseded.
 - `docs/PRD.md`: product requirements (see §0 for current-state reconciliation).
 - `docs/original-specs/`: DSP design notes (each file carries an implementation-status banner; treat them as design targets, not descriptions of shipped behaviour; see ARCHITECTURE.md §9).
 
 ## Roadmap
 
-From `docs/BACKLOG.md`, which has the details and acceptance checks for each item. That includes the open findings of the 2026-11-14 code review (`FABLE-CODE-REVIEW-2026-11-14.md`), which has the measurements, file references and suggested fixes.
+From `docs/BACKLOG.md`, which has the details and acceptance checks for each item. The findings of the 2026-11-14 code review (`FABLE-CODE-REVIEW-2026-11-14.md`) are all fixed or decided.
 
 **Planned features:**
 
 - **Sequencer with per-step locks** (PRD §18): step storage, per-step parameter snapshots, host-transport sync, a sequencer panel and preset persistence.
 - **Full MIDI CC implementation**: today only CC1, CC64, CC120, CC121 and CC123 act. Planned: map any CC to any parameter (MIDI learn), with the mapping saved in presets and projects.
-
-**Sound and behaviour:**
-
-- **Release Snap** control for the friction exciters, to bound the snap when a bowed, scraped or dragged note is released.
-- **Env Amount at 0** silences the friction exciters (its help now says so): decide whether it should blend toward a flat envelope instead.
-- **Gesture Modifiers** act only on the friction exciters' envelope, but the panel shows for every exciter.
-- **The default patch's decay**: a struck Pipe, I-Beam or Taut Cable rings at the voice's safety clamp for 2–3 s; decide by ear whether it should decay sooner.
-- **MSEG PingPong** loops between the chosen loop stages instead of always Decay → Sustain.
-- **Real stick-slip for the Bow**: today the bow never sticks; a real stick-slip needs the bowed chord presets re-voiced by ear.
-- **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
-
-**Left open by the 2026-07-07 review:**
-
-- **Quality and held notes** (M14): changing Quality changes the clipper's oversampling at once, but a held note keeps the mode count it started with; rebuilding held notes is a possible later change.
-- **The damage rattle** (M17) is shared mono white noise; high-passing or decorrelating it would change the sound, so it was left as is.
-- **HRTF spread's mono remix** (noted under C5): the spread rebuilds its output from a filtered mid plus a scaled side, so it narrows the voices' stereo image as Width rises.
-
-**From the 2026-11-14 code review:**
-
-- **To decide by ear:** Drone mode's forced loop steps the friction envelope from sustain to peak every MSEG Decay (R6); the Lorenz drive folds loud peaks back down (R8).
-- **Code health** (O6, O7): split the largest files and merge the duplicated mono and stereo render paths.
-
-**Found while writing the Internals wiki (2026-11-19):**
-
-- **Spread Width's help** says higher is wider; the code narrows.
 
 **Deferred features:**
 
@@ -351,9 +327,7 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **Testing and release infrastructure:**
 
-- DAW smoke automation across REAPER / Bitwig / Ardour / Live / FL.
-- Visual regression tests for the GUI (screenshot comparison).
-- Persisted Criterion benchmark baselines.
+- DAW smoke automation beyond REAPER on Linux (Bitwig / Ardour / Live / FL).
 
 ## Community & Discussions
 

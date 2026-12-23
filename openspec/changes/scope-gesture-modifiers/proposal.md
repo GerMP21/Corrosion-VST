@@ -2,29 +2,29 @@
 
 ## Why
 
-The Gesture Modifiers panel (Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To Time, Curve) is drawn under every one of the 16 exciters, but its six controls only configure the friction envelope (MSEG): the Hit family's AD envelope and the Specialty family's ADSR ignore them. On a Hand Strike, the default patch, a player can move six faders and hear nothing. That breaks the `control-response` promise that every control on the panel acts, and the guide had to add "friction envelope" to every help text to explain it (`write-user-guide-content`).
+The Gesture Modifiers panel (Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To Time, Curve) is drawn under every one of the 16 exciters, but its six controls only configure the friction envelope (MSEG): the Hit family's AD envelope and the Specialty family's ADSR ignore them. On a Hand Strike, the default patch, a player can move six faders and hear nothing. That breaks the `control-response` promise that every control on the panel acts, and the guide had to add "friction envelope" to every help text to explain it (`write-user-guide-content`). The guide's six Gesture Modifier clips render on Hand Strike and sound identical (found by `env-amount-flat-envelope`).
 
 ## What Changes
 
-Recommended option (the maintainer decides; design, Decision 1):
-- The editor shows the Gesture Modifiers panel only when the selected exciter is a friction exciter (Bow, Stiff Point Scrape, Heavy Grinding, Corrugated Drag, Tension Rise), like the MSEG panel it belongs with.
-- No sound changes; parameters, presets and projects are untouched. The host still lists the six parameters (they remain automatable and still act on friction notes).
-- The exciter column of the Hit and Specialty exciters gets shorter; the editor layout tests and the guide screenshots follow.
-- User Wiki (EN + ES: Gesture Modifiers page, editor page, Troubleshooting entry about faders that do nothing), Internals Editor and Envelopes pages updated.
-
-Alternative (make them act on AD and ADSR): every Hit and Specialty note changes sound at today's default values, so every factory preset outside the friction family moves and the bank reseeds; not recommended.
+The maintainer chose (2026-12-06, after editor screenshots of the alternative that hides the panel) to make the six modifiers act on every family:
+- **Hit (AD) and Specialty (ADSR) envelopes follow the Gesture Modifiers** with the MSEG's laws: Vel To Peak sets the level the Attack reaches (half to full on the AD; on the ADSR from Sustain to full, so a Decay remains at the default), Curve bends the falls and, above 0, the attacks, Global Time and Vel To Time scale every stage's time, Vel To Level scales the level with velocity, and Env Amount blends the envelope with a flat push held while the key is down.
+- **At neutral values** (Env Amount 1, Vel To Peak 1, Global Time 1, Vel To Level 0, Vel To Time 0, Curve 0) the AD and ADSR are bit-identical to today's.
+- **At the parameters' defaults** (Vel To Peak 0.5, Vel To Level 1, Vel To Time 0.15) every Hit and Specialty note changes: a softer peak and velocity-dependent level and time (about −3.5 dB at velocity 100 before re-levelling). The factory bank re-levels; curated presets keep their values.
+- **Old user presets and saved projects keep their sound**: state from before this change whose exciter is a Hit or Specialty model loads with the six modifiers at the neutral values (per kit pad too). Friction state is untouched.
+- Help texts drop "friction"; the guide's clips regenerate (the base patch is Hand Strike), so the six Gesture Modifier rows finally differ.
+- **BREAKING** for the sound of host automation of the six parameters on Hit and Specialty patches (they used to do nothing there).
 
 ## Capabilities
 
 ### New Capabilities
-- (none)
+- `force-envelopes`: how the Gesture Modifiers shape the Hit and Specialty force envelopes, their neutral values, and the migration of older state.
 
 ### Modified Capabilities
-- `editor-controls`: adds a requirement that the editor shows a control group only where its controls act, applied to the Gesture Modifiers.
+- (none)
 
 ## Impact
 
-- Code: `src/gui/controls.rs` (`FIXED_CONTROLS` entries for the six parameters, `:1256-1297`, from `Always` to `Family(Friction)`), `src/gui/editor.rs` (`render_exciter_column`, the Gesture Modifiers block at `:2833-2895`, drawn only for the friction family). The web app runs the same editor code, so it follows.
-- Tests: editor layout and help-coverage tests (GUI lane), `print_editor_content_height` if a height bound moves.
-- Guide: screenshots retaken (the default patch is Hand Strike, so the `exciter` screenshot loses the panel).
-- Relation to other changes: `env-amount-flat-envelope` changes what Env Amount does on friction notes; `add-release-snap` adds a friction-only fader to the MSEG panel with the same visibility rule. No ordering constraint, but whichever lands second retakes the screenshots once.
+- Code: `src/voice/mod.rs` (`configure_envelope`, `process_force_envelope`, `release_force_envelope`, the voice's end-of-note check), `src/dsp/envelopes/mod.rs` (`apply_curve` shared), `src/presets/mod.rs` (`migrate_preset_json`), `src/lib.rs` (`filter_state`), `src/params.rs` (a persisted marker), `src/gui/controls.rs` (help texts).
+- Factory bank: reseeded; character checks re-run. Guide: data exported, all clips regenerated.
+- Tests: new envelope tests, a bit-identity test at neutral values against the old envelopes, migration tests, the control-response floor for the six modifiers on Hand Strike and Pneumatic Jet.
+- Relation to other changes: `default-patch-decay` (#20) looks at the default patch's plateau, which this change moves; it follows.

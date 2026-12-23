@@ -49,7 +49,7 @@ Why two workspaces: a `[patch]` applies to a whole workspace. Keeping the patche
 | `rfd` 0.18 (optional) | Native file dialogs for preset Import and Export. `xdg-portal` on Linux, so the bundle links no GTK. |
 | `clap` 4 | Argument parsing for the binaries in `src/bin/`. |
 | `serde`, `serde_json` | Presets, kits and the guide data. |
-| `include_dir` 0.7 | Embeds `presets/factory/` into the editor (`src/gui/editor.rs`). |
+| `include_dir` 0.7 | Embeds `presets/factory/` into the editor (`src/gui/editor/browser.rs`). |
 
 **Features:**
 
@@ -106,8 +106,8 @@ All five are thin command-line wrappers around library code, so tests can call t
 | Path | Contents | Wiki page |
 |---|---|---|
 | `src/lib.rs` | Plugin struct, `process_block`, MIDI and CC routing, macros, master drive, host-state migrations, exports | [Plugin Lifecycle](Plugin-Lifecycle), [Signal Chain](Signal-Chain) |
-| `src/params.rs` | `CorrosionParams` (149 parameters), one constructor per parameter, `ExciterType`, `Object`, `PlayMode`, `QualityMode` | [Parameters](Parameters) |
-| `src/voice/` | `Voice` (one note) and `VoiceManager` (16-voice pool) | [Voices and Polyphony](Voices-and-Polyphony), [Note Expression](Note-Expression) |
+| `src/params.rs`, `src/params/` | `CorrosionParams` (150 parameters); `constructors.rs` (one constructor per parameter) and `enums.rs` (`ExciterType`, `Object`, `PlayMode`, `QualityMode` and the parameters shown as names or units) | [Parameters](Parameters) |
+| `src/voice/` | `Voice` (one note: `mod.rs` holds its state and note-on, `envelope.rs` the force envelopes, `expression.rs` bend, pressure and choke, `render.rs` the per-sample pipeline) and `VoiceManager` (16-voice pool) | [Voices and Polyphony](Voices-and-Polyphony), [Note Expression](Note-Expression) |
 | `src/kit/` | Kit mode's pads and the lock-free `KitTable` | [Kit Mode](Kit-Mode) |
 | `src/gui_notes.rs` | Editor keyboard to audio thread: a lock-free note ring | [Plugin Lifecycle](Plugin-Lifecycle) |
 | `src/dsp/` | Everything that makes sound: exciters, resonators, profiles, envelopes, the interaction bus, transforms, the post chain, utilities | [Modal Resonator](Modal-Resonator), [Exciters](Exciters), [Post Chain](Post-Chain) and the other Engine and Post chain pages |
@@ -118,15 +118,18 @@ All five are thin command-line wrappers around library code, so tests can call t
 | `src/randomizer/` | Patch randomizer | [Randomizer](Randomizer) |
 | `src/web/` | Browser host (`web-host` / `web-gui` only) | [Web App](Web-App) |
 | `src/bin/` | The five binaries above | this page |
+| `src/tests/` | The unit tests of `src/lib.rs`, one file per module | [Testing](Testing) |
+
+A module's root file keeps its name when it is split (`src/params.rs`, `src/gui/editor.rs`), and its parts sit in the directory beside it. `src/dsp/resonators/core.rs` is long on purpose: the per-sample mode loop stays in one file, because moving hot functions between modules can change how the compiler places and inlines them.
 
 ## Top-level directories
 
 | Directory | What it holds |
 |---|---|
 | `src/` | The crate (table above). |
-| `tests/` | Integration tests (`no_alloc.rs`, `preset_roundtrip.rs`, `internals_wiki.rs`, …), fixtures in `tests/fixtures/` (the golden mode-bank hashes, the legacy preset corpus), and `AGENTS.md`, a guide for coding agents. See [Testing](Testing). |
+| `tests/` | Integration tests (`no_alloc.rs`, `preset_roundtrip.rs`, `internals_wiki.rs`, …), fixtures in `tests/fixtures/` (the golden mode-bank hashes, the legacy preset corpus, the editor's reference images), the REAPER smoke test in `tests/daw/`, and `AGENTS.md`, a guide for coding agents. See [Testing](Testing). |
 | `benches/` | `performance.rs`, the Criterion harness. See [Benchmarks and Performance](Benchmarks-and-Performance). |
-| `scripts/` | Bundling (`bundle.sh`, `check_bundle.sh`), validation (`validate-plugins.sh`), the local run of CI's Linux checks (`verify-local.sh`), WAV checks, benchmark ratios, the third-party notices generator, the guide clip build and the wiki publisher. Old scripts live in `scripts/archive/`. |
+| `scripts/` | Bundling (`bundle.sh`, `check_bundle.sh`), validation (`validate-plugins.sh`), the local run of CI's Linux checks (`verify-local.sh`), WAV checks, benchmark ratios and baselines, the third-party notices generator, the guide clip build and the wiki publisher. Old scripts live in `scripts/archive/`. |
 | `web/` | The web workspace (`engine/`, `editor/`), the page that hosts them (`www/`), the site's home and 404 (`site/`), shared design tokens (`theme/`), the user Wiki (`guide/`, an Astro Starlight project), build and test scripts (`scripts/`), the Cloudflare config (`wrangler.toml`) and the NIH-plug patch. `dist/`, `target/` and `vendor/` are build products, not in git. |
 | `presets/` | The factory bank on disk, `presets/factory/<folder>/…`, written by `seed_presets` and embedded into the editor. |
 | `docs/` | `ARCHITECTURE.md` (the as-built record), `BACKLOG.md`, `PRD.md`, `REAPER_TESTING.md`, the aspirational DSP notes in `original-specs/`, old reviews in `archive/`, and this wiki in `internals/`. |
@@ -134,7 +137,7 @@ All five are thin command-line wrappers around library code, so tests can call t
 | `vendor/` | Patched third-party crates used by both workspaces: `nih_log` and `egui-baseview`, each with a `PATCHED.md`. |
 | `assets/` | The editor's fonts (`assets/fonts/`: Inter, IBM Plex Sans, their licenses and a README). |
 | `output/` | Audition WAVs written by the renderers. Some are committed. |
-| `.github/workflows/` | `ci.yml` (checks, bundles, nightly, web, guide) and `wiki.yml` (publishes this wiki). See [CI and Releases](CI-and-Releases). |
+| `.github/workflows/` | `ci.yml` (checks, bundles, nightly, web, guide) `wiki.yml` (publishes this wiki) and `omnisnap.yml` (the cross-browser report on each pull request). See [CI and Releases](CI-and-Releases). |
 | `.claude/`, `.opencode/` | The OpenSpec skills and commands for coding assistants. |
 
 Files at the root: `README.md` (the sound surface for users), `CLAUDE.md` (working rules for coding assistants and contributors), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `LICENSE` (GPLv3), `THIRD-PARTY-NOTICES.md` (partly generated by `scripts/third_party_notices.py`) and the current code review.

@@ -108,7 +108,7 @@ The plugin has one audio layout: no input, a stereo main output (`AUDIO_IO_LAYOU
 | DC blocker, master drive | the same filter or curve on each channel, separate state |
 | Filter, Lorenz drive | dual-mono; both attractors start from the same state and don't depend on the input, so their chaos is identical left and right |
 | Body | one resonator on `(L + R)/2`; the same body signal is added to both channels |
-| Spread | mid/side: rebuilds both channels from a delayed, filtered mid plus a scaled side, then crossfeeds |
+| Spread | mid/side widener: rebuilds both channels from a delayed, filtered mid plus the side scaled by `1 + Spread Width` |
 | Factory room | sums to mono and returns `(wet, wet)` |
 | Spring | one tank per channel; a left-only input leaves the right tail silent |
 | Echo | separate left and right delay lines, no cross-feedback |
@@ -155,7 +155,7 @@ Everything else (Spread Width, which fades in over 0–0.05 but is set per block
 
 ## Quality modes
 
-The Quality Mode parameter (`QualityMode` in `src/params.rs`) is mapped to `PostQualityMode` in `apply_post_chain_params`. Every mode runs every stage. A mode changes two things only: the diode stage's oversampling, and the number of modes each new voice gets.
+The Quality Mode parameter (`QualityMode` in `src/params/enums.rs`) is mapped to `PostQualityMode` in `apply_post_chain_params`. Every mode runs every stage. A mode changes two things only: the diode stage's oversampling, and the number of modes each new voice gets.
 
 | Mode | Value | Diode stage oversampling | Half-band stages | Voice mode-count scale |
 |---|---|---|---|---|
@@ -187,7 +187,7 @@ The oversampling machinery (cascaded 2× polyphase half-band IIR stages) is desc
 
 ## Output gain
 
-Output (`output_param` in `src/params.rs`) stores a **linear gain** from 0 to `db_to_gain(40.0)` (×100, +40 dB), default 1.0 (0 dB). It is shown and typed in dB (`v2s_f32_gain_to_db` / `s2v_f32_gain_to_db`, −inf at 0) and uses a gain-skewed range (`gain_skew_factor(−60, 40)`), which puts −10 dB at the middle of the travel and 0 dB at about 57 %. Storing the gain, not dB, keeps presets and projects at their level. Host automation is stored as normalized positions, so any change to this range or taper moves automated levels, and that can't be migrated (see [Presets and Migrations](Presets-and-Migrations)).
+Output (`output_param` in `src/params/enums.rs`) stores a **linear gain** from 0 to `db_to_gain(40.0)` (×100, +40 dB), default 1.0 (0 dB). It is shown and typed in dB (`v2s_f32_gain_to_db` / `s2v_f32_gain_to_db`, −inf at 0) and uses a gain-skewed range (`gain_skew_factor(−60, 40)`), which puts −10 dB at the middle of the travel and 0 dB at about 57 %. Storing the gain, not dB, keeps presets and projects at their level. Host automation is stored as normalized positions, so any change to this range or taper moves automated levels, and that can't be migrated (see [Presets and Migrations](Presets-and-Migrations)).
 
 The gain is applied after the diode stage and before the limiter (see [Why this order](#why-this-order)). The factory bank uses Output as each preset's level trim (see [Factory Bank](Factory-Bank)).
 
@@ -232,6 +232,7 @@ Only the Lookahead limiter adds reported latency.
 - [`src/dsp/post_processing/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/mod.rs): the post-processing modules and their public re-exports.
 - [`src/dsp/post_processing/post_chain.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/post_chain.rs): `PostProcessingChain` (stage order, BODY smoothing, Space routing, reset) and `PostQualityMode`; routing tests.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `begin_block`, `apply_post_chain_params`, `render_frame_unlimited`, `limit_frame`, `prepare`, `latency_change`, `reset`, the panic fade and the quality mode-count scale.
-- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): `QualityMode`, the Output, Limiter Mode and post-chain parameter constructors and defaults.
+- [`src/params/enums.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/enums.rs): `QualityMode`, the Output and Limiter Mode constructors.
+- [`src/params/constructors.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/constructors.rs): the other post-chain parameters' constructors.
 - [`src/offline/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/offline/mod.rs): the aliasing analyzers and the alias-bound tests.
 - [`benches/performance.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/benches/performance.rs): the `post_processing_chain`, `post_processing_chain_eco` and `post_processing_chain_idle` benchmarks.

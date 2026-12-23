@@ -109,7 +109,7 @@ flowchart LR
     in["input"] --> gain["× (1 + amount/2)"]
     att["Lorenz attractor<br/>x, y, z"] -->|"x"| chaos["× (1 + depth·0.9·tanh(0.1·x))"]
     att -->|"z above threshold"| starve["× starvation gain<br/>5 ms follower, 1.0 or 0.3"]
-    gain --> chaos --> starve --> clamp5["clamp ±5"] --> tube["tube_saturate"] --> clamp1["clamp ±1"]
+    gain --> chaos --> starve --> clamp5["clamp ±5"] --> tube["tube_saturate<br/>peak 1.0 at 1.5, then folds back"] --> clamp1["clamp ±1"]
     clamp1 --> mix["wet·amount/5 + dry·(1 − amount/5)"]
     in --> mix
     mix --> out["clamp ±1"]
@@ -123,7 +123,7 @@ The same steps as a list, per sample (`process`):
 4. `chaos_mod = 1 + depth·0.9·tanh(0.1·x)` (`CHAOS_SPREAD` 0.1, `CHAOS_SWING` 0.9). At depth 1 the gain swings from about a tenth to nearly twice; at depth 0 it is exactly 1.
 5. The starvation follower gives a gain between 0.3 and 1 (below).
 6. `tube_in = clamp(driven·chaos_mod·starvation_gain, ±5)`.
-7. `tube_saturate`, then clamp to ±1: the wet signal.
+7. `tube_saturate` (linear to 0.5, peak 1.0 at 1.5, folding back to 0.71 at 5; below), then clamp to ±1: the wet signal.
 8. Crossfade: `wet·(amount/5) + input·(1 − amount/5)`, clamped to ±1. The weights sum to 1, so the mix adds no level of its own; a small signal's gain is `(1 − w) + w·(1 + amount/2)` with `w = amount/5`: 1.1 at amount 1, 1.625 at 2.5, 3.5 at 5 (`mix_is_a_crossfade`, `wet_share_spans_the_whole_amount_range`).
 
 ### The attractor
@@ -144,7 +144,7 @@ Bias Starvation (0–1, default 0) starves the drive's input gain while the attr
 
 ### The tube curve
 
-`tube_saturate` is linear below 0.5. Above it, it is `0.5 + u/(1 + u²)` with `u = |x| − 0.5`. That function peaks at `u = 1`, so the curve reaches 1.0 at `|x| = 1.5` and then **falls**: about 0.85 at 3 and 0.71 at the ±5 clamp. Hot inputs fold back down (louder in, quieter out), which adds upper harmonics. The input gets there easily: ×3.5 at Drive Amount 5, and the chaos can nearly double that. Whether this foldback is intended is not documented in the code; changing it would change every preset with a high Drive Amount.
+`tube_saturate` is linear below 0.5. Above it, it is `0.5 + u/(1 + u²)` with `u = |x| − 0.5`. That function peaks at `u = 1`, so the curve reaches 1.0 at `|x| = 1.5` and then **falls**: 0.845 at 3 and 0.712 at the ±5 clamp. Hot inputs fold back down (louder in, quieter out), which adds upper harmonics, and at the host rate those alias. **The fold is intended.** It was kept by ear over a monotonic `0.5 + 0.5·tanh(2·(|x| − 0.5))` shoulder, which stays within 0.027 of it up to 1.5 and holds near 1 above. `tube_curve_folds_back_as_documented` pins the values. How often it is reached: the input is ×3.5 at Drive Amount 5, and the chaos can nearly double that. Yet no factory preset drives the curve past 1.5 with a single note: the highest Drive Amount in the bank is 1.165, the hottest curve input 1.12. Even the default patch at Drive 5 and Chaos 1, at velocity 127, peaks at 0.76. Chords get there: six notes at Drive 5 reach 2.6–2.7. There the fold changes the output by −37 to −46 dB relative to the signal, because the stages after the drive hide most of it. Through the drive alone, a hot sine changes by −9 to −17 dB. The numbers are in the `decide-lorenz-foldback` design.
 
 ### Clamps that act on the dry signal
 
