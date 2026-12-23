@@ -81,20 +81,20 @@ Code that works in seconds and hertz directly needs no conversion and doesn't us
 Bit-exactness at 48 kHz:
 
 - `rate::tests::every_conversion_is_exact_at_48k`: every helper returns its input's exact bits for ten values, and `frames` returns 4 800 and 50 unchanged.
-- `input_gain_is_unchanged_at_48k` (`src/dsp/resonators/core.rs`): `b0` equals each mode's gain bit for bit at 48 kHz, for every object.
-- Ignored hash printers for before/after comparisons on one machine (hashes depend on libm, so they aren't asserted): `print_48k_exciter_render_hashes` (`src/voice/mod.rs`), `print_48k_body_render_hash` (`fem_body.rs`).
+- `input_gain_is_unchanged_at_48k` (`src/dsp/resonators/core_tests.rs`): `b0` equals each mode's gain bit for bit at 48 kHz, for every object.
+- Ignored hash printers for before/after comparisons on one machine (hashes depend on libm, so they aren't asserted): `print_48k_exciter_render_hashes` (`src/voice/tests.rs`), `print_48k_body_render_hash` (`fem_body.rs`).
 
 Same behaviour at other rates:
 
 - `rate::tests::conversions_keep_the_per_second_effect`: two 96 kHz samples equal one 48 kHz sample for each helper.
 - `rate::tests::event_splitter_keeps_area_and_centre_of_mass`.
 - `dsp::exciters::event_timing_tests` (`wire_brush_impulse`, `tension_rise_break`, `tension_snap_release`, `metal_chain_impacts`, `particle_rain_spawns`, `hand_strike_contact`): area within 2 % and centre of mass within one 44.1 kHz sample plus 10 µs, at 44.1, 48 and 96 kHz.
-- `every_exciter_has_the_same_level_at_any_sample_rate` (`src/voice/mod.rs`): all 16 exciters within 1.5 dB of 48 kHz at 44.1 and 96 kHz. It compares mean power over velocities 40, 70, 100 and 127 and 32 note seeds each, since a noise-driven exciter's single note varies by several dB with its seed alone.
+- `every_exciter_has_the_same_level_at_any_sample_rate` (`src/voice/tests.rs`): all 16 exciters within 1.5 dB of 48 kHz at 44.1 and 96 kHz. It compares mean power over velocities 40, 70, 100 and 127 and 32 note seeds each, since a noise-driven exciter's single note varies by several dB with its seed alone.
 - `struck_attack_timing_does_not_depend_on_sample_rate` (exciters 2–5, attack peak within 10 %), `struck_tail_ends_at_the_same_time_at_any_sample_rate` (within 10 %), `hit_attack_has_the_same_area_at_every_rate`.
 - Resonator: `short_strike_level_does_not_depend_on_sample_rate` and `sustained_level_does_not_depend_on_sample_rate` (within 0.5 dB up to 192 kHz), `a_high_mode_keeps_its_level_at_every_sample_rate` (a 15 kHz mode within 1 dB).
 - `body_sounds_the_same_at_any_sample_rate` (FEM body: peak within 1 dB, ring within 10 %).
 - `protection_window_is_one_hundred_milliseconds_at_any_rate` (voice stealing, `src/voice/manager.rs`).
-- `bend_before_first_sample_tunes_the_poles_for_the_host_rate` and `bend_before_first_sample_uses_the_host_rate` (`src/lib.rs`): a note bent before its first sample rings at the host rate's pole angles (within 0.05 cents at 44.1 kHz).
+- `bend_before_first_sample_tunes_the_poles_for_the_host_rate` and `bend_before_first_sample_uses_the_host_rate` (`src/tests/host_rate_and_latency_tests.rs`): a note bent before its first sample rings at the host rate's pole angles (within 0.05 cents at 44.1 kHz).
 - `cutoff_is_the_same_in_hertz_at_every_rate` for the voice-mix DC blocker ([DSP Utilities](DSP-Utilities)).
 
 *History:* [`openspec/changes/archive/2026-10-07-fix-sample-rate-time-constants`](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-10-07-fix-sample-rate-time-constants) introduced the helpers; [`openspec/changes/archive/2026-11-09-m03-m20-start-at-host-rate-and-report-latency`](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-11-09-m03-m20-start-at-host-rate-and-report-latency) rates voices before they play.
@@ -102,7 +102,8 @@ Same behaviour at other rates:
 ## Source files
 
 - [`src/dsp/utils/rate.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/rate.rs): `REFERENCE_RATE`, the conversion helpers, `EventSplitter` and their tests.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `VoiceRateConstants`, `Voice::set_rate` and the per-rate level and timing tests.
+- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `VoiceRateConstants` and `Voice::set_rate`.
+- [`src/voice/tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/tests.rs): the per-rate level and timing tests.
 - [`src/voice/manager.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/manager.rs): `VoiceManager::set_sample_rate`, rating every voice.
 - [`src/dsp/exciters/event_timing_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/event_timing_tests.rs): the sub-sample event tests.
 - [`src/dsp/post_processing/fem_body.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/fem_body.rs): the FEM body's converted damping.

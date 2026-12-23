@@ -66,17 +66,17 @@ Two items under `tests/` are not Rust:
 
 ## Unit tests in `src/`
 
-Most of the suite is unit tests next to the code, in `#[cfg(test)] mod tests` blocks or in separate `tests.rs` files (which the module includes). They can reach private items and the test-only switches. The largest, by number of `#[test]` functions:
+Most of the suite is unit tests next to the code, in `#[cfg(test)] mod tests` blocks or, for the larger modules, in separate files the module includes (`tests.rs`, `*_tests.rs`, and `src/tests/` for `src/lib.rs`). They can reach private items and the test-only switches. The largest, by number of `#[test]` functions:
 
 | Module | Tests | What they cover |
 |---|---|---|
-| `src/lib.rs` | about 100 | The plugin as a whole: note events across buffers, macros, master drive, tempo sync, limiter modes and latency reporting, `filter_state` migrations of old projects, sustain pedal and panic, Drone mode's forced loop, preset levels, the controller messages in a checked zone |
-| `src/gui/editor.rs` | about 73 | The editor, headless: layout, scroll, controls, hover help, keyboard. GUI lane only |
-| `src/voice/mod.rs` | about 72 | One voice: exciters, drive levels and the governor, sample-rate independence, expression, choke, loudness bounds such as `default_notes_do_not_overdrive_the_voice` and `exciters_play_at_a_common_level` |
+| `src/tests/` (the tests of `src/lib.rs`) | about 110 | The plugin as a whole: note events across buffers, macros, master drive, tempo sync, limiter modes and latency reporting, `filter_state` migrations of old projects, sustain pedal and panic, Drone mode's forced loop, preset levels, the controller messages in a checked zone |
+| `src/gui/editor/tests.rs` | about 73 | The editor, headless: layout, scroll, controls, hover help, keyboard. GUI lane only |
+| `src/voice/tests.rs` and `src/voice/*_tests.rs` | about 94 | One voice: exciters, drive levels and the governor, sample-rate independence, expression, choke, loudness bounds such as `default_notes_do_not_overdrive_the_voice` and `exciters_play_at_a_common_level` |
 | `src/dsp/tests.rs` | about 37 | Profiles, mode counts and the deterministic offline renders |
 | `src/presets/factory/tests.rs` | about 27 | The factory bank: counts, the 16 × 9 experimental grid, determinism, parameter variation, the quality floor for every non-kit preset and every drum pad, each folder's character, and `generated_bank_equals_the_files_on_disk` |
 | `src/dsp/envelopes/mod.rs` | about 34 | ADSR, MSEG (stages, loops, Forward's restart glide, Ping-Pong's forward-and-backward walk, `loop_output_matches_golden`), wander |
-| `src/dsp/resonators/core.rs` | about 20 | Mode banks: `mode_banks_match_golden_fixture`, `note_on_banks_fit_max_modes`, in-place rebuilds, sample-rate-independent level |
+| `src/dsp/resonators/core_tests.rs` | about 20 | Mode banks: `mode_banks_match_golden_fixture`, `note_on_banks_fit_max_modes`, in-place rebuilds, sample-rate-independent level |
 | `src/dsp/post_processing/` | about 100 across the files | Each post-chain stage: Space, the oversampled clipper, ladder filter, Lorenz drive, FEM body, limiter, routing |
 | `src/voice/manager.rs`, `src/gui_notes.rs`, `src/kit/tests.rs`, `src/presets/mod.rs` | 15–19 each | Allocation and stealing, the editor note ring, kit pads, preset parsing and migration |
 | `src/guide/` | about 18 | The user Wiki's generated data: `guide_data_equals_the_files_on_disk`, `guide_clip_plan_covers_every_parameter`, and `every_sound_shaping_control_changes_its_note` (every control that should change the sound does, by a floor) |
@@ -96,14 +96,14 @@ cargo test --no-default-features <name> -- --ignored --nocapture
 
 | Test | Where | Prints |
 |---|---|---|
-| `preset_levels_are_sane`, `preset_levels_table` | `src/lib.rs` | Every preset's level through the plugin path, and outliers |
-| `print_voice_mix_dc`, `print_factory_output_dc`, `print_diode_dc_stage_level_change` | `src/lib.rs` | DC on the voice mix and at the output, and what the diode stage's DC removal moves |
-| `print_exciter_overdrive`, `print_48k_exciter_render_hashes`, `print_seed_averaged_rate_levels`, `print_jet_default_notes` | `src/voice/mod.rs` | Per-exciter overdrive, render hashes, level against sample rate |
+| `preset_levels_are_sane`, `preset_levels_table` | `src/tests/c5_measurements.rs` | Every preset's level through the plugin path, and outliers |
+| `print_voice_mix_dc`, `print_factory_output_dc`, `print_diode_dc_stage_level_change` | `src/tests/voice_mix_dc_tests.rs` | DC on the voice mix and at the output, and what the diode stage's DC removal moves |
+| `print_exciter_overdrive`, `print_48k_exciter_render_hashes`, `print_seed_averaged_rate_levels`, `print_jet_default_notes` | `src/voice/tests.rs` | Per-exciter overdrive, render hashes, level against sample rate |
 | `curated_measurements_table`, `drum_pad_measurements_table`, `print_velocity_sweep`, `print_experimental_level_instability` | `src/presets/factory/tests.rs` | The bank's per-preset measurements |
 | `relevel_named_presets`, `redraw_named_preset` | `src/presets/factory/tests.rs` | Tools for the bank's maintainer, not measurements |
-| `print_unsoundable_mode_counts` | `src/dsp/resonators/core.rs` | How many modes pruning drops |
+| `print_unsoundable_mode_counts` | `src/dsp/resonators/core_tests.rs` | How many modes pruning drops |
 | `print_headroom_sweep`, `print_clipper_measurements` | `src/offline/mod.rs` | The clipper's headroom, gain, lag and alias ratio per quality mode |
-| `print_editor_content_height` | `src/gui/editor.rs` | The editor's content height (GUI lane) |
+| `print_editor_content_height` | `src/gui/editor/tests.rs` | The editor's content height (GUI lane) |
 | `print_pad_note_on_cost` | `src/kit/tests.rs` | A pad note-on's cost against a live note |
 | `print_control_responses`, `print_slot_effects`, `print_recipe_measurements` | `src/guide/` | The user Wiki's control and recipe measurements |
 | Measurements in `lorenz_drive.rs`, `oversampled_clipper.rs`, `half_band.rs`, `fem_body.rs` | `src/dsp/post_processing/` | Stage-level tables (their `ignore` reasons say what) |
@@ -115,7 +115,7 @@ cargo test --no-default-features <name> -- --ignored --nocapture
 
 ### Mode-bank hashes
 
-`tests/fixtures/mode_bank_hashes.txt` holds 108 lines, one per case: 9 objects × 4 quality scales (0.5, 1, 1.5, 2) × Damage 0, 0.5 and 1. Each line names the case, its mode count and an FNV hash of the note-on bank (every mode's frequency, decay and gain, current and base). `mode_banks_match_golden_fixture` in `src/dsp/resonators/core.rs` rebuilds every bank and compares line by line.
+`tests/fixtures/mode_bank_hashes.txt` holds 108 lines, one per case: 9 objects × 4 quality scales (0.5, 1, 1.5, 2) × Damage 0, 0.5 and 1. Each line names the case, its mode count and an FNV hash of the note-on bank (every mode's frequency, decay and gain, current and base). `mode_banks_match_golden_fixture` in `src/dsp/resonators/core_tests.rs` rebuilds every bank and compares line by line.
 
 - It catches any change to the banks a note-on builds, which is any change to the timbre of a struck note at its source.
 - **Regenerate only for an intended sound change:** `CORROSION_UPDATE_GOLDEN=1 cargo test mode_banks_match_golden` rewrites the file. Add the reason to the doc comment above the test, which lists every past re-capture and why.
@@ -125,7 +125,7 @@ cargo test --no-default-features <name> -- --ignored --nocapture
 
 `tests/fixtures/presets/legacy/` holds 50 presets from before the factory bank was rebuilt in code. They are kept unchanged on purpose:
 
-- tests that need one specific, stable preset read them (`preset_loading.rs` reads `beam_drag`; a reset test in `src/lib.rs` reads `hanging_chain_echo` and `spring_reverb_tap`; `offline/preset.rs`'s tests, the benchmark `plugin_output_path_sixteen_voices` and `render_presets`' own test read `sheet_lightning`);
+- tests that need one specific, stable preset read them (`preset_loading.rs` reads `beam_drag`; a reset test in `src/tests/mod.rs` reads `hanging_chain_echo` and `spring_reverb_tap`; `offline/preset.rs`'s tests, the benchmark `plugin_output_path_sixteen_voices` and `render_presets`' own test read `sheet_lightning`);
 - they prove that old preset files keep loading through every migration (`preset_loading.rs` and `preset_roundtrip.rs` load them all).
 
 Don't regenerate them. The factory bank in `presets/factory/` changes when the bank is reseeded; this corpus doesn't.
@@ -270,6 +270,8 @@ If a check is marked `#[ignore]` in the file, add `-- --include-ignored` to run 
 - [`scripts/check_wav.py`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/check_wav.py): pass/fail check on a rendered WAV
 - [`scripts/check_clicks.py`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/check_clicks.py): click detector
 - [`scripts/analyze_wav.py`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/analyze_wav.py): WAV statistics and JSON export
-- [`src/dsp/resonators/core.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core.rs): `mode_banks_match_golden_fixture` and the resonator's switches
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the voice's test-only switches and measurement tests
+- [`src/dsp/resonators/core.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core.rs): the resonator's test-only switches
+- [`src/dsp/resonators/core_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core_tests.rs): `mode_banks_match_golden_fixture`
+- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the voice's test-only switches
+- [`src/voice/tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/tests.rs): the voice's measurement tests
 - [`.cargo/config.toml`](https://github.com/GerMP21/Corrosion-VST/blob/main/.cargo/config.toml): the default target, and the musl and gnu linkers

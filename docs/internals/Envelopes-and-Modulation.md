@@ -153,7 +153,7 @@ The same, step by step (the default Forward 3 → 4 loop; other Forward regions 
 - **Real-time safe.** The glide is four plain fields on `MSEG` (`glide_left`, `glide_len`, `glide_from`, `glide_to`); nothing allocates.
 - `MSEG::set_restart_glide` (test-only) sets another length; 0 brings the jump back, which the tests use as the reference.
 
-Tests: `loop_restart_glides_to_the_peak` (the MSEG's own default loop, Sustain 0.5 to peak 1.0, rises over exactly 96 samples at 48 kHz with no step larger than 0.5 / 96), `the_restart_glide_lasts_the_same_time_at_every_rate` (44.1, 48, 96 and 192 kHz), `release_during_a_glide_starts_from_the_glide_level` (the step at note-off is under 0.01, and the envelope is Idle within Release plus 512 samples), `a_restart_without_a_level_change_is_unchanged`, and in `src/lib.rs` `drone_loop_restart_has_no_step` (a held Drone Bow note on a Plate rises 0.5 → 0.75 over 2–20 ms, never in one sample). `loop_output_matches_golden`'s hashes were re-captured when the glide arrived: every looping case changed, and loop Off kept its hash.
+Tests: `loop_restart_glides_to_the_peak` (the MSEG's own default loop, Sustain 0.5 to peak 1.0, rises over exactly 96 samples at 48 kHz with no step larger than 0.5 / 96), `the_restart_glide_lasts_the_same_time_at_every_rate` (44.1, 48, 96 and 192 kHz), `release_during_a_glide_starts_from_the_glide_level` (the step at note-off is under 0.01, and the envelope is Idle within Release plus 512 samples), `a_restart_without_a_level_change_is_unchanged`, and in `src/tests/mod.rs` `drone_loop_restart_has_no_step` (a held Drone Bow note on a Plate rises 0.5 → 0.75 over 2–20 ms, never in one sample). `loop_output_matches_golden`'s hashes were re-captured when the glide arrived: every looping case changed, and loop Off kept its hash.
 
 ### Ping-Pong
 
@@ -282,7 +282,9 @@ The envelopes are configured at note-on from the `VoiceControls` snapshot and do
 ## Source files
 
 - [`src/dsp/envelopes/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/envelopes/mod.rs): `MSEG`, `Stage`, `LoopMode`, `LOOP_RESTART_GLIDE`: the six stages, looping (Forward's restart glide, Ping-Pong's backward walk with `next_stage` and `previous_stage`) and the transition cap, curves, velocity response, and their tests.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `configure_envelope`, `process_force_envelope` and `release_force_envelope` (the AR, the ADSR and the MSEG wiring), Position Envelope.
+- [`src/voice/envelope.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/envelope.rs): `configure_envelope`, `process_force_envelope` and `release_force_envelope` (the AR, the ADSR and the MSEG wiring), `EnvShape`, `SnapEase`.
+- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): Position Envelope and the live controls.
 - [`src/dsp/interaction.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/interaction.rs): the effective strike position and the wander sine.
-- [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `note_setup`, which builds the controls and forces the Drone loop; `drone_mode_forces_mseg_loop_on` and `drone_loop_restart_has_no_step`.
+- [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `note_setup`, which builds the controls and forces the Drone loop.
+- [`src/tests/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/tests/mod.rs): `drone_mode_forces_mseg_loop_on` and `drone_loop_restart_has_no_step`.
 - [`tests/mseg_loop_safety.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/mseg_loop_safety.rs): a bow note whose loop starts at Sustain renders in bounded time.

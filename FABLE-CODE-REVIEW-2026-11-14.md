@@ -260,7 +260,8 @@ The echo already interpolates (Hermite) for modulation, so smoothing the delay i
 
 **Fix:** for Delay Time, smooth `base_delay` with the movement smoother's time constant (tape-like glide). For the two Size controls, at least ramp or crossfade.
 
-### O6. Very large source files
+### ~~O6. Very large source files~~ — FIXED
+> **Status: FIXED** (2026-12-23) — OpenSpec change [`split-largest-source-files`](openspec/changes/split-largest-source-files/proposal.md). Every test module of the five files is in a file of its own; `editor.rs` is split by panel, `voice/mod.rs` into envelope, expression and render, `params.rs` into enums and constructors. `core.rs` keeps its hot loop in one file. Same test list in both lanes, render hashes identical, benchmark medians within noise.
 
 | File | Lines |
 |---|---|

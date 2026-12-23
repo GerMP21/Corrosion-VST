@@ -72,7 +72,7 @@ The same flow as a list:
 
 ### Adding a parameter
 
-A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `PresetParameters::from_params`, a line in `apply_to` calling its shared constructor, and the constructor in `src/params.rs`. The factory bank test `experimental_parameters_vary` reads almost every parameter ID (all but `exciter`, `object` and the generator's fixed ones) as a preset key and panics on one that is not. Old files without the field get the struct default (the plugin's default); if that doesn't reproduce the old sound, the field also needs a migration on both paths (below), and the factory bank must be reseeded so its files carry the field ([Factory Bank](Factory-Bank)).
+A new parameter needs a field in `PresetParameters` (or `Preset`), a line in `PresetParameters::from_params`, a line in `apply_to` calling its shared constructor, and the constructor in `src/params/constructors.rs`. The factory bank test `experimental_parameters_vary` reads almost every parameter ID (all but `exciter`, `object` and the generator's fixed ones) as a preset key and panics on one that is not. Old files without the field get the struct default (the plugin's default); if that doesn't reproduce the old sound, the field also needs a migration on both paths (below), and the factory bank must be reseeded so its files carry the field ([Factory Bank](Factory-Bank)).
 
 ## Migrating preset files
 
@@ -166,7 +166,7 @@ All of this is file I/O and runs on the GUI thread only, never on the audio thre
 
 ## The browser
 
-The editor's PRESET BANK row (in `src/gui/editor.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_preset` is an index into that combined list.
+The editor's PRESET BANK row (in `src/gui/editor/browser.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_preset` is an index into that combined list.
 
 **Factory presets are embedded.** `static FACTORY_PRESETS_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/presets/factory")` compiles the whole [`presets/factory`](https://github.com/GerMP21/Corrosion-VST/tree/main/presets/factory) tree into the binary, so the plugin needs no files beside it. `load_factory_presets` walks it when the editor state is created, parses every `.corrosion-preset` (a file that doesn't parse is silently left out; `factory_preset_loader_finds_factory_bank` checks none are), and keeps the JSON as `PresetSource::Factory(&'static str)`. Loading a factory preset parses that JSON again. Folder slugs become display folders: the curated folders in `CURATED_FOLDERS` order (Bass, Lead, Chords, Drones, Percussion), then Drums, then Experimental, whose subfolders are named and ordered by exciter number (`exciter_folder`); presets sort by name within a folder. User presets appear under a **User** folder that is always present, even when empty.
 
@@ -225,7 +225,8 @@ The browser build has no file system. `src/presets/browser.rs` keeps user preset
 - [`src/presets/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/browser.rs): the web app's in-memory user preset store
 - [`src/gui/file_dialog.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/file_dialog.rs): the Import and Export dialogs on their own thread, `classify` and the 250 ms rule
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `Plugin::filter_state` and the `migrate_host_*` functions
-- [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): the embedded factory bank, the browser menu, arrows, Save row, Open folder, Import… and Export…, `apply_preset`
-- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): the shared parameter constructors `into_params` uses, and the `#[persist = "kit"]` field
+- [`src/gui/editor/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/browser.rs): the embedded factory bank, the browser menu, arrows, Save row, Open folder, Import… and Export…, `apply_preset`
+- [`src/params/constructors.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/constructors.rs): the shared parameter constructors `into_params` uses
+- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): the `#[persist = "kit"]` field
 - [`tests/preset_roundtrip.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/preset_roundtrip.rs): round trips, migrations of old files, display of preset-built parameters, out-of-range exciters
 - [`presets/factory`](https://github.com/GerMP21/Corrosion-VST/tree/main/presets/factory): the factory files embedded with `include_dir!`

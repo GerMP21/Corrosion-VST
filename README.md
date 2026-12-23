@@ -197,7 +197,7 @@ A kit is saved with presets and with your DAW project. Loading a pad moves every
 ├── src/
 │   ├── lib.rs             Plugin trait impls, MIDI routing (incl. CCs), note setup,
 │   │                      macros, note modes, state migration, drive/output smoothers
-│   ├── params.rs          130+ host parameters (ExciterType×16, Object×9,
+│   ├── params.rs, params/ 150 host parameters (ExciterType×16, Object×9,
 │   │                      QualityMode×4, PlayMode×3, character×14, macros×4 …)
 │   ├── kit/               Kit mode: pads, the lock-free pad table, persistence
 │   ├── gui_notes.rs       Editor notes to the audio thread (lock-free ring)
@@ -312,7 +312,7 @@ Active design and implementation references:
 
 ## Roadmap
 
-From `docs/BACKLOG.md`, which has the details and acceptance checks for each item. That includes the open findings of the 2026-11-14 code review (`FABLE-CODE-REVIEW-2026-11-14.md`), which has the measurements, file references and suggested fixes.
+From `docs/BACKLOG.md`, which has the details and acceptance checks for each item. The findings of the 2026-11-14 code review (`FABLE-CODE-REVIEW-2026-11-14.md`) are all fixed or decided.
 
 **Planned features:**
 
@@ -322,10 +322,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 **Sound and behaviour:**
 
 - **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
-
-**From the 2026-11-14 code review:**
-
-- **Code health** (O6): split the largest files.
 
 **Deferred features:**
 

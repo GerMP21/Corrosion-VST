@@ -36,10 +36,7 @@ Each item notes the relevant file(s) and an acceptance check.
 IDs are the review's (`FABLE-CODE-REVIEW-2026-11-14.md`). When one is fixed,
 mark it FIXED there and remove it here.
 
-- [ ] **[CHORE] O6. Split the largest files.** `editor.rs`, `voice/mod.rs`,
-  `lib.rs`, `params.rs` and `core.rs` are 2 700–6 900 lines; move test modules
-  to sibling files and split the editor by panel. *Accept:* no behaviour
-  change, render hashes unchanged.
+All of its findings are fixed or decided.
 
 ## Found while writing the Internals wiki (2026-11-19)
 

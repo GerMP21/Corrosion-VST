@@ -243,7 +243,10 @@ The character parameters reach the object's generator through `CharacterParams` 
 
 ## Source files
 
-- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): `CorrosionParams`, the 149 constructors, the enums, `SYNC_DIVISIONS`, `UI_SCALE_CHOICES` and the display tests.
+- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): `CorrosionParams` and its defaults.
+- [`src/params/constructors.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/constructors.rs): one constructor per parameter, `UI_SCALE_CHOICES`, the display text.
+- [`src/params/enums.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/enums.rs): `ExciterType`, `Object`, `PlayMode`, `QualityMode`, `SYNC_DIVISIONS`, and the constructors of the parameters that show names, factors or units.
+- [`src/params/tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/tests.rs): the display tests.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): where parameters are read (`note_setup`, `begin_block`, `apply_post_chain_params`) and the macro biases.
 - [`src/presets/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/mod.rs): `Preset::into_params` and `PresetParameters::apply_to`, which build parameters with the same constructors.
 - [`web/guide/src/data/parameters.json`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/guide/src/data/parameters.json): the exported table of every parameter's range, default and help.

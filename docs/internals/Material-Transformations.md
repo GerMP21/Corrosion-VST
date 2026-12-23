@@ -189,7 +189,7 @@ Each transform protects the first mode by construction:
 | Sludge | same factor on every mode, so the lowest stays lowest |
 | Damage | saturating amount; first-mode detunes ≤ 1.2 % / 2.9 %; decay ≥ 0.74× |
 
-The tests in `src/voice/mod.rs` (`material_transform_tests`) sweep each control on all nine objects with a HandStrike C4 at velocity 100 and fail if a render goes silent, its lowest mode moves more than a semitone, or its 2 s RMS falls more than 6 dB below the control at 0:
+The tests in `src/voice/material_transform_tests.rs` sweep each control on all nine objects with a HandStrike C4 at velocity 100 and fail if a render goes silent, its lowest mode moves more than a semitone, or its 2 s RMS falls more than 6 dB below the control at 0:
 
 - `rust_never_silences_or_loses_the_fundamental` (Rust 1–5)
 - `rust_shortens_high_modes_more`
@@ -207,6 +207,7 @@ Older checks render the legacy table path: `rust_*` and `damage_*` in `src/dsp/t
 - [`src/dsp/transforms.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/transforms.rs): the bounded control types `SizeScale`, `RustAmount`, `DamageAmount`, `ThicknessAmount`, `HeatAmount` and `SludgeAmount`.
 - [`src/dsp/profile.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/profile.rs): the transforms themselves, as `ModalModeSpec` methods (`corroded`, `thickened`, `heated`, `sludge_loaded`, `damaged`).
 - [`src/dsp/resonators/core.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core.rs): the order they run in (`transform_algorithm_modes_into`) and Heat's warble (`HEAT_WANDER_DEPTH`, `heat_wander_factor`).
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the Damage rattle and the transform sweep tests.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the Damage rattle.
+- [`src/voice/material_transform_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/material_transform_tests.rs): the transform sweep tests.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): the macro offsets on Size, Rust and Damage (`resolve_macro_bias`).
 - [`tests/damage_rattle.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/damage_rattle.rs): the rattle tests.

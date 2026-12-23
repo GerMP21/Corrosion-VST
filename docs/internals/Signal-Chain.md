@@ -206,7 +206,9 @@ At 0.5 every bias is exactly neutral (`neutral_macros_produce_neutral_bias`). Th
 ## Source files
 
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `process_block`, `begin_block`, `render_frame_unlimited`, `limit_frame`, the master drive, the macro biases, the panic fade.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `Voice::process_sample_stereo`, `process_sample` and the `render_frame` they share, the force envelopes, the governor, the expression gain.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): `Voice::process_sample_stereo`, `process_sample` and the `render_frame` they share, and the governor.
+- [`src/voice/envelope.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/envelope.rs): the force envelopes.
+- [`src/voice/expression.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/expression.rs): the expression gain.
 - [`src/voice/manager.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/manager.rs): the voice sum.
 - [`src/dsp/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/mod.rs): the DSP module's re-exports (`PostProcessingChain`, `StereoDcBlocker`, `LookaheadLimiter`, `LOOKAHEAD_LIMITER_SAMPLES`, the exciters and resonators).
 - [`src/dsp/post_processing/post_chain.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/post_chain.rs): the post chain's stage order and body mix.

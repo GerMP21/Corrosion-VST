@@ -49,7 +49,7 @@ Why two workspaces: a `[patch]` applies to a whole workspace. Keeping the patche
 | `rfd` 0.18 (optional) | Native file dialogs for preset Import and Export. `xdg-portal` on Linux, so the bundle links no GTK. |
 | `clap` 4 | Argument parsing for the binaries in `src/bin/`. |
 | `serde`, `serde_json` | Presets, kits and the guide data. |
-| `include_dir` 0.7 | Embeds `presets/factory/` into the editor (`src/gui/editor.rs`). |
+| `include_dir` 0.7 | Embeds `presets/factory/` into the editor (`src/gui/editor/browser.rs`). |
 
 **Features:**
 
@@ -106,8 +106,8 @@ All five are thin command-line wrappers around library code, so tests can call t
 | Path | Contents | Wiki page |
 |---|---|---|
 | `src/lib.rs` | Plugin struct, `process_block`, MIDI and CC routing, macros, master drive, host-state migrations, exports | [Plugin Lifecycle](Plugin-Lifecycle), [Signal Chain](Signal-Chain) |
-| `src/params.rs` | `CorrosionParams` (150 parameters), one constructor per parameter, `ExciterType`, `Object`, `PlayMode`, `QualityMode` | [Parameters](Parameters) |
-| `src/voice/` | `Voice` (one note) and `VoiceManager` (16-voice pool) | [Voices and Polyphony](Voices-and-Polyphony), [Note Expression](Note-Expression) |
+| `src/params.rs`, `src/params/` | `CorrosionParams` (150 parameters); `constructors.rs` (one constructor per parameter) and `enums.rs` (`ExciterType`, `Object`, `PlayMode`, `QualityMode` and the parameters shown as names or units) | [Parameters](Parameters) |
+| `src/voice/` | `Voice` (one note: `mod.rs` holds its state and note-on, `envelope.rs` the force envelopes, `expression.rs` bend, pressure and choke, `render.rs` the per-sample pipeline) and `VoiceManager` (16-voice pool) | [Voices and Polyphony](Voices-and-Polyphony), [Note Expression](Note-Expression) |
 | `src/kit/` | Kit mode's pads and the lock-free `KitTable` | [Kit Mode](Kit-Mode) |
 | `src/gui_notes.rs` | Editor keyboard to audio thread: a lock-free note ring | [Plugin Lifecycle](Plugin-Lifecycle) |
 | `src/dsp/` | Everything that makes sound: exciters, resonators, profiles, envelopes, the interaction bus, transforms, the post chain, utilities | [Modal Resonator](Modal-Resonator), [Exciters](Exciters), [Post Chain](Post-Chain) and the other Engine and Post chain pages |
@@ -118,6 +118,9 @@ All five are thin command-line wrappers around library code, so tests can call t
 | `src/randomizer/` | Patch randomizer | [Randomizer](Randomizer) |
 | `src/web/` | Browser host (`web-host` / `web-gui` only) | [Web App](Web-App) |
 | `src/bin/` | The five binaries above | this page |
+| `src/tests/` | The unit tests of `src/lib.rs`, one file per module | [Testing](Testing) |
+
+A module's root file keeps its name when it is split (`src/params.rs`, `src/gui/editor.rs`), and its parts sit in the directory beside it. `src/dsp/resonators/core.rs` is long on purpose: the per-sample mode loop stays in one file, because moving hot functions between modules can change how the compiler places and inlines them.
 
 ## Top-level directories
 

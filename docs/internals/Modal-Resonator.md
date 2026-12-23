@@ -183,7 +183,7 @@ The generator is asked for `round(base × scale)` modes, where `base` is the obj
 | High | 1.5 |
 | Render | 2.0 |
 
-The scale is captured at note-on; a held note keeps its bank when the quality changes, in either direction, until it ends. That is deliberate: thinning a ringing note's bank on a downward switch would relieve the CPU at once, but it changes the timbre of objects whose energy sits in their upper modes (Chain loses 2–4 dB), and new modes can't join a ringing note without an attack of their own. `held_notes_keep_their_mode_count_on_a_quality_change` (in `src/lib.rs`) checks both directions. Two objects don't follow the multiplier fully (see [Objects](Objects)): Industrial Cog always builds 6 split pairs (12 modes) at Eco through Render, and Pipe's decay formula leaves at most 9 soundable modes, so its High and Render banks are the same size.
+The scale is captured at note-on; a held note keeps its bank when the quality changes, in either direction, until it ends. That is deliberate: thinning a ringing note's bank on a downward switch would relieve the CPU at once, but it changes the timbre of objects whose energy sits in their upper modes (Chain loses 2–4 dB), and new modes can't join a ringing note without an attack of their own. `held_notes_keep_their_mode_count_on_a_quality_change` (in `src/tests/quality_and_held_notes_tests.rs`) checks both directions. Two objects don't follow the multiplier fully (see [Objects](Objects)): Industrial Cog always builds 6 split pairs (12 modes) at Eco through Render, and Pipe's decay formula leaves at most 9 soundable modes, so its High and Render banks are the same size.
 
 ### `rebuild_in_place`
 
@@ -285,7 +285,7 @@ Measured cost (median of 5 within-run ratios, `scripts/bench_ratios.py`): a held
 Pipe scale=1 damage=0 modes=6 0x447e9824ddc65b36
 ```
 
-- **Regenerate it only for an intended sound change:** `CORROSION_UPDATE_GOLDEN=1 cargo test mode_banks_match_golden`, then add the reason to the doc comment above the test in `src/dsp/resonators/core.rs` (it lists every past re-capture).
+- **Regenerate it only for an intended sound change:** `CORROSION_UPDATE_GOLDEN=1 cargo test mode_banks_match_golden`, then add the reason to the doc comment above the test in `src/dsp/resonators/core_tests.rs` (it lists every past re-capture).
 - The hashes come from the platform's libm (`sin`, `exp`, `powf`). gnu and musl agree; macOS rounds differently, so the test is ignored off Linux.
 - A changed mode count with an unchanged frequency formula usually means the prune or `MAX_MODES` moved.
 

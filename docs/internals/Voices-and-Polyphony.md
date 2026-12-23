@@ -129,5 +129,8 @@ Each `Voice` contains one instance of all 16 exciters plus a `ModalResonator` pr
 ## Source files
 
 - [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `Voice`, `VoiceControls`, note-on, `note_off`, `reset`, tail tracking, the constants `TAIL_ENERGY_THRESHOLD`, `TAIL_DEACTIVATE_FRAMES`, `PEAK_DECAY`.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the per-sample pipeline: `process_exciter`, the governor, the rattle, `render_frame`.
+- [`src/voice/envelope.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/envelope.rs): the force envelopes.
+- [`src/voice/expression.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/expression.rs): bend, tuning, address, choke, pressure and the mod wheel.
 - [`src/voice/manager.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/manager.rs): `VoiceManager`, `start_voice`, `steal_index`, the pedal, `silence`, `reset` and the voice mix.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `note_setup`, `handle_note_event`, the CC routing and the panic fade.

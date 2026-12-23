@@ -2,7 +2,7 @@
 
 Besides note-on and note-off, a host can shape a note while it plays: channel pitch bend, channel and per-note pressure, the mod wheel, per-note tuning (CLAP and VST3 note expressions, MPE-style hosts) and a choke that silences one note. This page explains how Corrosion finds the voice an event is meant for, and what each kind of expression does to it.
 
-The code is in `VoiceManager` (`src/voice/manager.rs`), the voice's expression fields (`src/voice/mod.rs`) and the event routing in `handle_note_event` (`src/lib.rs`).
+The code is in `VoiceManager` (`src/voice/manager.rs`), the voice's expression (`src/voice/expression.rs`) and the event routing in `handle_note_event` (`src/lib.rs`).
 
 ## Addressing a voice
 
@@ -80,7 +80,7 @@ factor = 2^(clamp(bend + tuning, −24, +24) / 12)
 
 The bank is never rebuilt by a bend: the modes a note started with are the modes it keeps. A `PolyTuning` with a non-finite value is ignored. Tuning resets to 0 at each note-on; the bend does not (it is the channel's).
 
-Tests: `tuning_retunes_only_the_addressed_note`, `tuning_adds_to_the_channel_bend`, `tuning_by_id_moves_one_of_two_same_key_notes` in `src/lib.rs`.
+Tests: `tuning_retunes_only_the_addressed_note`, `tuning_adds_to_the_channel_bend`, `tuning_by_id_moves_one_of_two_same_key_notes` in `src/tests/note_expression_tests.rs`.
 
 ## Pressure and mod wheel
 
@@ -116,6 +116,8 @@ Tests: `choke_fades_within_two_ms_and_frees_the_voice`, `choke_without_matching_
 ## Source files
 
 - [`src/voice/manager.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/manager.rs): `NoteAddress`, `voice_with_id`, `note_off_addressed`, `for_addressed_voices`, `set_note_tuning`, `choke`, `set_poly_pressure_addressed`, the channel expression setters.
-- [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `handle_note_event`, the bend conversion, and `note_expression_tests`.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `apply_pitch`, `pitch_bend_semitones_to_factor`, `expression_gain`, `choke` and `choke_gain`.
+- [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `handle_note_event` and the bend conversion.
+- [`src/tests/note_expression_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/tests/note_expression_tests.rs): the addressing, tuning and choke tests.
+- [`src/voice/expression.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/expression.rs): `apply_pitch`, `expression_gain`, `choke`, `choke_gain`, pressure and the mod wheel.
+- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `pitch_bend_semitones_to_factor` and the expression fields.
 - [`src/dsp/resonators/core.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core.rs): `set_pitch_bend_factor`, the retune.

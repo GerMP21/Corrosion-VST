@@ -24,7 +24,7 @@ The methods are the same by convention, not by type:
 
 ### The 16 models
 
-`ExciterType` (in `src/params.rs`) maps the host integer to a model and the model to its family. The host parameter `exciter` is an `IntParam` with range 1–16; the editor's menu lists the models in another order (Hand Strike first, Bow eighth), but the stored value is always the ID below.
+`ExciterType` (in `src/params/enums.rs`) maps the host integer to a model and the model to its family. The host parameter `exciter` is an `IntParam` with range 1–16; the editor's menu lists the models in another order (Hand Strike first, Bow eighth), but the stored value is always the ID below.
 
 | ID | Model (`ExciterType`) | Struct | Family | What `process_sample` reads | Drive level |
 |---|---|---|---|---|---|
@@ -77,7 +77,7 @@ flowchart TD
     N --> O["update_governor"]
 ```
 
-The same steps, in order (`Voice::process_exciter` and `Voice::process_sample` in `src/voice/mod.rs`):
+The same steps, in order (`Voice::process_exciter` and `Voice::process_sample` in `src/voice/render.rs`):
 
 1. **Pressure smoothing.** `pressure_gain` moves toward `pressure_target` with a 10 ms one-pole (`PRESSURE_SMOOTHING_S`). At rest the step adds exactly zero, so a constant Pressure stays bit-exact.
 2. **Idle check.** If the key is up and the family's envelope is idle (`OneShotEnvelopePhase::Idle`, `AdsrPhase::Idle`, `!MSEG::is_active()`), the force is 0 and the exciter is not called. This is the only way the voice stops calling a model; a model can also go quiet by itself (a mallet that has left, a brush out of impulses), through its own `active` flag.
@@ -228,8 +228,9 @@ Every voice, idle ones included, is rated for the host rate before it plays (`Vo
 
 - [`src/dsp/exciters/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/mod.rs): the exciter registry: one module per model and the re-exports.
 - [`src/dsp/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/mod.rs): the `dsp` module root that re-exports the exciter structs, `ContactPrediction` and the envelope types to the voice.
-- [`src/params.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params.rs): `ExciterType`, `ExciterFamily`, the Hand Strike fallback and the `exciter` host parameter.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the dispatch, `EXCITER_DRIVE_LEVEL`, the drive governor, the global controls, seeding and releases.
+- [`src/params/enums.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/params/enums.rs): `ExciterType`, `ExciterFamily`, the Hand Strike fallback and the `exciter` host parameter.
+- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): one of each exciter per voice, `EXCITER_DRIVE_LEVEL`, the global controls, seeding and releases.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the dispatch (`process_exciter`) and the drive governor.
 - [`src/dsp/utils/noise.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/noise.rs): `Noise`, `note_seed` and `salted`.
 - [`src/dsp/utils/rate.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/rate.rs): the 48 kHz conversions and `EventSplitter`.
 - [`src/dsp/exciters/event_timing_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/event_timing_tests.rs): the sub-sample event tests at 44.1, 48 and 96 kHz.

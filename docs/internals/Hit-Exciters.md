@@ -228,4 +228,7 @@ Global Speed divides Drop Envelope Spread and Roughness multiplies Internal Ratt
 - [`src/dsp/exciters/wire_brush.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/wire_brush.rs): `WireBrush`, the Poisson impulse cloud.
 - [`src/dsp/exciters/metal_pipe.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/metal_pipe.rs): `MetalPipe`, the Hertzian contact with its own three modes, and `PIPE_SCALE`.
 - [`src/dsp/exciters/metal_chain.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/metal_chain.rs): `MetalChain`, falling links and the rattle high-pass.
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the Hit AR envelope, the dispatch, and the tests `strikes_come_to_rest` and `contact_control_tests`.
+- [`src/voice/envelope.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/envelope.rs): the Hit AR envelope.
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the dispatch.
+- [`src/voice/tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/tests.rs): `strikes_come_to_rest`.
+- [`src/voice/contact_control_tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/contact_control_tests.rs): what each contact control must change.

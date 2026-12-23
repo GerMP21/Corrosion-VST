@@ -84,7 +84,7 @@ A DAW project stores the plugin's state as parameter values by ID plus persisted
 | `migrate_host_position_wander` | no persisted `position-wander-full-range` field (and the state isn't empty) | `position_wander` and the kit pads' values doubled (`min(2v, 1)`): Pos Wander's depth is now half its value, so this keeps the old depth exactly. The field is always saved as `true`. |
 | `migrate_host_gesture_modifiers` | no persisted `gesture-modifiers-all-families` field (and the state isn't empty) | when the state's exciter (or a kit pad's) is a Hit or Specialty model, the six Gesture Modifiers set to their neutral values (`presets::NEUTRAL_GESTURE_MODIFIERS`): they did nothing there before, and the neutral values keep the old envelopes bit for bit. Friction state is untouched. The field is always saved as `true`. |
 
-Each migration is a no-op on state that already has its field, so it is safe to run on every restore. `host_state_tests` in `src/lib.rs` cover each one in both directions.
+Each migration is a no-op on state that already has its field, so it is safe to run on every restore. The tests in `src/tests/host_state_tests.rs` cover each one in both directions.
 
 **Trap:** host automation recorded against an old meaning can't be migrated, because it never passes through `filter_state`. A change of meaning is BREAKING for automation, and must be called out as such. A new migration for a changed parameter needs both paths: `migrate_preset_json` for preset files ([Presets and Migrations](Presets-and-Migrations)) and a `migrate_host_*` function here.
 
@@ -170,7 +170,7 @@ Step by step:
 | `MidiCC` 121 | Reset All Controllers: pedal up, mod wheel, pitch bend and channel pressure to 0. |
 | anything else | Ignored, including other CCs and the other CLAP note expressions (volume, pan, vibrato, brightness, expression). |
 
-The voice-side details (addressing rules, stealing, the pedal and the panic) are on [Voices and Polyphony](Voices-and-Polyphony) and [Note Expression](Note-Expression). `midi_control_tests` in `src/lib.rs` covers the CCs, including `controller_messages_are_alloc_free`.
+The voice-side details (addressing rules, stealing, the pedal and the panic) are on [Voices and Polyphony](Voices-and-Polyphony) and [Note Expression](Note-Expression). `src/tests/midi_control_tests.rs` covers the CCs, including `controller_messages_are_alloc_free`.
 
 ## The editor's note path
 
@@ -211,7 +211,7 @@ The same path as a list:
 - **`EditorNoteState`** (audio side, a `Copy` value inside `Corrosion`) mirrors which notes the editor turned on. `drain` updates that mask for each event and passes the event on; if `release_all` was set, it then sends a note-off for every note in the mask and clears it. Host notes are not in the mask, so a release-all leaves them alone.
 - **`handle_editor_notes`** turns each event into a `NoteEvent` on channel 0 with no voice ID and timing 0, and calls `handle_note_event`. Editor notes therefore play at the block's first sample, after `begin_block` and before the host's events of that block.
 
-**Trap:** an editor note-off is a plain-MIDI note-off (key and channel 0), so it releases the oldest held voice on that key and channel. If a host note on channel 0 started earlier on the same key, that one is released first. `editor_note_drain_is_alloc_free` (in `tests/no_alloc.rs`) covers the drain's real-time safety; `editor_keyboard_tests` in `src/lib.rs` covers ordering and release-all.
+**Trap:** an editor note-off is a plain-MIDI note-off (key and channel 0), so it releases the oldest held voice on that key and channel. If a host note on channel 0 started earlier on the same key, that one is released first. `editor_note_drain_is_alloc_free` (in `tests/no_alloc.rs`) covers the drain's real-time safety; `src/tests/editor_keyboard_tests.rs` covers ordering and release-all.
 
 ## The editor
 

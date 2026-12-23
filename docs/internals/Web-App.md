@@ -217,7 +217,7 @@ Measured when the app was built (numbers in its design document): wasm runs 1.3â
 | `web/scripts/smoke.cjs` | Headless Chromium (Playwright): the editor starts, audio starts, a strip key and a computer key sound, a preset chosen in the editor reaches the engine, the page (not the editor) scrolls, no console error. |
 | `web/scripts/dpr.cjs` | Headless Chromium at device pixel ratios 1, 1.5 and 2 in a 1600 Ã— 1000 window: the canvas is at least as tall as the editor's content, as tall as at ratio 1 (within 2 CSS px), steady over three reads, and its drawing buffer is its CSS size times the ratio (within 1 px). Names the ratio and both numbers when it fails. |
 | `web/scripts/features.cjs` | Session autosave and restore, saving a preset into IndexedDB, opening a preset file, downloading the sound, MIDI reaching the engine, the BPM field, the load meter. |
-| `src/gui/editor.rs` | `web_page_fills_the_width`, `web_page_body_height_is_independent_of_the_canvas` (GUI lane). |
+| `src/gui/editor/tests.rs` | `web_page_fills_the_width`, `web_page_body_height_is_independent_of_the_canvas` (GUI lane). |
 
 CI's `web` job runs fmt, clippy (native and `wasm32`), `cargo test -p corrosion-web-engine`, the full deploy build, then `site.cjs`, `smoke.cjs`, `dpr.cjs` and `features.cjs` against `web/dist` served by `serve.cjs` (see [CI and Releases](CI-and-Releases)).
 

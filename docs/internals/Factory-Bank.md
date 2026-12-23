@@ -79,7 +79,7 @@ One preset per exciter (1–16) × object (0–8) pair, drawn from a determinist
 - **What is fixed.** `EXPERIMENTAL_FIXED_IDS`, each with its reason: `output` (set by levelling), `quality_mode` (Normal), `limiter_mode` (Hard), `analog_ceiling` (default, so levels compare), `release_snap` (1, or 0 for the pairs in `RELEASE_EASED`, whose released note would jump), `ui_scale` (an editor preference).
 - **Play mode.** The continuous exciters (`CONTINUOUS_EXCITERS`: 1, 10, 11, 12, 13, 14, 16, that is Bow, Heavy Grinding, Corrugated Drag, Tension Rise, Pneumatic Jet, Electromagnetic Hum, Particle Rain) play in Drone mode when the seed's first draw is under 0.5; everything else is Tonal.
 - **Writing values.** The generator serializes `base(name)` to JSON, writes each drawn value under its parameter ID (top level or `extra`, integers as integers), and parses the result with `Preset::from_json_str`, which clamps and sanitizes exactly as loading a file does.
-- **Slot lists mirror the editor.** `exciter_slot_ids` and `object_character_ids` repeat the editor panels' controls (the generator can't depend on the GUI). The GUI-lane test `experimental_generator_varies_what_the_panels_show` in `src/gui/editor.rs` keeps the two equal.
+- **Slot lists mirror the editor.** `exciter_slot_ids` and `object_character_ids` repeat the editor panels' controls (the generator can't depend on the GUI). The GUI-lane test `experimental_generator_varies_what_the_panels_show` in `src/gui/editor/tests.rs` keeps the two equal.
 
 ## Levelling (`mod.rs`)
 
@@ -178,7 +178,7 @@ They live in `src/presets/factory/tests.rs` (module `presets::factory::tests`) a
 | `the_drums_folder_holds_ten_kits`, `every_drum_pad_meets_the_quality_floor`, `drum_kits_have_drum_character` | the kits |
 | `level_stability_*`, `the_felt_mallet_tank_in_the_bank_is_stable` | the stability measure |
 
-Ignored tables, run with `-- --ignored --nocapture`: `curated_measurements_table` (per-preset Output, RMS, centroid, decay and character values), `drum_pad_measurements_table`, `print_velocity_sweep`, `print_experimental_level_instability`. In `src/lib.rs`, the ignored `preset_levels_are_sane` renders every non-kit factory file at full velocity and checks limiter hits and distance from the median.
+Ignored tables, run with `-- --ignored --nocapture`: `curated_measurements_table` (per-preset Output, RMS, centroid, decay and character values), `drum_pad_measurements_table`, `print_velocity_sweep`, `print_experimental_level_instability`. In `src/tests/c5_measurements.rs`, the ignored `preset_levels_are_sane` renders every non-kit factory file at full velocity and checks limiter hits and distance from the median.
 
 ## Changing a preset
 

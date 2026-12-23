@@ -132,7 +132,7 @@ A branch that almost never runs still costs time if the compiler inlines its bod
 
 ### Numerical hygiene
 
-- **Denormals.** nih-plug's `process_wrapper` turns on the CPU's flush-to-zero flag for the duration of each `process()` call. Each voice also adds and subtracts `DENORMAL_FLUSH` (10⁻²⁰) on its output (`src/voice/mod.rs`).
+- **Denormals.** nih-plug's `process_wrapper` turns on the CPU's flush-to-zero flag for the duration of each `process()` call. Each voice also adds and subtracts `DENORMAL_FLUSH` (10⁻²⁰) on its output (`src/voice/render.rs`).
 - **Non-finite values.** Each voice replaces a non-finite resonator sample, or one below 10⁻³⁰, with zero before the rest of the voice (rattle, high-pass boost, clamp to ±1) sees it, so one unstable voice can't poison the mix. Voice stealing sorts a non-finite `peak_hold` as the quietest voice (`comparable_peak_hold`, `src/voice/manager.rs`), so a corrupted voice is reclaimed instead of panicking a comparison.
 
 ## The checking allocator
@@ -177,7 +177,7 @@ Each test sets up outside the checked zone (building a `VoiceManager` allocates)
 
 `the_checker_is_armed` is the test that makes the others mean something: without it, a build where the allocator isn't installed passes every test. On Windows it is skipped unless `CORROSION_EXPECT_ALLOC_CHECKER` is set, which CI's Windows step does.
 
-Two unit tests in `src/lib.rs` cover the plugin's own block path in a checked zone: `controller_messages_are_alloc_free` renders `process_block` through the sustain pedal, All Notes Off, All Sound Off and Reset All Controllers, and `plugin_reset_with_sounding_space_is_alloc_free_and_silent` resets two legacy presets while their notes ring through Echo and Spring, and requires exact silence afterwards. Unit tests elsewhere use the same allocator (it is installed in every test binary on Linux and macOS).
+Two unit tests in `src/tests/` cover the plugin's own block path in a checked zone: `controller_messages_are_alloc_free` renders `process_block` through the sustain pedal, All Notes Off, All Sound Off and Reset All Controllers, and `plugin_reset_with_sounding_space_is_alloc_free_and_silent` resets two legacy presets while their notes ring through Echo and Spring, and requires exact silence afterwards. Unit tests elsewhere use the same allocator (it is installed in every test binary on Linux and macOS).
 
 Run them:
 
@@ -221,7 +221,8 @@ The red dot on the editor's brickwall panel shows how hard the diode clipper wor
 - [`Cargo.toml`](https://github.com/GerMP21/Corrosion-VST/blob/main/Cargo.toml): where `assert_process_allocs` is turned on per target, and the `assert_no_alloc` dev-dependency
 - [`src/dsp/resonators/core.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/resonators/core.rs): `MAX_MODES`, `rebuild_in_place`, `SecondOrderMode`, `RetuneCache`, `ensure_rate`, `apply_dynamics`
 - [`src/voice/manager.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/manager.rs): the fixed 16-voice array and NaN-safe stealing
-- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): the voice's output guards and the cold choke path
+- [`src/voice/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/render.rs): the voice's output guards
+- [`src/voice/expression.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/expression.rs): the cold choke path
 - [`src/dsp/post_processing/space.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/space.rs): `MAX_SAMPLE_RATE` and the Space delay buffers
 - [`src/dsp/post_processing/hrtf_spread.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/hrtf_spread.rs): the spread's fixed delay buffer
 - [`src/gui_notes.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui_notes.rs): the editor note ring and the held-note mask

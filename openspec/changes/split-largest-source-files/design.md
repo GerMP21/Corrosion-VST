@@ -78,4 +78,47 @@ None.
 
 ## Measurements
 
-To fill in: the line counts after the split, the `--list` diffs (empty), the render-hash comparison, and the benchmark medians with output hashes.
+Base: `0a2bf69`, 2026-12-23, gnu.
+
+**Lines.**
+
+| Root | Before | After | Children (tests apart) |
+|---|---|---|---|
+| `src/gui/editor.rs` | 6 982 | 1002 | `browser.rs` 624, `exciter_column.rs` 457, `header.rs` 362, `keyboard.rs` 540, `processing_column.rs` 476, `resonator_column.rs` 239, `widgets.rs` 792 |
+| `src/voice/mod.rs` | 6 114 | 1446 | `envelope.rs` 422, `expression.rs` 122, `render.rs` 452 |
+| `src/lib.rs` | 5 576 | 1873 | tests only |
+| `src/params.rs` | 3 200 | 1091 | `constructors.rs` 1284, `enums.rs` 694 |
+| `src/dsp/resonators/core.rs` | 2 657 | 1808 | tests only |
+
+**Same tests.** The sorted `--list` of both lanes is identical (730 and 725 entries), but for the line number in one doctest's name (`voice::midi_to_hz`).
+
+**Same code.** Comparing the words of each root before with its files after: nothing lost, no comment lost; added are `mod`, `use`, `#[path]`, module docs and `pub(super)`.
+
+**Same sound.** 73 printed hash lines identical: the 224 render-path hashes and the 16 exciters'. The factory bank's disk test passes.
+
+**Same speed.** Base and change interleaved, medians of 5 within-pair ratios:
+
+| Benchmark | Ratio |
+|---|---|
+| single_voice | 0.988 |
+| sixteen_voices | 0.840 (0.990 re-measured, 9 pairs) |
+| sixteen_voices_wander | 1.067 (1.003 re-measured, 9 pairs) |
+| sixteen_voices_render | 1.037 (1.022 re-measured, 16 pairs) |
+| sixteen_voices_bent | 0.922 |
+| sixteen_voices_cable_dynamics | 0.963 |
+| sixteen_voices_cable_static | 1.011 |
+| post_processing_chain | 0.980 |
+| plugin_output_path_sixteen_voices | 0.804 |
+| plugin_output_path_sixteen_voices_render | 0.797 |
+
+The container was noisy during this run (one binary's own times spread from 16 to 49 ms), so the low ratios aren't a gain, and `wander`'s 1.067 went away when measured alone. No `#[inline]` was needed.
+
+**Web.** `web/scripts/build.sh` builds the engine, the editor, the site and the Wiki.
+
+### As built
+
+- The plan's table was from 2026-11-28; the code had gained test modules since. `lib.rs` had 16 (`src/tests/`), `voice/mod.rs` 9.
+- `voice::default_patch_measurements` is in `src/voice/default_patch_tests.rs`, so the wiki check sees it as a test file.
+- `SnapEase` and `EnvShape` went to `envelope.rs`; `Frame` to `render.rs`.
+- `params/enums.rs` also holds the constructors that sat between the enums (Output, Sync, the exciter factors, …), as the plan's line range did.
+- One commit per root for the tests and one for each code split.

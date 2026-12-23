@@ -208,13 +208,19 @@ generic over `ModeSum`; each compiles to its own loop
 ```text
 src/
   lib.rs              Plugin trait impls, MIDI routing, apply_drive, output limiter,
-                      per-sample post-chain parameter updates
-  params.rs           150 host parameters, one constructor each (`<id>_param`);
-                      ExciterType (16), Object (9), QualityMode (Eco/Normal/High/Render),
-                      14 per-object character params; `filter_state` migrations
+                      per-sample post-chain parameter updates; `filter_state` migrations
+  tests/              Unit tests of lib.rs, one file per module
+  params.rs           CorrosionParams: 150 host parameters
+  params/
+    constructors.rs   One constructor per parameter (`<id>_param`)
+    enums.rs          ExciterType (16), Object (9), QualityMode (Eco/Normal/High/Render),
+                      PlayMode, and the parameters shown as names, factors or units
   voice/
     mod.rs            Voice: 16 exciter slots + ModalResonator + 3 envelope models,
                       VoiceControls snapshot, midi_to_hz, tail/rendering lifecycle
+    envelope.rs       Force envelopes (AD, ADSR, MSEG wiring), EnvShape, SnapEase
+    expression.rs     Bend, tuning, address, choke, pressure, mod wheel
+    render.rs         Per-sample pipeline: exciter dispatch, governor, rattle, render_frame
     manager.rs        VoiceManager: 16-voice pool, tiered stealing (tails → held ≥100 ms → oldest), idle gating
   dsp/
     mod.rs            Re-exports
@@ -256,7 +262,9 @@ src/
                       Corrosion Icons, a 5-glyph TrueType font built in code for
                       the triangles egui draws as text (the submenu arrow ⏵);
                       `UI_EM_SCALE`; files and licenses in assets/fonts/
-    editor.rs         egui editor: knobs/faders, UI scale (50–150 % in 5 % steps, `UI_SCALE_CHOICES`; the original five keep indices 0–4, the added steps are 5–20; default 75%: 810×630,
+    editor/           The editor's parts: widgets, header, browser, exciter_column,
+                      resonator_column, processing_column, keyboard, tests
+    editor.rs         egui editor: window, layout, UI scale (50–150 % in 5 % steps, `UI_SCALE_CHOICES`; the original five keep indices 0–4, the added steps are 5–20; default 75%: 810×630,
                       of which 54 are the keyboard strip;
                       a change asks the host to resize; the layout never exceeds the
                       window's width), quality,
@@ -1031,7 +1039,8 @@ Brightness, Brush / Spring Wire Stiffness, Onset Time / Onset Level
 (`m01-m04-m05-clarify-parameters`).
 
 **One constructor per parameter** (`m10-m18-tidy-dead-code-and-docs`, M15):
-each parameter is built by a `params.rs` function taking its value
+each parameter is built by a function in `params/constructors.rs` or `params/enums.rs`,
+taking its value
 (`<id>_param(value)`, e.g. `ui_scale_param`, `filter_cutoff_param`, plus the
 older shared builders such as `exciter_param` and `output_param`), which sets
 its name, range, clamp and formatters. `CorrosionParams::default()` calls it
@@ -1233,7 +1242,7 @@ and the Linux bundle/validator flow uses `x86_64-unknown-linux-gnu`.
 
 | Feature | Status | Evidence |
 |---|---|---|
-| Quality modes (Eco/Normal/High/Render) | Implemented | `params.rs` `QualityMode`, `post_chain.rs` `set_quality_mode`, `lib.rs` mapping |
+| Quality modes (Eco/Normal/High/Render) | Implemented | `params/enums.rs` `QualityMode`, `post_chain.rs` `set_quality_mode`, `lib.rs` mapping |
 | Configurable oversampling 1/4/8/16 | Implemented | `oversampled_clipper.rs` + `half_band.rs`: half-band IIR up/down (`m06-m09-smooth-starvation-and-oversample-clipper`) |
 | Idle rendering optimization | Implemented | `Voice::rendering` flag + `is_rendering()` gating in `manager.rs` |
 | Aliasing measurement | Implemented (DFT proxy) | `offline/mod.rs::analyze_post_chain_aliasing`, `render --suite aliasing` |
