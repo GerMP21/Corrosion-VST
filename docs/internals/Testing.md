@@ -114,7 +114,6 @@ cargo test --no-default-features <name> -- --ignored --nocapture
 | `print_voice_mix_dc`, `print_factory_output_dc`, `print_diode_dc_stage_level_change` | `src/tests/voice_mix_dc_tests.rs` | DC on the voice mix and at the output, and what the diode stage's DC removal moves |
 | `print_exciter_overdrive`, `print_48k_exciter_render_hashes`, `print_seed_averaged_rate_levels`, `print_jet_default_notes` | `src/voice/tests.rs` | Per-exciter overdrive, render hashes, level against sample rate |
 | `curated_measurements_table`, `drum_pad_measurements_table`, `print_velocity_sweep`, `print_experimental_level_instability` | `src/presets/factory/tests.rs` | The bank's per-preset measurements |
-| `relevel_named_presets`, `redraw_named_preset` | `src/presets/factory/tests.rs` | Tools for the bank's maintainer, not measurements |
 | `print_unsoundable_mode_counts` | `src/dsp/resonators/core_tests.rs` | How many modes pruning drops |
 | `print_headroom_sweep`, `print_clipper_measurements` | `src/offline/mod.rs` | The clipper's headroom, gain, lag and alias ratio per quality mode |
 | `print_editor_content_height` | `src/gui/editor/tests.rs` | The editor's content height (GUI lane) |

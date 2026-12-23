@@ -298,6 +298,7 @@ src/
       drums.rs        10 factory drum kits (12 GM pads each)
       experimental.rs 16 × 9 generated presets, seeded, varied by parameter ID
       levels.rs       Output and seed try per preset, written by seed_presets
+      reseed.rs       What the seeder keeps, re-levels and re-draws
       measure.rs      Offline measurement helpers (FFT, peaks, flatness, RMS windows)
       character.rs    Folder character checks
       tests.rs        Bank tests: counts, grid, determinism, variation, disk equality,

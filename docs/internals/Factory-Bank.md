@@ -123,24 +123,31 @@ A kit is silent on middle C, so each pad is levelled alone: `pad_alone(preset, k
 
 ```bash
 export CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu   # on Linux; see Building-and-Bundling
-cargo run --release --bin seed_presets               # level, check, write everything
-cargo run --release --bin seed_presets -- --target   # print the curated median RMS, write nothing
+cargo run --release --bin seed_presets                            # change what moved, write it
+cargo run --release --bin seed_presets -- --check                 # print it, write nothing, exit 1 if anything would change
+cargo run --release --bin seed_presets -- --redraw bow/taut_cable # also re-draw this experimental preset (repeatable)
+cargo run --release --bin seed_presets -- --target                # print the curated median RMS, write nothing
 ```
 
-It levels on every core (`parallel`, order kept):
+**It starts from what is stored.** Each platform's maths library rounds `sin`, `exp` and `tanh` its own way, so a fresh measurement never equals the stored one exactly, and a chaotic preset can miss it by tenths of a dB. A seeder that wrote every fresh result would change the bank on each machine it ran on. So it measures each preset at its stored seed and level, and `plan` (`src/presets/factory/reseed.rs`, no rendering, tested with given numbers) decides:
 
-- **Curated:** `level` then `check`. A failure is reported; it is fixed by hand.
-- **Kits:** `level_pad` for every pad; each pad must pass the floor.
-- **Experimental:** for `try_index` in 0..`MAX_SEED_TRIES` (8), draw, `level`, `check`, then the stability test; the first try that passes wins.
+| The stored preset | What happens |
+|---|---|
+| meets the floor, and its level is within the band of what `level` would set now | kept |
+| is past the band, or off the floor | re-levelled |
+| can't meet the floor at any level | re-drawn (experimental), or the run stops (curated: fix it by hand) |
+| moves more than 2 dB under tiny parameter changes | kept, with a warning: it already ships, and platforms disagree on which presets do this |
 
-If **any** preset still fails, it prints the list and exits with status 1, **writing nothing**. Otherwise it prints the re-drawn seeds, deletes every `.corrosion-preset` file under `presets/factory/` (and folders left empty), writes every preset with `Preset::save`, and regenerates `src/presets/factory/levels.rs`:
+The band is 0.1 dB (`LEVEL_BAND_DB`), or the preset's own instability when that is larger, up to 2 dB (`level_band_db`). It compares with the target, not with the last level, so small errors don't add up over many runs. A drum pad has the 0.1 dB band alone (`pad_off_db`).
+
+A re-draw goes through the other seed tries, starting after the stored one, up to `MAX_SEED_TRIES` (8); the first that meets the floor and holds still wins. A preset with no stored row is new and starts at try 0.
+
+If **any** preset still fails, it prints the list and exits with status 1, **writing nothing**. Otherwise it lists each change with its reason, writes only the files whose content differs, removes files no longer in the bank, and regenerates `src/presets/factory/levels.rs`:
 
 - `LEVELS: &[(path, try_index, output)]`, one row per preset, kits included (Output 1.0), read by `stored(path)`;
 - `PAD_LEVELS: &[(path, key, level_db)]`, one row per drum pad, read by `stored_pad(path, key)`.
 
 `levels.rs` says "Do not edit". Rows are keyed by the file's relative path, so renaming a preset (which changes its slug) loses its level until the next reseed. Four experimental presets currently use a re-drawn seed: `bow/taut_cable` (try 1), `felt_mallet/tank` (1), `metal_chain/plate` (2) and `tension_snap/chain` (1).
-
-Two ignored tests act as surgical tools when only a few presets move: `relevel_named_presets` (`RELEVEL=folder/slug,…`) prints new Outputs, and `redraw_named_preset` (`REDRAW=<exciter id>/<object slug>`) re-draws one experimental preset.
 
 ## Character checks (`character.rs`, `measure.rs`)
 
@@ -187,7 +194,7 @@ Ignored tables, run with `-- --ignored --nocapture`: `curated_measurements_table
 ## Changing a preset
 
 1. Edit the preset in `curated.rs` or `drums.rs`, or the generator in `experimental.rs`. Never edit a file under `presets/factory/` or `levels.rs` by hand: the next reseed overwrites both, and `generated_bank_equals_the_files_on_disk` fails meanwhile.
-2. Reseed: `cargo run --release --bin seed_presets`. It re-levels **every** preset, so it can change Outputs you didn't touch; read the diff of `levels.rs`.
+2. Reseed: `cargo run --release --bin seed_presets`. Only the presets that moved change; read the list it prints and say what moved. `--check` shows it without writing.
 3. Run the bank tests: `cargo test --no-default-features presets::factory`. For a curated change, `curated_measurements_table` shows the numbers worth recording.
 4. The user Wiki's data lists the factory folders and presets, so run `cargo run --bin export_guide_data` too ([Site and User Wiki Tooling](Site-and-User-Wiki-Tooling)).
 
@@ -211,6 +218,7 @@ Traps:
 - [`src/presets/factory/levels.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/levels.rs): generated `LEVELS` and `PAD_LEVELS`
 - [`src/presets/factory/measure.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/measure.rs): renders, RMS windows, the FFT and spectral measures
 - [`src/presets/factory/character.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/character.rs): the folder character checks and their bounds
+- [`src/presets/factory/reseed.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/reseed.rs): what the seeder keeps, re-levels and re-draws
 - [`src/bin/seed_presets.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/bin/seed_presets.rs): the seeder that levels, re-draws and writes the bank and `levels.rs`
 - [`src/presets/factory/tests.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/factory/tests.rs): the bank tests
 - [`src/offline/preset.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/offline/preset.rs): `PresetRenderer` and `render_preset_pre_limiter`, the renders levelling uses
