@@ -279,7 +279,8 @@ The echo already interpolates (Hermite) for modulation, so smoothing the delay i
 
 Mechanical moves; do them in a change of their own, separate from behaviour changes.
 
-### O7. Mono and stereo render paths are duplicated
+### ~~O7. Mono and stereo render paths are duplicated~~ — FIXED
+> **Status: FIXED** (2026-12-23) — OpenSpec change [`merge-mono-stereo-render-paths`](openspec/changes/merge-mono-stereo-render-paths/proposal.md). `Voice::render_frame` is generic over `Frame` (`f32` or a stereo pair) and `ModalResonator::run_modes` over `ModeSum`; the public entry points only pick the type. 224 render hashes (both paths, widths 0, 0.5 and 1, 48 and 96 kHz) equal the base commit's; benchmark medians 0.93–1.03×. Proof: `print_render_path_hashes`.
 
 - `src/voice/mod.rs:1832` (`process_sample`) and `:1908` (`process_sample_stereo`) repeat the same pipeline.
 - `src/dsp/resonators/core.rs` duplicates its mono and stereo mode loops.

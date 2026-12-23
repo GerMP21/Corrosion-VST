@@ -124,6 +124,10 @@ Both are single runs with `performance.now()`, so the ±10–15 % noise applies.
 
 There are no stored baselines: nothing flags a regression between commits. Criterion keeps its last run under the target directory and prints a change against it, which across commits is only as good as the noise allows. Persisting baselines is an open item in `docs/BACKLOG.md`.
 
+## Proving a render path didn't move
+
+`print_render_path_hashes` in `src/voice/manager.rs` (ignored; run it with `-- --ignored --nocapture`) prints a hash of the mono path and of the stereo path at widths 0, 0.5 and 1 for 28 notes at 48 and 96 kHz. Run it on a clean worktree and on the change, and compare the lines. The hashes differ between platforms, so they are never asserted.
+
 ## Source files
 
 - [`benches/performance.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/benches/performance.rs): the Criterion benchmarks and their twins

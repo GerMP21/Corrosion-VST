@@ -114,7 +114,7 @@ The panic fade is on the output, not per voice, so it also fades reverb and echo
 
 ## The voice mix
 
-Every sample, `VoiceManager::process_sample_stereo(rate, width)` advances `frame_counter`, records the rate, and adds the stereo output of every rendering voice. Nothing divides the sum by the voice count, so one note is as loud alone as in a chord (`single_voice_is_not_downmixed_by_empty_slots`). The sum goes to the voice-mix DC blocker, then the master drive and the post chain ([Signal Chain](Signal-Chain)).
+Every sample, `VoiceManager::process_sample_stereo(rate, width)` advances `frame_counter`, records the rate, and adds the stereo output of every rendering voice. (`process_sample` is the same for the mono path; `Voice::render_frame` is behind both.) Nothing divides the sum by the voice count, so one note is as loud alone as in a chord (`single_voice_is_not_downmixed_by_empty_slots`). The sum goes to the voice-mix DC blocker, then the master drive and the post chain ([Signal Chain](Signal-Chain)).
 
 Other manager services:
 

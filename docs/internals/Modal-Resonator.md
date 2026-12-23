@@ -117,7 +117,7 @@ The rebuild is kept out of line on purpose. When it was inlined into the per-sam
 
 ## The per-sample loop
 
-`process_sample` (mono) and `process_sample_stereo` share one structure. For mode `i` with strike-position coefficient `c_i` (from the interaction bus) and Coupling Stiffness `k`:
+`process_sample` (mono) and `process_sample_stereo` run the same function, `run_modes`. It is generic over `ModeSum`, which says where each mode's output goes: `MonoSum` adds it up, `StereoSum` pans it first. The compiler builds one loop per type, so the mono loop carries no panning. An empty bank returns silence at once. For mode `i` with strike-position coefficient `c_i` (from the interaction bus) and Coupling Stiffness `k`:
 
 ```text
 force_i   = x·(1 − k) + x·c_i·k          (blend of feed-forward and position-weighted force)

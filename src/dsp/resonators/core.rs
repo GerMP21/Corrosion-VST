@@ -1667,84 +1667,54 @@ impl ModalResonator {
     }
 }
 
-impl ResonatorCore for ModalResonator {
-    fn process_sample(&mut self, excitation: f32, sample_rate: u32) -> f32 {
-        let dynamic = self.has_dynamics();
-        if !std::mem::take(&mut self.prepared) {
-            self.prepare_sample(sample_rate);
-        }
-        let coupling = self
-            .interaction_bus
-            .state
-            .coupling_stiffness
-            .clamp(0.0, 1.0);
-        let track_any = self.ring.enabled;
-        let track = track_any && self.ring.countdown == 0;
-        let boost = self.ring.boost;
-        let (mut level, mut per_force) = (0.0f32, 0.0f32);
+/// Where the mode loop puts each mode's output: one mono sum, or a panned
+/// stereo pair. Each is compiled into its own copy of the loop, so the mono
+/// one does no panning work.
+trait ModeSum {
+    fn add(&mut self, index: usize, mode_count: usize, sample: f32);
+}
 
-        let mut mode_sum = 0.0f32;
-        let mut interaction_displacement = 0.0f32;
-        let mut amp_sum = 0.0f32;
-        let mut lf_sum = 0.0f32;
+struct MonoSum(f32);
 
-        for (index, mode) in self.modes.iter_mut().enumerate() {
-            let coeff = self
-                .interaction_bus
-                .mode_coefficients
-                .get(index)
-                .copied()
-                .unwrap_or(1.0);
-            let weighted_force = excitation * coeff;
-            let blended_force = excitation * (1.0 - coupling) + weighted_force * coupling;
-            let mode_output = mode.process(blended_force, sample_rate);
-            if track {
-                let c = &mode.coefficients;
-                let w = c.fade * (1.0 + boost * c.highpass_response);
-                level += w * (mode.z_re * mode.z_re + mode.z_im * mode.z_im).sqrt();
-                per_force += w * c.gain_norm * ((1.0 - coupling) + coeff * coupling).abs();
-            }
-            mode_sum += mode_output;
-            interaction_displacement += mode_output * coeff;
-            if dynamic {
-                amp_sum += mode_output.abs();
-                if index < 3 {
-                    lf_sum += mode_output;
-                }
-            }
-        }
-
-        if track {
-            self.ring.bound = RingBound { level, per_force };
-            self.ring.countdown = RING_EXACT_INTERVAL - 1;
-        } else if track_any {
-            self.ring.bound.level += self.ring.bound.per_force * excitation.abs();
-            self.ring.countdown -= 1;
-        }
-        if dynamic {
-            self.track_dynamic_state(amp_sum, lf_sum, sample_rate);
-        }
-
-        // Velocity in displacement per 48 kHz sample, the unit the exciters'
-        // own velocities use (exactly the plain difference at 48 kHz).
-        self.interaction_bus.state.resonator_velocity = (interaction_displacement
-            - self.interaction_bus.state.resonator_displacement)
-            * (sample_rate as f32 / REFERENCE_SAMPLE_RATE);
-        self.interaction_bus.state.resonator_displacement = interaction_displacement;
-
-        mode_sum
+impl ModeSum for MonoSum {
+    #[inline(always)]
+    fn add(&mut self, _index: usize, _mode_count: usize, sample: f32) {
+        self.0 += sample;
     }
+}
 
-    fn process_sample_stereo(
-        &mut self,
-        excitation: f32,
-        sample_rate: u32,
-        width: f32,
-    ) -> (f32, f32) {
+struct StereoSum {
+    left: f32,
+    right: f32,
+    width: f32,
+}
+
+impl ModeSum for StereoSum {
+    /// Modes alternate sides, farther out with their index and the width.
+    #[inline(always)]
+    fn add(&mut self, index: usize, mode_count: usize, sample: f32) {
+        let mode_position = index as f32 / mode_count.max(1) as f32;
+        let pan_spread = self.width * mode_position;
+        let pan_direction = if index.is_multiple_of(2) { 1.0 } else { -1.0 };
+        let pan = (pan_spread * pan_direction).clamp(-1.0, 1.0);
+        let left_gain = 0.5 * (1.0 - pan);
+        let right_gain = 0.5 * (1.0 + pan);
+
+        self.left += sample * left_gain;
+        self.right += sample * right_gain;
+    }
+}
+
+impl ModalResonator {
+    /// Run every mode for one sample into `out`, then feed the contact and
+    /// the trackers. The one pipeline behind both [`ResonatorCore`] entry
+    /// points.
+    #[inline(always)]
+    fn run_modes<O: ModeSum>(&mut self, excitation: f32, sample_rate: u32, mut out: O) -> O {
         let mode_count = self.modes.len();
         if mode_count == 0 {
             self.prepared = false;
-            return (0.0, 0.0);
+            return out;
         }
 
         let dynamic = self.has_dynamics();
@@ -1761,8 +1731,6 @@ impl ResonatorCore for ModalResonator {
         let boost = self.ring.boost;
         let (mut level, mut per_force) = (0.0f32, 0.0f32);
 
-        let mut left_sum = 0.0f32;
-        let mut right_sum = 0.0f32;
         let mut interaction_displacement = 0.0f32;
         let mut amp_sum = 0.0f32;
         let mut lf_sum = 0.0f32;
@@ -1783,15 +1751,7 @@ impl ResonatorCore for ModalResonator {
                 level += w * (mode.z_re * mode.z_re + mode.z_im * mode.z_im).sqrt();
                 per_force += w * c.gain_norm * ((1.0 - coupling) + coeff * coupling).abs();
             }
-            let mode_position = index as f32 / mode_count.max(1) as f32;
-            let pan_spread = width * mode_position;
-            let pan_direction = if index.is_multiple_of(2) { 1.0 } else { -1.0 };
-            let pan = (pan_spread * pan_direction).clamp(-1.0, 1.0);
-            let left_gain = 0.5 * (1.0 - pan);
-            let right_gain = 0.5 * (1.0 + pan);
-
-            left_sum += sample * left_gain;
-            right_sum += sample * right_gain;
+            out.add(index, mode_count, sample);
             interaction_displacement += sample * coeff;
             if dynamic {
                 amp_sum += sample.abs();
@@ -1818,7 +1778,28 @@ impl ResonatorCore for ModalResonator {
             - self.interaction_bus.state.resonator_displacement)
             * (sample_rate as f32 / REFERENCE_SAMPLE_RATE);
         self.interaction_bus.state.resonator_displacement = interaction_displacement;
-        (left_sum, right_sum)
+        out
+    }
+}
+
+impl ResonatorCore for ModalResonator {
+    fn process_sample(&mut self, excitation: f32, sample_rate: u32) -> f32 {
+        self.run_modes(excitation, sample_rate, MonoSum(0.0)).0
+    }
+
+    fn process_sample_stereo(
+        &mut self,
+        excitation: f32,
+        sample_rate: u32,
+        width: f32,
+    ) -> (f32, f32) {
+        let out = StereoSum {
+            left: 0.0,
+            right: 0.0,
+            width,
+        };
+        let out = self.run_modes(excitation, sample_rate, out);
+        (out.left, out.right)
     }
 }
 
@@ -2646,5 +2627,31 @@ mod tests {
                 "{profile:?}: the factor only moved {moved} times"
             );
         }
+    }
+
+    /// An empty bank is silent on both paths, and leaves nothing behind for
+    /// the bank that follows it.
+    #[test]
+    fn an_empty_bank_is_silent_and_leaves_the_next_note_alone() {
+        let render = |resonator: &mut ModalResonator| -> Vec<u32> {
+            (0..2_000)
+                .map(|i| {
+                    let force = if i < 50 { 0.5 } else { 0.0 };
+                    resonator.process_sample(force, 48_000).to_bits()
+                })
+                .collect()
+        };
+        let mut resonator = ModalResonator::with_profile(ModalProfileId::Pipe);
+        let modes = std::mem::take(&mut resonator.modes);
+        for _ in 0..100 {
+            assert_eq!(resonator.process_sample(0.5, 48_000), 0.0);
+            assert_eq!(
+                resonator.process_sample_stereo(0.5, 48_000, 1.0),
+                (0.0, 0.0)
+            );
+        }
+        resonator.modes = modes;
+        let mut fresh = ModalResonator::with_profile(ModalProfileId::Pipe);
+        assert_eq!(render(&mut resonator), render(&mut fresh));
     }
 }

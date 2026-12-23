@@ -183,6 +183,11 @@ MIDI Note Event
 
 ### Per-Sample Voice Loop (`Voice::process_sample[_stereo]`)
 
+Both entry points run one pipeline, `Voice::render_frame`, generic over `Frame`
+(`f32` or `(f32, f32)`), and the resonator's run `ModalResonator::run_modes`,
+generic over `ModeSum`; each compiles to its own loop
+(`merge-mono-stereo-render-paths`, review O7).
+
 1. **Render gate** — return early if `!rendering` (idle/decayed voices cost nothing).
 2. **Force envelope** — one of three families (see §6): one-shot AR (Hit), ADSR
    (Specialty), or 6-stage MSEG (Friction).

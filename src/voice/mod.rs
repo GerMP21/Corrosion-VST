@@ -2148,10 +2148,7 @@ impl Voice {
         self.apply_governor_ceiling(force)
     }
 
-    /// Render one mono sample from the voice.
-    ///
-    /// This performs exciter dispatch, resonator processing, NaN/denormal
-    /// sanitization, and tail tracking without allocating.
+    /// Render one mono sample from the voice, without allocating.
     ///
     /// # Arguments
     ///
@@ -2161,68 +2158,11 @@ impl Voice {
     ///
     /// The rendered mono sample.
     pub fn process_sample(&mut self, sample_rate: u32) -> f32 {
-        if !self.rendering {
-            return 0.0;
-        }
-
-        self.set_rate(sample_rate as f32);
-        let velocity_norm = self.velocity / 127.0;
-
-        let excitation = self.process_exciter();
-        let sample = self.resonator.process_sample(excitation, sample_rate);
-        self.update_governor();
-
-        // Guard the audio output against NaNs or infinities before it
-        // leaves the voice boundary.
-        let sample = if !sample.is_finite() || sample.abs() < 1e-30 {
-            0.0
-        } else {
-            sample
-        };
-
-        let rattle = self.rattle_noise(sample.abs());
-        let sample_with_rattle = sample + rattle;
-
-        self.highpass_state = self.rate.highpass_pole * self.highpass_state
-            + self.rate.highpass_gain * sample_with_rattle;
-        let highpass = sample_with_rattle - self.highpass_state;
-        let boost_amount = velocity_norm * HIGHPASS_BOOST;
-        let boosted_sample = sample_with_rattle + (highpass * boost_amount);
-
-        self.pre_clamp_peak = self.pre_clamp_peak.max(boosted_sample.abs());
-        let clamped = boosted_sample.clamp(-1.0, 1.0);
-        // Expression (pressure + mod wheel) scales the post-clamp signal so
-        // it can swell past unity without distorting the resonator path. The
-        // global limiter at the plugin boundary handles any per-voice over-1.0
-        // peaks the expression curve produces.
-        let gained = clamped * self.expression_gain() * self.pad_gain;
-        const DENORMAL_FLUSH: f32 = 1e-20;
-        let flushed = gained + DENORMAL_FLUSH - DENORMAL_FLUSH;
-
-        // Track decaying peak energy so the manager can steal the quietest
-        // voice and so inactive tails eventually self-disable.
-        self.peak_hold = self.peak_hold.max(clamped.abs());
-        self.peak_hold *= self.rate.peak_decay;
-        if !self.active && self.peak_hold < TAIL_ENERGY_THRESHOLD {
-            self.frames_below_threshold += 1;
-            if self.frames_below_threshold >= self.rate.tail_frames {
-                // `active` is already false here (the branch requires it).
-                self.rendering = false;
-            }
-        } else {
-            self.frames_below_threshold = 0;
-        }
-
-        if self.choke_remaining != 0 {
-            return flushed * self.choke_gain();
-        }
-        flushed
+        self.render_frame(sample_rate, 0.0)
     }
 
-    /// Render one stereo sample pair from the voice.
-    ///
-    /// The current implementation keeps the exciter mono and lets the
-    /// resonator provide stereo spread.
+    /// Render one stereo sample pair from the voice, without allocating. The
+    /// exciter is mono; the resonator and the damage rattle spread it.
     ///
     /// # Arguments
     ///
@@ -2233,72 +2173,63 @@ impl Voice {
     ///
     /// The rendered `(left, right)` sample pair.
     pub fn process_sample_stereo(&mut self, sample_rate: u32, width: f32) -> (f32, f32) {
+        self.render_frame(sample_rate, width)
+    }
+
+    /// The voice's one per-sample pipeline, compiled once per [`Frame`]:
+    /// exciter, resonator, rattle, high-pass boost, clamp, gains, and the
+    /// tail tracking that ends the voice.
+    #[inline(always)]
+    fn render_frame<F: Frame>(&mut self, sample_rate: u32, width: f32) -> F {
         if !self.rendering {
-            return (0.0, 0.0);
+            return F::SILENT;
         }
 
         self.set_rate(sample_rate as f32);
         let velocity_norm = self.velocity / 127.0;
 
         let excitation = self.process_exciter();
-        let (left, right) = self
-            .resonator
-            .process_sample_stereo(excitation, sample_rate, width);
+        let dry = F::resonate(&mut self.resonator, excitation, sample_rate, width);
         self.update_governor();
 
-        // Guard the stereo output against NaNs or infinities before it
+        // Guard the audio output against NaNs or infinities before it
         // leaves the voice boundary.
-        let left = if !left.is_finite() || left.abs() < 1e-30 {
-            0.0
-        } else {
-            left
-        };
-        let right = if !right.is_finite() || right.abs() < 1e-30 {
-            0.0
-        } else {
-            right
-        };
+        let dry = dry.map(|x| {
+            if !x.is_finite() || x.abs() < 1e-30 {
+                0.0
+            } else {
+                x
+            }
+        });
 
-        let mono = (left + right) * 0.5;
-        let (rattle_left, rattle_right) = self.rattle_noise_stereo(mono.abs());
-        #[cfg(test)]
-        {
-            self.rattle_tap = (rattle_left, rattle_right);
-        }
-        let left_with_rattle = left + rattle_left;
-        let right_with_rattle = right + rattle_right;
-        // The high-pass boost is a mono path: it takes the rattles' mean.
-        let rattle = (rattle_left + rattle_right) * 0.5;
+        let mid = dry.mid();
+        let rattle = F::rattle(self, mid.abs());
+        let rattled = dry.plus(rattle);
 
-        self.highpass_state = self.rate.highpass_pole * self.highpass_state
-            + self.rate.highpass_gain * (mono + rattle);
-        let highpass = (mono + rattle) - self.highpass_state;
-        // The velocity-scaled high-pass boost, as in the mono path.
+        // The velocity-scaled high-pass boost is a mono path: it takes the
+        // mid and the rattles' mean, and adds the same to each channel.
+        let rattled_mid = mid + rattle.mid();
+        self.highpass_state =
+            self.rate.highpass_pole * self.highpass_state + self.rate.highpass_gain * rattled_mid;
+        let highpass = rattled_mid - self.highpass_state;
         let boost_amount = velocity_norm * HIGHPASS_BOOST;
-        let boosted_left = left_with_rattle + (highpass * boost_amount);
-        let boosted_right = right_with_rattle + (highpass * boost_amount);
+        let boosted = rattled.map(|x| x + (highpass * boost_amount));
 
-        self.pre_clamp_peak = self
-            .pre_clamp_peak
-            .max(boosted_left.abs())
-            .max(boosted_right.abs());
-        let clamped_left = boosted_left.clamp(-1.0, 1.0);
-        let clamped_right = boosted_right.clamp(-1.0, 1.0);
-        // Apply expression gain to both channels equally. Mirror of the mono
-        // path; pressure/CC1 should sound balanced across the stereo field.
-        // A kit pad's level applies here too (`per-key-kits`); 1.0 for
-        // every other voice, which leaves the samples bit-identical.
-        let exp_gain = self.expression_gain() * self.pad_gain;
-        let gained_left = clamped_left * exp_gain;
-        let gained_right = clamped_right * exp_gain;
+        self.pre_clamp_peak = self.pre_clamp_peak.max(boosted.peak());
+        let clamped = boosted.map(|x| x.clamp(-1.0, 1.0));
+        // Expression (pressure + mod wheel) scales the post-clamp signal so
+        // it can swell past unity without distorting the resonator path. The
+        // global limiter at the plugin boundary handles any per-voice over-1.0
+        // peaks the expression curve produces. A kit pad's level applies here
+        // too (`per-key-kits`); 1.0 for every other voice, which leaves the
+        // samples bit-identical.
+        let gained = clamped.gain(self.expression_gain(), self.pad_gain);
         const DENORMAL_FLUSH: f32 = 1e-20;
-        let flushed_left = gained_left + DENORMAL_FLUSH - DENORMAL_FLUSH;
-        let flushed_right = gained_right + DENORMAL_FLUSH - DENORMAL_FLUSH;
+        let flushed = gained.map(|x| x + DENORMAL_FLUSH - DENORMAL_FLUSH);
 
         // Track decaying peak energy so the manager can steal the quietest
         // voice and so inactive tails eventually self-disable.
-        let peak = clamped_left.abs().max(clamped_right.abs());
-        self.peak_hold = self.peak_hold.max(peak);
+        self.peak_hold = self.peak_hold.max(clamped.peak());
         self.peak_hold *= self.rate.peak_decay;
         if !self.active && self.peak_hold < TAIL_ENERGY_THRESHOLD {
             self.frames_below_threshold += 1;
@@ -2312,9 +2243,126 @@ impl Voice {
 
         if self.choke_remaining != 0 {
             let gain = self.choke_gain();
-            return (flushed_left * gain, flushed_right * gain);
+            return flushed.map(|x| x * gain);
         }
-        (flushed_left, flushed_right)
+        flushed
+    }
+}
+
+/// One output frame of a voice: a mono sample or a `(left, right)` pair.
+/// Holds everything that differs between the voice's two entry points, so
+/// [`Voice::render_frame`] is written once.
+trait Frame: Copy {
+    const SILENT: Self;
+    fn resonate(
+        resonator: &mut ModalResonator,
+        excitation: f32,
+        sample_rate: u32,
+        width: f32,
+    ) -> Self;
+    /// The damage rattle at the resonator's `level`.
+    fn rattle(voice: &mut Voice, level: f32) -> Self;
+    fn mid(self) -> f32;
+    /// The largest magnitude of any channel.
+    fn peak(self) -> f32;
+    fn plus(self, other: Self) -> Self;
+    fn map(self, f: impl Fn(f32) -> f32) -> Self;
+    /// Scale by both gains. Mono and stereo multiply in a different order,
+    /// kept because it decides the last bit.
+    fn gain(self, expression: f32, pad: f32) -> Self;
+}
+
+impl Frame for f32 {
+    const SILENT: Self = 0.0;
+
+    #[inline(always)]
+    fn resonate(
+        resonator: &mut ModalResonator,
+        excitation: f32,
+        sample_rate: u32,
+        _width: f32,
+    ) -> Self {
+        resonator.process_sample(excitation, sample_rate)
+    }
+
+    #[inline(always)]
+    fn rattle(voice: &mut Voice, level: f32) -> Self {
+        voice.rattle_noise(level)
+    }
+
+    #[inline(always)]
+    fn mid(self) -> f32 {
+        self
+    }
+
+    #[inline(always)]
+    fn peak(self) -> f32 {
+        self.abs()
+    }
+
+    #[inline(always)]
+    fn plus(self, other: Self) -> Self {
+        self + other
+    }
+
+    #[inline(always)]
+    fn map(self, f: impl Fn(f32) -> f32) -> Self {
+        f(self)
+    }
+
+    #[inline(always)]
+    fn gain(self, expression: f32, pad: f32) -> Self {
+        self * expression * pad
+    }
+}
+
+impl Frame for (f32, f32) {
+    const SILENT: Self = (0.0, 0.0);
+
+    #[inline(always)]
+    fn resonate(
+        resonator: &mut ModalResonator,
+        excitation: f32,
+        sample_rate: u32,
+        width: f32,
+    ) -> Self {
+        resonator.process_sample_stereo(excitation, sample_rate, width)
+    }
+
+    #[inline(always)]
+    fn rattle(voice: &mut Voice, level: f32) -> Self {
+        let rattle = voice.rattle_noise_stereo(level);
+        #[cfg(test)]
+        {
+            voice.rattle_tap = rattle;
+        }
+        rattle
+    }
+
+    #[inline(always)]
+    fn mid(self) -> f32 {
+        (self.0 + self.1) * 0.5
+    }
+
+    #[inline(always)]
+    fn peak(self) -> f32 {
+        self.0.abs().max(self.1.abs())
+    }
+
+    #[inline(always)]
+    fn plus(self, other: Self) -> Self {
+        (self.0 + other.0, self.1 + other.1)
+    }
+
+    #[inline(always)]
+    fn map(self, f: impl Fn(f32) -> f32) -> Self {
+        (f(self.0), f(self.1))
+    }
+
+    #[inline(always)]
+    fn gain(self, expression: f32, pad: f32) -> Self {
+        let gain = expression * pad;
+        (self.0 * gain, self.1 * gain)
     }
 }
 

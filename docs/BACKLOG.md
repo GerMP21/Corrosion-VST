@@ -40,9 +40,6 @@ mark it FIXED there and remove it here.
   `lib.rs`, `params.rs` and `core.rs` are 2 700–6 900 lines; move test modules
   to sibling files and split the editor by panel. *Accept:* no behaviour
   change, render hashes unchanged.
-- [ ] **[CHORE] O7. Merge the duplicated mono and stereo render paths**
-  (`voice/mod.rs:1832`/`:1908`, the loops in `core.rs`). *Accept:* one inner
-  function, bit-identical output, CPU within noise.
 
 ## Found while writing the Internals wiki (2026-11-19)
 

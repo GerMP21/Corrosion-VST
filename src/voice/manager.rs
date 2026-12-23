@@ -1328,4 +1328,103 @@ mod tests {
         assert!(!voices[0].is_active(), "the older voice should be released");
         assert!(voices[1].is_active(), "the newer voice should stay held");
     }
+
+    /// Prints render hashes of the mono path and of the stereo path at three
+    /// widths, to compare before and after a change that must not move the
+    /// sound (`merge-mono-stereo-render-paths`). Not asserted: libm differs
+    /// between platforms.
+    #[test]
+    #[ignore = "prints render hashes"]
+    fn print_render_path_hashes() {
+        use super::NoteAddress;
+        use crate::dsp::ModalProfileId as Profile;
+        use crate::voice::VoiceControls;
+        const PROFILES: [Profile; 9] = [
+            Profile::Pipe,
+            Profile::Plate,
+            Profile::Tank,
+            Profile::Chain,
+            Profile::IBeam,
+            Profile::TautCable,
+            Profile::CoilSpring,
+            Profile::SheetMetal,
+            Profile::IndustrialCog,
+        ];
+        type Start = Box<dyn Fn(&mut VoiceManager)>;
+        let note = |profile: Profile, exciter: i32, damage: f32| -> Start {
+            Box::new(move |m| {
+                let controls = VoiceControls::default();
+                m.note_on_with_controls(60, 100.0, profile, 1.0, 0.0, damage, exciter, controls);
+            })
+        };
+        let mut cases: Vec<(String, Start)> = Vec::new();
+        for exciter in 1..=16 {
+            cases.push((
+                format!("exciter {exciter}"),
+                note(Profile::Pipe, exciter, 0.0),
+            ));
+        }
+        for profile in PROFILES {
+            cases.push((format!("{profile:?} damaged"), note(profile, 2, 1.0)));
+        }
+        let plate = note(Profile::Plate, 2, 0.3);
+        cases.push((
+            "bent".into(),
+            Box::new(move |m| {
+                plate(m);
+                m.set_pitch_bend_semitones(2.0);
+            }),
+        ));
+        cases.push(("dynamic".into(), note(Profile::TautCable, 1, 0.0)));
+        cases.push((
+            "pad with pressure".into(),
+            Box::new(|m| {
+                m.note_on_pad(
+                    NoteAddress::default(),
+                    38,
+                    50,
+                    110.0,
+                    Profile::Tank,
+                    1.0,
+                    0.1,
+                    0.4,
+                    3,
+                    VoiceControls::default(),
+                    1.7,
+                );
+                m.set_channel_pressure(0.6);
+            }),
+        ));
+        let fold = |hash: u64, x: f32| {
+            x.to_bits()
+                .to_le_bytes()
+                .iter()
+                .fold(hash, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3))
+        };
+        for (name, start) in &cases {
+            for rate in [48_000u32, 96_000] {
+                let hashes = [None, Some(0.0), Some(0.5), Some(1.0)].map(|width| {
+                    let mut manager = VoiceManager::new();
+                    manager.set_sample_rate(rate);
+                    start(&mut manager);
+                    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+                    for i in 0..rate {
+                        if i == rate / 2 {
+                            manager.note_off(60);
+                            manager.note_off(38);
+                        }
+                        match width {
+                            None => hash = fold(hash, manager.process_sample(rate)),
+                            Some(w) => {
+                                let (l, r) = manager.process_sample_stereo(rate, w);
+                                hash = fold(fold(hash, l), r);
+                            }
+                        }
+                    }
+                    format!("{hash:016x}")
+                });
+                println!("PATH {name} @{rate}: {}", hashes.join(" "));
+            }
+        }
+    }
 }

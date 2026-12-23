@@ -325,7 +325,7 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **From the 2026-11-14 code review:**
 
-- **Code health** (O6, O7): split the largest files and merge the duplicated mono and stereo render paths.
+- **Code health** (O6): split the largest files.
 
 **Deferred features:**
 

@@ -61,4 +61,28 @@ None.
 
 ## Measurements
 
-To fill in: the hash comparison table (all identical), the stereo and mono twins' medians before and after, `bench_ratios.py` medians, and the empty-bank verdict.
+Base: `f7c62c2`, 2026-12-23, gnu, Rust release and test profiles.
+
+**Sound.** `print_render_path_hashes` (ignored, `src/voice/manager.rs`): 28 cases (16 exciters on Pipe, 9 objects at Damage 1, a bent Plate, a bowed Taut Cable, a kit pad under channel pressure) at 48 and 96 kHz, each rendered mono and stereo at widths 0, 0.5 and 1. All 224 hashes equal the base's, after the resonator's merge and again after the voice's.
+
+**CPU.** Base and change interleaved, medians of 5 within-pair ratios:
+
+| Benchmark | Path | Base | Change | Ratio |
+|---|---|---|---|---|
+| single_voice | mono | 0.35 ms | 0.35 ms | 0.976 |
+| eight_voices | mono | 3.62 ms | 3.60 ms | 0.994 |
+| sixteen_voices | stereo | 8.44 ms | 8.48 ms | 0.945 |
+| sixteen_voices_wander | stereo | 12.90 ms | 12.04 ms | 0.933 |
+| sixteen_voices_render | stereo | 17.92 ms | 17.53 ms | 1.030 |
+| sixteen_voices_bent | stereo | 18.30 ms | 18.28 ms | 0.999 |
+| sixteen_voices_cable_dynamics | stereo | 14.31 ms | 14.47 ms | 1.011 |
+
+**Empty bank.** Both paths now return silence without preparing (the stereo path's behaviour); no hash moved, and `an_empty_bank_is_silent_and_leaves_the_next_note_alone` checks the note after it.
+
+### As built
+
+- **No stereo benchmark twins.** The proposal's premise was out of date: every 16-voice benchmark already calls `process_sample_stereo`; only the one- and eight-voice ones are mono. Between them both paths are measured, so nothing was added, and `scripts/bench_ratios.py`'s pairs are covered by the table (both members' ratios are within 3 %).
+- **Mono and stereo apply the expression and pad gains in a different order** (`x·e·p` and `x·(e·p)`), which the Context above missed. It decides the last bit, so `Frame::gain` keeps each.
+- The voice's trait is `Frame`, implemented for `f32` and `(f32, f32)`; the resonator's is `ModeSum`. The rattle is a `Frame` method: since `m17-decorrelate-damage-rattle` stereo draws one noise per channel.
+- The hashes are not stored in the change folder; the test prints them on any tree.
+- Both layers land in one commit; the hashes were compared after each.
