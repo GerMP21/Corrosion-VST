@@ -17,15 +17,16 @@ Each item notes the relevant file(s) and an acceptance check.
 
 ## Sound and behaviour
 
-- [ ] **[VERIFY] A Felt Mallet below Env Amount 1 mutes its own note.** The
-  resting push keeps the mallet on the object: on the default patch the note
-  is 20 to 50 dB lower in the second second than at Env Amount 1, already at
-  0.99, and it rings when the key is released (Tank, Env Amount 0.9, Release
-  0.05 s: −12 dBFS against a −6 dBFS strike). The other struck exciters don't.
-  The factory presets avoid it (`ease-felt-mallet-release`) and the Wiki
-  documents it. *Accept:* kept on purpose by the maintainer, or the resting
-  push no longer acts on the mallet (or Release Snap eases it, prototyped as
-  option B there).
+- [ ] **[BUG] A Felt Mallet below Env Amount 1 mutes its own note** (change
+  `let-the-felt-mallet-leave`). The resting push keeps the mallet on the
+  object: on the default patch the note is 19 to 58 dB lower in the second
+  second than at Env Amount 1, already at 0.99 (Tank at 0 is the exception),
+  and it rings when the key is released (Tank, Env Amount 0.9, Release 0.05 s:
+  −12 dBFS against a −6 dBFS strike). The factory presets avoid the ring
+  (`ease-felt-mallet-release`) and the Wiki documents it. A prototype that
+  fades the push after the hit fixes both; three experimental presets lose a
+  sustained sound with it. *Accept:* the held note rings on at every Env
+  Amount, or the maintainer keeps today's behaviour on purpose.
 - [ ] **[BUG] The preset browser names a preset nobody loaded** (change
   `show-loaded-preset-name`). At startup the header shows "Bass / Bowed Cable
   Sub" (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch
