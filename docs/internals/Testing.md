@@ -58,11 +58,25 @@ Each file in `tests/` is its own test binary that links the `corrosion` library 
 | `velocity_brightness.rs` | Level-normalised, a velocity-127 Pipe note is brighter than a velocity-25 one; across five velocities at least 70 % of pairs get brighter with velocity; the loud note's first 20 samples peak higher |
 | `velocity_expressivity.rs` | Velocities 32, 64 and 100 on a damaged Pipe differ in zero-crossing count by more than 2 %. `high_velocity_keeps_at_least_half_the_low_velocity_energy` checks that the velocity-127 note's energy is at least half the velocity-32 note's |
 
-Two items under `tests/` are not Rust:
+Three items under `tests/` are not Rust:
 
-- **`tests/fixtures/`**: inputs shared by tests (next section).
-- **No DAW test yet.** Two early REAPER scripts used to sit in `tests/daw/`; they rendered nothing and one printed "PASSED" whenever REAPER and a bundle existed, so they were removed. The way to check the plugin in a host is the manual recipe in `docs/REAPER_TESTING.md`, summarised on [Building and Bundling](Building-and-Bundling#checking-in-reaper-from-a-cloud-session).
+- **`tests/fixtures/`**: inputs shared by tests ([below](#golden-fixtures-testsfixtures)).
+- **`tests/daw/`**: the REAPER smoke test ([below](#the-reaper-smoke-test)).
 - **`tests/AGENTS.md`**: a short guide for coding agents working in `tests/`: where the integration tests and fixtures are, deterministic metric assertions over subjective claims, repo-root-relative fixture paths, `check_wav.py` and `check_clicks.py` for rendered WAVs, and `docs/REAPER_TESTING.md` for host checks.
+
+### The REAPER smoke test
+
+The Rust tests call the engine directly, so none of them would notice a plugin that a host can't load, or a project that reopens with its settings gone. `tests/daw/reaper-smoke.sh` checks that in a real host. It is run by hand or in a cloud session, never in CI: REAPER is a commercial program that would have to be downloaded there.
+
+The shell script gives REAPER a temporary `HOME` holding only the plugin and `reaper-smoke.lua` as its startup script. The Lua side does the work through REAPER's API, with no clicks: it adds a track with `CLAP: Corrosion` and one MIDI note, sets Rust to 0.37, renders to WAV, saves the project, reopens it (which creates a new plugin instance) and reads Rust back, writing each step's outcome to a small file. The shell script then judges that file and the WAV: `check_wav.py`, RMS above −60 dBFS, peak at most the default Analog Ceiling.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every step held |
+| 1 | A step failed; its name and REAPER's log are printed |
+| 77 | Skipped: no REAPER, no plugin or no display. The usual "skipped" code, so a skip can't be read as a pass |
+
+How to get REAPER is in `docs/REAPER_TESTING.md`; how the editor is checked by eye there is on [Building and Bundling](Building-and-Bundling#checking-in-reaper-from-a-cloud-session).
 
 ## Unit tests in `src/`
 
@@ -131,6 +145,10 @@ cargo test --no-default-features <name> -- --ignored --nocapture
 Don't regenerate them. The factory bank in `presets/factory/` changes when the bank is reseeded; this corpus doesn't.
 
 `tests/fixtures/default.corrosion-preset` is a minimal version-1 preset (name, object, Size, Rust, Damage, Drive, Output). No test or tool in the repository reads it today.
+
+### The editor's reference images
+
+`tests/fixtures/visual/` holds four PNGs of the editor in the web app: the default patch, Kit mode, a friction exciter's panel and the open preset browser. CI compares the editor with them; they change only when someone runs `node web/scripts/visual.cjs <url> --update` and commits the result. See [Web App](Web-App#the-visual-check).
 
 ## Proving "unchanged"
 
@@ -250,7 +268,7 @@ If a check is marked `#[ignore]` in the file, add `-- --include-ignored` to run 
 - [`tests/chain_distinct.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/chain_distinct.rs): Chain is the roughest object
 - [`tests/damage_rattle.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/damage_rattle.rs): Damage keeps the note and adds variation
 - [`tests/drive_dynamics.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/drive_dynamics.rs): `apply_drive` unity, bounds and crest factor
-- [`tests/fixtures`](https://github.com/GerMP21/Corrosion-VST/tree/main/tests/fixtures): mode-bank hashes, the legacy preset corpus, a minimal version-1 preset
+- [`tests/fixtures`](https://github.com/GerMP21/Corrosion-VST/tree/main/tests/fixtures): mode-bank hashes, the legacy preset corpus, a minimal version-1 preset, the editor's reference images
 - [`tests/internals_wiki.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/internals_wiki.rs): this wiki's checks
 - [`tests/limiter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/limiter.rs): the hard limiter and its −0.3 dBFS threshold
 - [`tests/mseg_loop_safety.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/mseg_loop_safety.rs): MSEG loops starting at Sustain finish
@@ -267,6 +285,8 @@ If a check is marked `#[ignore]` in the file, add `-- --include-ignored` to run 
 - [`src/offline/preset.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/offline/preset.rs): `PresetRenderer` and `render_preset` through the plugin's block path
 - [`src/bin/render.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/bin/render.rs): the resonator-level render CLI
 - [`src/bin/render_presets.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/bin/render_presets.rs): the preset render CLI
+- [`tests/daw/reaper-smoke.sh`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/daw/reaper-smoke.sh): loads the plugin in REAPER, renders, saves and reopens
+- [`tests/daw/reaper-smoke.lua`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/daw/reaper-smoke.lua): the part that runs inside REAPER
 - [`scripts/check_wav.py`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/check_wav.py): pass/fail check on a rendered WAV
 - [`scripts/check_clicks.py`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/check_clicks.py): click detector
 - [`scripts/analyze_wav.py`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/analyze_wav.py): WAV statistics and JSON export

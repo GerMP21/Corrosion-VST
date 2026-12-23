@@ -208,6 +208,17 @@ jobs:
           node scripts/smoke.cjs http://127.0.0.1:8787/
           node scripts/dpr.cjs http://127.0.0.1:8787/
           node scripts/features.cjs http://127.0.0.1:8787/ ../presets/factory/bass/tank_boom_bass.corrosion-preset
+          node scripts/visual.cjs http://127.0.0.1:8787/
+
+      # Four views of the editor against tests/fixtures/visual/. When one
+      # differs: the captured, reference and difference images.
+      - name: Upload the visual differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diff
+          path: web/visual-diff/
+          if-no-files-found: ignore
 
   # The user guide (`add-user-guide`): its checks (twins, coverage, Spanish
   # texts, clip references) and a full build, which also validates every

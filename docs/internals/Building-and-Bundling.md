@@ -166,6 +166,8 @@ The editor and the web app embed two font files, unmodified, both under the SIL 
 
 ## Checking in REAPER from a cloud session
 
+Two checks exist. `tests/daw/reaper-smoke.sh` answers "does the plugin load, sound and come back from a saved project?" in about two seconds, with no one watching ([Testing](Testing#the-reaper-smoke-test)). The recipe below is for looking at the editor and using it.
+
 The development sessions run in a Linux container with no screen and no audio device. `docs/REAPER_TESTING.md` is the step-by-step recipe for checking the editor in a real host there anyway; it takes about five minutes to set up, everything lives under `/tmp/claude-0/`, and a recycled container loses it.
 
 1. **Display:** Xorg with the `dummy` video driver on `:98` at 1920 × 1200. Not Xvfb: egui needs an OpenGL context, and only the dummy driver with Mesa gave one.
@@ -174,7 +176,7 @@ The development sessions run in a Linux container with no screen and no audio de
 4. **Install** the library as `~/.clap/Corrosion.clap`, start REAPER, and drive it with `xdotool` (clicks, drags, scrolls, typing, the computer keys `A W S E D F T G Y H U J K`), taking screenshots with ImageMagick's `import`. At the default 75 % UI Scale the plugin window is 810 × 658 including REAPER's title bar.
 5. **Other actions** (save and reopen a project, read a parameter) go through Lua scripts run with `reaper -nonewinst`.
 
-Limits: nothing can be heard (no audio device; check sound with the offline renderer and the tests), it says nothing about Windows or macOS hosts, and none of it is automated in CI. There is no automated DAW test; see [Testing](Testing#integration-tests-tests).
+Limits: nothing can be heard (no audio device; check sound with the offline renderer and the tests), it says nothing about Windows or macOS hosts, and none of it runs in CI, the smoke test included.
 
 ## Source files
 

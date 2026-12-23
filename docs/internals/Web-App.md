@@ -217,11 +217,27 @@ Measured when the app was built (numbers in its design document): wasm runs 1.3�
 | `web/scripts/smoke.cjs` | Headless Chromium (Playwright): the editor starts, audio starts, a strip key and a computer key sound, a preset chosen in the editor reaches the engine, the page (not the editor) scrolls, no console error. |
 | `web/scripts/dpr.cjs` | Headless Chromium at device pixel ratios 1, 1.5 and 2 in a 1600 × 1000 window: the canvas is at least as tall as the editor's content, as tall as at ratio 1 (within 2 CSS px), steady over three reads, and its drawing buffer is its CSS size times the ratio (within 1 px). Names the ratio and both numbers when it fails. |
 | `web/scripts/features.cjs` | Session autosave and restore, saving a preset into IndexedDB, opening a preset file, downloading the sound, MIDI reaching the engine, the BPM field, the load meter. |
+| `web/scripts/visual.cjs` | Four views of the editor against reference images ([below](#the-visual-check)). |
 | `src/gui/editor/tests.rs` | `web_page_fills_the_width`, `web_page_body_height_is_independent_of_the_canvas` (GUI lane). |
 
-CI's `web` job runs fmt, clippy (native and `wasm32`), `cargo test -p corrosion-web-engine`, the full deploy build, then `site.cjs`, `smoke.cjs`, `dpr.cjs` and `features.cjs` against `web/dist` served by `serve.cjs` (see [CI and Releases](CI-and-Releases)).
+CI's `web` job runs fmt, clippy (native and `wasm32`), `cargo test -p corrosion-web-engine`, the full deploy build, then `site.cjs`, `smoke.cjs`, `dpr.cjs`, `features.cjs` and `visual.cjs` against `web/dist` served by `serve.cjs` (see [CI and Releases](CI-and-Releases)).
 
 *History:* [openspec/changes/archive/2026-11-15-add-web-app](https://github.com/GerMP21/Corrosion-VST/tree/main/openspec/changes/archive/2026-11-15-add-web-app) (measurements and the reasons behind the two-instance design).
+
+### The visual check
+
+The editor's unit tests check positions, hover and a few pixels; none of them would notice that a panel looks wrong. `visual.cjs` does, for the plugin too, because both draw the same editor code. It opens the app in a 1600 × 1600 window at pixel ratio 1 (a 1280 px editor), never starts audio, so no meter moves, and captures four views:
+
+| View | What it shows |
+|---|---|
+| `default` | The default patch |
+| `kit` | Kit mode with three pads: the kit bar and the greyed keys |
+| `friction` | A bowed preset: the Bow's controls and the MSEG panel |
+| `browser` | The preset browser, open |
+
+Each is compared with `tests/fixtures/visual/<view>.png`. A pixel differs when a colour channel is more than 16 away; a view fails when more than 0.2 % of its pixels differ, or when its size changed. Two runs of the same build differ by 0 %, and moving one column down 4 px changes 3–4 %. The presets come from the legacy corpus, which is never regenerated, so reseeding the factory bank doesn't move the references.
+
+**After an intended editor change**, run `node web/scripts/visual.cjs http://localhost:8787/ --update` against the rebuilt app, look at the new images, and commit them with the change. Nothing updates them automatically. A Playwright upgrade can change the renderer, so it comes with new references as well.
 
 ## Source files
 
@@ -234,6 +250,8 @@ CI's `web` job runs fmt, clippy (native and `wasm32`), `cargo test -p corrosion-
 - [`web/www`](https://github.com/GerMP21/Corrosion-VST/tree/main/web/www): `index.html`, `app.js`, `engine-worklet.js`.
 - [`web/nih-plug-public-setters.patch`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/nih-plug-public-setters.patch): makes the two parameter setters public.
 - [`web/scripts/dpr.cjs`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/scripts/dpr.cjs): the canvas check at device pixel ratios 1, 1.5 and 2.
+- [`web/scripts/visual.cjs`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/scripts/visual.cjs): the visual check of the editor.
+- [`tests/fixtures/visual`](https://github.com/GerMP21/Corrosion-VST/tree/main/tests/fixtures/visual): its reference images.
 - [`web/scripts/fetch-nih-plug.sh`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/scripts/fetch-nih-plug.sh): fetches NIH-plug at the pinned revision and applies the patch.
 - [`src/presets/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/browser.rs): the in-memory user preset store on `wasm32`.
 - [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): `WebEditor`, `render_page_body`, `page_scale`, `clock_seed`.

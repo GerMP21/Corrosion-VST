@@ -82,6 +82,19 @@ When last measured in the development container (median of 5), bent/plain was 1.
 
 *History:* [the retune-cost measurements](https://github.com/GerMP21/Corrosion-VST/blob/main/openspec/changes/archive/2026-11-08-h12-skip-redundant-mode-retunes/design.md).
 
+### `scripts/bench_baseline.py`
+
+`bench_ratios.py` can't see a change that slows both twins. This one remembers absolute times:
+
+```bash
+python3 scripts/bench_baseline.py save      # on the tree before the change
+python3 scripts/bench_baseline.py compare   # on the tree after it
+```
+
+Both run the 16-voice, post-chain and plugin-path benchmarks 5 times and take each one's median (`--filter .` measures everything; about 90 seconds with the default). `compare` prints each benchmark's ratio to the saved one and exits 1 when any is slower than 1.25× (`--threshold`), which is above the noise. A benchmark that looks slower is measured again and counts only when it is slower both times. `save` also measures again (up to twice) any benchmark whose runs' middle half strays from the median by more than that same threshold, and refuses if they still disagree, because a baseline taken on a busy machine would hide a regression or invent one.
+
+The file goes to `~/.cache/corrosion-bench/`, named after the host and CPU, and never into the repository: times from one machine mean nothing on another, and `compare` refuses (exit 2) when all it finds is another machine's. A flagged benchmark is a reason to look, not a verdict. Code layout alone can do it, so compare output hashes and interleave the two builds before blaming the change.
+
 ## Code layout and cold paths
 
 The per-sample mode loop is small and runs billions of times, so its machine code's size and placement matter as much as the arithmetic in it. Two findings shaped the code:
@@ -122,7 +135,7 @@ Both are single runs with `performance.now()`, so the ±10–15 % noise applies.
 
 ## What is not automated
 
-There are no stored baselines: nothing flags a regression between commits. Criterion keeps its last run under the target directory and prints a change against it, which across commits is only as good as the noise allows. Persisting baselines is an open item in `docs/BACKLOG.md`.
+CI only compiles the benchmarks. Shared runners are too noisy to gate on, so comparing with a baseline is something you run on your own machine.
 
 ## Proving a render path didn't move
 
@@ -132,6 +145,7 @@ There are no stored baselines: nothing flags a regression between commits. Crite
 
 - [`benches/performance.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/benches/performance.rs): the Criterion benchmarks and their twins
 - [`scripts/bench_ratios.py`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/bench_ratios.py): median of within-run ratios against the spec's bounds
+- [`scripts/bench_baseline.py`](https://github.com/GerMP21/Corrosion-VST/blob/main/scripts/bench_baseline.py): saves this machine's medians and compares a later tree with them
 - [`web/scripts/bench-engine.mjs`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/scripts/bench-engine.mjs): the wasm engine's cost per block by quality and voice count
 - [`web/scripts/bench-presets.mjs`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/scripts/bench-presets.mjs): the wasm engine's cost per block for given presets
 - [`openspec/specs/realtime-safety/spec.md`](https://github.com/GerMP21/Corrosion-VST/blob/main/openspec/specs/realtime-safety/spec.md): the cost bounds the ratio script checks

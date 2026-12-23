@@ -79,7 +79,7 @@ The browser build is its own Cargo workspace in `web/`, with a patched NIH-plug.
 5. `cargo test -p corrosion-web-engine`: the engine and bridge tests, including the web engine's `no_alloc`.
 6. `bash scripts/cloudflare-build.sh`: the same build script the site's host runs (installs the pinned `wasm-bindgen` CLI and Node if missing, then `scripts/build.sh`, which builds the app and the user Wiki into `web/dist`).
 7. Install Playwright 1.63.0 and headless Chromium.
-8. Serve `dist` with `scripts/serve.cjs` (which follows the host's trailing-slash and 404 rules) and run `site.cjs`, `smoke.cjs`, `dpr.cjs` and `features.cjs` (the last with a factory preset) against it.
+8. Serve `dist` with `scripts/serve.cjs` (which follows the host's trailing-slash and 404 rules) and run `site.cjs`, `smoke.cjs`, `dpr.cjs`, `features.cjs` (with a factory preset) and `visual.cjs` against it. `visual.cjs` compares four views of the editor with the reference images in `tests/fixtures/visual/`; when one differs, the job uploads the captured, reference and difference images as the `visual-diff` artifact ([Web App](Web-App#the-visual-check)).
 
 What those browser scripts check is on [Web App](Web-App) and [Site and User Wiki Tooling](Site-and-User-Wiki-Tooling).
 

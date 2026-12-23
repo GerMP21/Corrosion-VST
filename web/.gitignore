@@ -5,3 +5,4 @@ node_modules/
 target-simd/
 .tools/
 .wrangler/
+visual-diff/

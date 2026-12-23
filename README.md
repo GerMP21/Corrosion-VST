@@ -285,9 +285,9 @@ scripts/bundle.sh linux release
 - **bundle**: VST3 and CLAP built on each platform's own runner (macOS universal and ad-hoc signed), their layout checked, then validated with clap-validator and pluginval;
 - **nightly**: after a fully green run on `main`, the `nightly` pre-release is replaced with that commit's six zips. Runs on `dev` and pull requests never publish, and a failing run leaves the previous nightly in place.
 
-DAW checks remain manual: `docs/REAPER_TESTING.md` has the recipe for loading the plugin in REAPER from a Linux machine. The aliasing tests assert the whole chain at Render stays under −18 dB (`offline::tests::render_mode_alias_ratio_stays_within_budget`; the Lorenz drive isn't oversampled), that Render beats Eco (`higher_quality_reduces_alias_ratio`), and that the clipper alone, with and without the hard clamp after it, folds a 5 kHz tone at twice the ceiling back at least 40 dB down in Normal and 60 dB in Render (`clipper_alias_bounds_hold`, `clipper_alias_bounds_hold_through_the_hard_clamp`). The factory bank tests check counts, determinism, a quality floor for every preset and drum pad, and each folder's character.
+The web job also compares four views of the editor with reference images (`web/scripts/visual.cjs`, `tests/fixtures/visual/`). DAW checks are local: `tests/daw/reaper-smoke.sh` loads the plugin in REAPER on Linux, renders a note and checks that a saved project restores its settings, and `docs/REAPER_TESTING.md` has the recipe for checking the editor there by hand. The aliasing tests assert the whole chain at Render stays under −18 dB (`offline::tests::render_mode_alias_ratio_stays_within_budget`; the Lorenz drive isn't oversampled), that Render beats Eco (`higher_quality_reduces_alias_ratio`), and that the clipper alone, with and without the hard clamp after it, folds a 5 kHz tone at twice the ceiling back at least 40 dB down in Normal and 60 dB in Render (`clipper_alias_bounds_hold`, `clipper_alias_bounds_hold_through_the_hard_clamp`). The factory bank tests check counts, determinism, a quality floor for every preset and drum pad, and each folder's character.
 
-Benchmarks are local and manual: `cargo bench --no-default-features --target x86_64-unknown-linux-gnu --bench performance` measures voice rendering, stochastic excitation, post-processing and offline rendering. Run-to-run noise is ±10–15 %; compare within one run (`scripts/bench_ratios.py`).
+Benchmarks are local and manual: `cargo bench --no-default-features --target x86_64-unknown-linux-gnu --bench performance` measures voice rendering, stochastic excitation, post-processing and offline rendering. Run-to-run noise is ±10–15 %; compare within one run (`scripts/bench_ratios.py`), or save this machine's medians before a change and compare after it (`scripts/bench_baseline.py save`, then `compare`).
 
 ## Real-Time Safety
 
@@ -331,9 +331,7 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **Testing and release infrastructure:**
 
-- DAW smoke automation across REAPER / Bitwig / Ardour / Live / FL.
-- Visual regression tests for the GUI (screenshot comparison).
-- Persisted Criterion benchmark baselines.
+- DAW smoke automation beyond REAPER on Linux (Bitwig / Ardour / Live / FL).
 
 ## Community & Discussions
 

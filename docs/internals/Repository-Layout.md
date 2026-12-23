@@ -127,9 +127,9 @@ A module's root file keeps its name when it is split (`src/params.rs`, `src/gui/
 | Directory | What it holds |
 |---|---|
 | `src/` | The crate (table above). |
-| `tests/` | Integration tests (`no_alloc.rs`, `preset_roundtrip.rs`, `internals_wiki.rs`, …), fixtures in `tests/fixtures/` (the golden mode-bank hashes, the legacy preset corpus), and `AGENTS.md`, a guide for coding agents. See [Testing](Testing). |
+| `tests/` | Integration tests (`no_alloc.rs`, `preset_roundtrip.rs`, `internals_wiki.rs`, …), fixtures in `tests/fixtures/` (the golden mode-bank hashes, the legacy preset corpus, the editor's reference images), the REAPER smoke test in `tests/daw/`, and `AGENTS.md`, a guide for coding agents. See [Testing](Testing). |
 | `benches/` | `performance.rs`, the Criterion harness. See [Benchmarks and Performance](Benchmarks-and-Performance). |
-| `scripts/` | Bundling (`bundle.sh`, `check_bundle.sh`), validation (`validate-plugins.sh`), the local run of CI's Linux checks (`verify-local.sh`), WAV checks, benchmark ratios, the third-party notices generator, the guide clip build and the wiki publisher. Old scripts live in `scripts/archive/`. |
+| `scripts/` | Bundling (`bundle.sh`, `check_bundle.sh`), validation (`validate-plugins.sh`), the local run of CI's Linux checks (`verify-local.sh`), WAV checks, benchmark ratios and baselines, the third-party notices generator, the guide clip build and the wiki publisher. Old scripts live in `scripts/archive/`. |
 | `web/` | The web workspace (`engine/`, `editor/`), the page that hosts them (`www/`), the site's home and 404 (`site/`), shared design tokens (`theme/`), the user Wiki (`guide/`, an Astro Starlight project), build and test scripts (`scripts/`), the Cloudflare config (`wrangler.toml`) and the NIH-plug patch. `dist/`, `target/` and `vendor/` are build products, not in git. |
 | `presets/` | The factory bank on disk, `presets/factory/<folder>/…`, written by `seed_presets` and embedded into the editor. |
 | `docs/` | `ARCHITECTURE.md` (the as-built record), `BACKLOG.md`, `PRD.md`, `REAPER_TESTING.md`, the aspirational DSP notes in `original-specs/`, old reviews in `archive/`, and this wiki in `internals/`. |

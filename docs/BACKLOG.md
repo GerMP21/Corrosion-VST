@@ -31,6 +31,13 @@ Each item notes the relevant file(s) and an acceptance check.
   plays. *Accept:* the header shows the default patch (e.g. "Init") until a
   preset is loaded, and a restored project shows its own name or none.
 
+- [ ] **[BUG] A vertical fader's thumb covers its label at the maximum**, and
+  its value at the minimum (`industrial_vfader`,
+  `src/gui/editor/widgets.rs`). Release Snap defaults to its maximum, so its
+  "SNAP" label is hidden on the friction panel. Keeping the thumb inside the
+  track would fix it; the Wiki's screenshots and `tests/fixtures/visual/`
+  need retaking. *Accept:* label and value readable over the whole range.
+
 ## From the 2026-11-14 code review
 
 IDs are the review's (`FABLE-CODE-REVIEW-2026-11-14.md`). When one is fixed,
@@ -74,10 +81,5 @@ The items found here were fixed by `fix-internals-wiki-findings`
 
 ## Testing and release infrastructure
 
-- [ ] **[MISSING] DAW smoke automation** (REAPER / Bitwig / Ardour / Live / FL).
-  Manual today: REAPER on Linux, in the development sessions (`docs/REAPER_TESTING.md`).
-- [ ] **[MISSING] Visual regression tests for the GUI.** The GUI lane drives
-  the editor headlessly (interaction, hover, layout and a few pixel checks),
-  but nothing compares rendered screenshots against references.
-- [ ] **[CHORE] Persist benchmark baselines** so Criterion runs can flag
-  regressions. `scripts/bench_ratios.py` compares twins within one run only.
+- [ ] **[MISSING] DAW smoke automation beyond REAPER** (Bitwig / Ardour /
+  Live / FL). REAPER on Linux is scripted (`tests/daw/reaper-smoke.sh`).

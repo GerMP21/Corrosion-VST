@@ -28,6 +28,28 @@
 - [Visual references go stale every editor change and become noise] → only four views; the update command is one line; CLAUDE.md's "after an editor change" note gains it next to the screenshots step.
 - [Baselines saved on a busy machine] → the save command refuses when 5 runs' spread exceeds the threshold and asks to rerun.
 
+## As built
+
+- **Decision 1 (REAPER).** As designed, with no `xdotool` and no screenshot. The plugin's window never opens, so Xvfb is enough. REAPER runs with a temporary `HOME`. The parameter is Rust, 0 → 0.37. The script also checks what `check_wav.py` doesn't: RMS over −60 dBFS and the peak at most the default Analog Ceiling.
+- **Decision 3 (comparison).** No `pngjs` or `pixelmatch`: Chromium is already open, so the images are compared on a canvas in the page. The failing share is 0.2 %, tighter than the 0.5 % given as an example, because identical builds differ by nothing.
+- **Decision 4 (references).** The editor is 1280 px wide in a 1600 × 1600 window. The presets are from the legacy corpus, which is never regenerated, so a reseed doesn't move the references.
+- **Decision 5 (baselines).** `save` as designed refused three times running on this container: with 13 benchmarks, something else running for a few seconds always lands on one of them. So a benchmark whose runs disagree is measured again, up to twice, before `save` refuses, and "disagree" is about the middle half of the 5 runs, not the extremes. `compare` measures again the ones that look slower and flags those slower both times. The 1.25× threshold is unchanged.
+- **Task 2.3's scratch branch.** Sessions push to `dev` only, so the shifted panel was checked locally with the same command CI runs, not on a CI branch.
+
 ## Measurements
 
-(filled in during apply: REAPER smoke run time, visual check run time in CI and the tuned thresholds, two-run noise of the baseline compare)
+| Check | Result |
+|---|---|
+| REAPER 7.85, fresh release library | exit 0 in 2.2 s; peak 0.807, RMS 0.251, Rust restored 0.3700; four runs identical |
+| No REAPER; no plugin | exit 77, "SKIPPED" and why |
+| Output multiplied by 0 (scratch) | exit 1, "FAILED: the WAV check" |
+| Rust dropped from the restored state (scratch) | exit 1, "FAILED: restoring the parameter" (restored 0) |
+| A file that isn't a library | exit 1, "FAILED: loading the plugin" |
+| Visual, same build twice | 0.000 % in all four views; about 50 s a run |
+| Visual, resonator column 4 px lower (scratch) | exit 1: default 3.720 %, kit 2.966 %, friction 3.022 %, browser 3.714 % |
+| Baseline `save` | 92 s, plus the repeats (127 s with two) |
+| Baseline `compare`, unchanged tree, twice | 0.89–1.06× and 0.87–1.06×; none flagged. One was first seen slower and cleared when measured again |
+| Baseline `compare`, a benchmark with 35 % more samples (scratch) | flagged at 1.32×, exit 1; its unchanged neighbour 0.91×. The same scratch tree without the extra samples: 0.98×, not flagged. An earlier run of the slowed one read 2.30×: machine load, so read the flag, not the exact ratio, on a busy machine |
+| Baseline of another machine only | exit 2, naming that machine |
+
+**Found:** a vertical fader's thumb covers its label at the maximum and its value at the minimum. Release Snap defaults to its maximum, so its label is always covered. In `docs/BACKLOG.md`.
