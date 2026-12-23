@@ -188,7 +188,7 @@ Either way it changes Drone-mode sound and presets, so it needs a listen first, 
 **Fix:** clamp `level_db` on load, for example to −60…+72 dB (the factory pads use −40…+56.7 dB). Cover it in `kit/tests.rs`.
 
 ### ~~R8. The Lorenz drive's saturator is non-monotonic (decide by ear)~~ — FIXED (decided: kept as a foldback)
-> **Status: FIXED** (2026-12-04) — OpenSpec change [`decide-lorenz-foldback`](openspec/changes/decide-lorenz-foldback/proposal.md). Decided by ear: the maintainer heard A/B clips of today's curve against a monotonic `0.5 + 0.5·tanh(2·(|x| − 0.5))` shoulder and **kept the fold** as intended. `tube_saturate`'s doc comment, `docs/ARCHITECTURE.md`, the Internals page Filter and Drive and the Wiki's Overdrive page (EN + ES) now say so, and say it aliases. The code is unchanged. Measured on the way: no factory preset drives the curve past 1.5 with a single note (bank peak 1.12); at velocity 127, 206 of 214 render bit-identically with either curve. Chords at Drive 5 reach it (curve input 2.6–2.7). Test: `lorenz_drive::tests::tube_curve_folds_back_as_documented` (1.0 at 1.5, 0.845 ± 0.001 at 3, 0.712 ± 0.001 at 5, linear below 0.5, odd).
+> **Status: FIXED** (2026-12-04) — OpenSpec change [`decide-lorenz-foldback`](openspec/changes/archive/2026-12-23-decide-lorenz-foldback/proposal.md). Decided by ear: the maintainer heard A/B clips of today's curve against a monotonic `0.5 + 0.5·tanh(2·(|x| − 0.5))` shoulder and **kept the fold** as intended. `tube_saturate`'s doc comment, `docs/ARCHITECTURE.md`, the Internals page Filter and Drive and the Wiki's Overdrive page (EN + ES) now say so, and say it aliases. The code is unchanged. Measured on the way: no factory preset drives the curve past 1.5 with a single note (bank peak 1.12); at velocity 127, 206 of 214 render bit-identically with either curve. Chords at Drive 5 reach it (curve input 2.6–2.7). Test: `lorenz_drive::tests::tube_curve_folds_back_as_documented` (1.0 at 1.5, 0.845 ± 0.001 at 3, 0.712 ± 0.001 at 5, linear below 0.5, odd).
 
 `src/dsp/post_processing/lorenz_drive.rs:193-201`
 
@@ -261,7 +261,7 @@ The echo already interpolates (Hermite) for modulation, so smoothing the delay i
 **Fix:** for Delay Time, smooth `base_delay` with the movement smoother's time constant (tape-like glide). For the two Size controls, at least ramp or crossfade.
 
 ### ~~O6. Very large source files~~ — FIXED
-> **Status: FIXED** (2026-12-23) — OpenSpec change [`split-largest-source-files`](openspec/changes/split-largest-source-files/proposal.md). Every test module of the five files is in a file of its own; `editor.rs` is split by panel, `voice/mod.rs` into envelope, expression and render, `params.rs` into enums and constructors. `core.rs` keeps its hot loop in one file. Same test list in both lanes, render hashes identical, benchmark medians within noise.
+> **Status: FIXED** (2026-12-23) — OpenSpec change [`split-largest-source-files`](openspec/changes/archive/2026-12-23-split-largest-source-files/proposal.md). Every test module of the five files is in a file of its own; `editor.rs` is split by panel, `voice/mod.rs` into envelope, expression and render, `params.rs` into enums and constructors. `core.rs` keeps its hot loop in one file. Same test list in both lanes, render hashes identical, benchmark medians within noise.
 
 | File | Lines |
 |---|---|
@@ -281,7 +281,7 @@ The echo already interpolates (Hermite) for modulation, so smoothing the delay i
 Mechanical moves; do them in a change of their own, separate from behaviour changes.
 
 ### ~~O7. Mono and stereo render paths are duplicated~~ — FIXED
-> **Status: FIXED** (2026-12-23) — OpenSpec change [`merge-mono-stereo-render-paths`](openspec/changes/merge-mono-stereo-render-paths/proposal.md). `Voice::render_frame` is generic over `Frame` (`f32` or a stereo pair) and `ModalResonator::run_modes` over `ModeSum`; the public entry points only pick the type. 224 render hashes (both paths, widths 0, 0.5 and 1, 48 and 96 kHz) equal the base commit's; benchmark medians 0.93–1.03×. Proof: `print_render_path_hashes`.
+> **Status: FIXED** (2026-12-23) — OpenSpec change [`merge-mono-stereo-render-paths`](openspec/changes/archive/2026-12-23-merge-mono-stereo-render-paths/proposal.md). `Voice::render_frame` is generic over `Frame` (`f32` or a stereo pair) and `ModalResonator::run_modes` over `ModeSum`; the public entry points only pick the type. 224 render hashes (both paths, widths 0, 0.5 and 1, 48 and 96 kHz) equal the base commit's; benchmark medians 0.93–1.03×. Proof: `print_render_path_hashes`.
 
 - `src/voice/mod.rs:1832` (`process_sample`) and `:1908` (`process_sample_stereo`) repeat the same pipeline.
 - `src/dsp/resonators/core.rs` duplicates its mono and stereo mode loops.
