@@ -322,6 +322,8 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 **Sound and behaviour:**
 
 - **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
+- **Three experimental Felt Mallet presets** (Tank, I-Beam, Taut Cable) get 13 to 22 dB louder when the key is released.
+- **A vertical fader's thumb** covers its label at the maximum and its value at the minimum.
 
 **Deferred features:**
 

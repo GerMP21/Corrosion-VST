@@ -17,26 +17,40 @@ Each item notes the relevant file(s) and an acceptance check.
 
 ## Sound and behaviour
 
-- [ ] **[VERIFY] Some struck and air presets jump when released.** Six
-  experimental Felt Mallet presets are +22 to +35 dB louder in the loudest
-  50 ms after note-off than at the end of a 3 s hold, and three Pneumatic Jet
-  ones +9 to +12 dB (`add-release-snap`, Measurements). Release Snap acts on
-  the friction exciters only. Likely cause for Felt Mallet, not proven: below
-  Env Amount 1 a hit rests on a flat push until note-off
-  (`scope-gesture-modifiers`). *Accept:* the cause is known, and each preset
-  is within 6 dB or kept on purpose.
-- [ ] **[VERIFY] The preset browser names a preset the editor hasn't loaded.**
-  At startup the header shows "Bass / Bowed Cable Sub"
-  (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch
-  plays. *Accept:* the header shows the default patch (e.g. "Init") until a
-  preset is loaded, and a restored project shows its own name or none.
-
+- [ ] **[BUG] Three Felt Mallet presets jump when released** (change
+  `ease-felt-mallet-release`): the experimental Tank, I-Beam and Taut Cable
+  are +13 to +22 dB louder in the 0.5 s after note-off than in the last held
+  second. Below Env Amount 1 the mallet leans on the object until note-off,
+  and letting go frees it. Pneumatic Jet, listed here before, has no jump: its
+  noise wanders as much while the key is held. *Accept:* every non-kit preset
+  is within 6 dB, or kept on purpose.
+- [ ] **[BUG] The preset browser names a preset nobody loaded** (change
+  `show-loaded-preset-name`). At startup the header shows "Bass / Bowed Cable
+  Sub" (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch
+  plays. *Accept:* "Init" until a preset is loaded; a restored project shows
+  its preset's name, or none.
 - [ ] **[BUG] A vertical fader's thumb covers its label at the maximum**, and
-  its value at the minimum (`industrial_vfader`,
-  `src/gui/editor/widgets.rs`). Release Snap defaults to its maximum, so its
-  "SNAP" label is hidden on the friction panel. Keeping the thumb inside the
-  track would fix it; the Wiki's screenshots and `tests/fixtures/visual/`
-  need retaking. *Accept:* label and value readable over the whole range.
+  its value at the minimum (change `keep-fader-thumb-off-labels`;
+  `industrial_vfader`, `src/gui/editor/widgets.rs`). Release Snap defaults to
+  its maximum, so its "SNAP" label is hidden. *Accept:* label and value
+  readable over the whole range.
+
+## Factory bank and site tooling
+
+- [ ] **[BUG] The drum pad leveller doesn't converge** (change
+  `converge-drum-pad-levels`; `level_pad`, `src/presets/factory/mod.rs`). It
+  assumes 1 dB of pad gain is 1 dB of loudness, but the post chain compresses:
+  on an unchanged engine it moves 117 of 120 pads by up to 8.2 dB of gain.
+  *Accept:* the same level from any start, within 0.2 dB of the target.
+- [ ] **[BUG] The preset seeder's result depends on the platform** (change
+  `make-preset-seeder-reproducible`, after the leveller). On an unchanged tree
+  gnu rewrites 20 non-kit presets and musl 3, and up to five are re-drawn into
+  other sounds. *Accept:* a reseed on an unchanged tree leaves git clean on
+  both.
+- [ ] **[CHORE] Known advisories in the guide's build dependencies** (change
+  `patch-guide-css-dependencies`): `css-what` and `domutils` through `svgo`,
+  which Dependabot can't update. Build-time only; nothing ships. *Accept:*
+  `npm audit` in `web/guide` finds nothing and the built site is unchanged.
 
 ## From the 2026-11-14 code review
 
