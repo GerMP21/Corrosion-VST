@@ -36,11 +36,16 @@ Los excitadores de fricción usan una envolvente de seis etapas, el MSEG:
 
 Los [modificadores de gesto](/wiki/es/exciters/gesture-modifiers/) dan forma a esta envolvente, igual que a las otras dos: cuánto de ella llega a la fuerza, su máximo, su velocidad, cómo la cambia la velocidad de pulsación y la forma de sus tramos.
 
-**Chasquido al soltar.** Un Bow, un Stiff Point Scrape o un Corrugated Drag sostenidos sacan al objeto de su posición de reposo. Cuando la fuerza desaparece de golpe, el objeto vuelve de un salto y resuena, y la cola puede sonar más fuerte que la nota sostenida: con Corrugated Drag sobre un Plate y el **Release** por defecto de <Data param="mseg_release" field="default" /> s, el medio segundo después de soltar suena unos 15 dB más fuerte. Un **Release** de medio segundo o más suelta el objeto con suavidad. Se mantiene como una característica; consulta [Solución de problemas](/wiki/es/troubleshooting/).
+**Chasquido al soltar.** Un Bow, un Stiff Point Scrape o un Corrugated Drag sostenidos sacan al objeto de su posición de reposo. Cuando la fuerza desaparece de golpe, el objeto vuelve de un salto y resuena, y la cola puede sonar más fuerte que la nota sostenida: mantén tres segundos un Bow por defecto sobre un Pipe y, con el **Release** por defecto de <Data param="mseg_release" field="default" /> s, el medio segundo después de soltar suena unos 15 dB más fuerte.
+
+**Snap**, junto a Release, decide cuánto de ese salto oyes. Arriba del todo, donde empieza, el excitador suelta y el objeto hace lo que le manda la física. Bájalo y el empuje se retira a lo largo de segundo y medio, así que el objeto vuelve a su sitio en vez de saltar: a la mitad, el salto de ese Pipe se queda en unos 4 dB, y en 0 desaparece. **Release** sigue marcando cuánto tarda en apagarse el roce, así que puedes tener un Release corto y limpio sin el golpe.
+
+Snap solo tiene algo que suavizar cuando el objeto estaba apartado de su sitio. Taut Cable es la excepción: suena cada vez más fuerte mientras algo se apoye en él, así que retirar el arco despacio deja la cola unos dB *más fuerte*, no más suave. Ahí deja Snap arriba y acorta **Release**. Consulta [Solución de problemas](/wiki/es/troubleshooting/#un-release-muy-fuerte).
 
 <Clips param="mseg_onset" />
 <Clips param="mseg_attack" />
 <Clips param="mseg_release" />
+<Clips param="release_snap" />
 
 ## Modos de bucle
 
@@ -81,7 +86,7 @@ En esta envolvente **Vel To Peak** fija cuánto se pasa el Attack del **Sustain*
 ## Consejos
 
 - **Una nota que suena demasiado no es un problema de envolvente.** Acortar la fuerza no para el objeto; usa la amortiguación del objeto, **Rust** o **Sludge**.
-- **Para pads con arco,** un **Attack** lento y un **Release** de medio segundo o más dan las entradas y salidas más suaves, y el release largo además doma el chasquido al soltar.
+- **Para pads con arco,** un **Attack** lento y un **Release** de medio segundo o más dan las entradas y salidas más suaves. Si la nota aún da un golpe al acabar, baja **Snap**.
 - **Para fricción rítmica,** pon el MSEG en bucle: una amoladora en bucle ya es medio groove.
 - **Para una subida y una bajada parejas en una amoladora, un raspador o Tension Rise,** prueba Ping-Pong: la fuerza sube al mismo ritmo que baja, sin reinicio, y esos excitadores mantienen su nivel. En un arco o un arrastre, quédate con Forward o con el vaivén corto entre Attack y Hold de arriba.
 - **Para un acento más duro en cada pulso,** moldea la Decay, no el reinicio: su deslizamiento es siempre el mismo. Abre la distancia entre el máximo y el **Sustain** con **Vel To Peak** y **Sustain**, y sube [**Curve**](/wiki/es/exciters/gesture-modifiers/#curve) por encima del centro para que la fuerza caiga deprisa justo después de cada máximo. El pulso pasa de apoyarse a empujar: más firme, pero sin clic.

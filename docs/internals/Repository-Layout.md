@@ -106,7 +106,7 @@ All five are thin command-line wrappers around library code, so tests can call t
 | Path | Contents | Wiki page |
 |---|---|---|
 | `src/lib.rs` | Plugin struct, `process_block`, MIDI and CC routing, macros, master drive, host-state migrations, exports | [Plugin Lifecycle](Plugin-Lifecycle), [Signal Chain](Signal-Chain) |
-| `src/params.rs` | `CorrosionParams` (149 parameters), one constructor per parameter, `ExciterType`, `Object`, `PlayMode`, `QualityMode` | [Parameters](Parameters) |
+| `src/params.rs` | `CorrosionParams` (150 parameters), one constructor per parameter, `ExciterType`, `Object`, `PlayMode`, `QualityMode` | [Parameters](Parameters) |
 | `src/voice/` | `Voice` (one note) and `VoiceManager` (16-voice pool) | [Voices and Polyphony](Voices-and-Polyphony), [Note Expression](Note-Expression) |
 | `src/kit/` | Kit mode's pads and the lock-free `KitTable` | [Kit Mode](Kit-Mode) |
 | `src/gui_notes.rs` | Editor keyboard to audio thread: a lock-free note ring | [Plugin Lifecycle](Plugin-Lifecycle) |

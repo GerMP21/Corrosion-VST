@@ -25,6 +25,7 @@
     "mseg_decay": 0.3376,
     "mseg_sustain": 0.7385,
     "mseg_release": 0.6353,
+    "release_snap": 1.0,
     "env_amount": 0.672,
     "velocity_to_peak": 0.6645,
     "loop_mode": 1,

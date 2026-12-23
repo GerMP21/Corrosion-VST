@@ -243,6 +243,11 @@ pub struct CorrosionParams {
     #[id = "mseg_release"]
     pub mseg_release: FloatParam,
 
+    /// How suddenly a friction exciter lets go of the object at note-off
+    /// (0.0 eases it back over 1.5 s, 1.0 lets it spring)
+    #[id = "release_snap"]
+    pub release_snap: FloatParam,
+
     // Envelope Modulation
     /// Envelope amount - scales envelope influence on excitation (0.0 to 1.0)
     #[id = "env_amount"]
@@ -1846,6 +1851,16 @@ pub(crate) fn mseg_release_param(value: f32) -> FloatParam {
     ))
 }
 
+/// Build the "Release Snap" parameter, shared by the live parameters and
+/// `Preset::into_params` (`add-release-snap`).
+pub(crate) fn release_snap_param(value: f32) -> FloatParam {
+    significant_display(FloatParam::new(
+        "Release Snap",
+        value.clamp(0.0, 1.0),
+        FloatRange::Linear { min: 0.0, max: 1.0 },
+    ))
+}
+
 /// Build the "Env Amount" parameter, shared by the live parameters and
 /// `Preset::into_params` (`m10-m18-tidy-dead-code-and-docs`).
 pub(crate) fn env_amount_param(value: f32) -> FloatParam {
@@ -2873,6 +2888,7 @@ impl Default for CorrosionParams {
             mseg_decay: mseg_decay_param(0.3),
             mseg_sustain: mseg_sustain_param(0.5),
             mseg_release: mseg_release_param(0.1),
+            release_snap: release_snap_param(1.0),
 
             // Envelope modulation defaults
             env_amount: env_amount_param(1.0),

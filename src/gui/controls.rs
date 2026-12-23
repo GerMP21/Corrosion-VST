@@ -953,6 +953,7 @@ pub(crate) fn help_for(label: &str) -> &'static str {
         "pressure" => "How hard the exciter presses on the object. Higher drives the object harder: louder and more strained.",
         "speed" => "How fast the exciter moves across or against the object. Higher sounds brighter and more agitated.",
         "roughness" => "Irregularity of the contact. Higher adds grit, noise and jitter to the excitation.",
+        "snap" => "How suddenly the object springs back when you let go. Lower eases it back; higher snaps.",
         // Hand strike
         "hand mass" => "Weight of the striking hand. Heavier hands hit louder and brighter.",
         "flesh stiffness" => "Stiffness of the hand's flesh at contact. Higher throws the hand back off the metal: a shorter, lighter slap.",
@@ -1356,6 +1357,13 @@ pub const FIXED_CONTROLS: &[FixedControl] = &[
     fixed(
         "mseg_release",
         "Release",
+        Exciter,
+        "Force Envelope (MSEG)",
+        Family(Friction),
+    ),
+    fixed(
+        "release_snap",
+        "Snap",
         Exciter,
         "Force Envelope (MSEG)",
         Family(Friction),

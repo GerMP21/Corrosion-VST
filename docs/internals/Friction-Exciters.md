@@ -110,7 +110,7 @@ A stick dragged over a ribbed surface: a constant Coulomb drag plus a bump each 
 
 Why a wrapped phase: the contact used to keep an unwrapped position in `f32`, growing by about 340 a second. After a minute its `f32` spacing was 28 % of the per-sample step, so the ridge rate drifted; after a few minutes the step fell under half an `f32` step and the position stopped, so a 10-minute drone lost its ridges entirely (2343 bumps in the first second, 0 in the last). With the phase, the count is the same in the first and the last second (`ridge_rate_holds_over_a_ten_minute_drone`, `ridge_rate_holds_at_the_fastest_drag_on_the_finest_ridges`).
 
-The ridge rate is about `speed · 0.01 · 48 000 / spacing` Hz: 2.3 kHz on the default patch at velocity 100. **Trap:** at the extremes (Drag Speed 2.5, Ridge Spacing 0.01) that is 120 kHz, and the half-wave bumps alias. The force is one-signed, so Corrugated Drag has the largest release snap measured on the default patch (below).
+The ridge rate is about `speed · 0.01 · 48 000 / spacing` Hz: 2.3 kHz on the default patch at velocity 100. **Trap:** at the extremes (Drag Speed 2.5, Ridge Spacing 0.01) that is 120 kHz, and the half-wave bumps alias. The force is one-signed, so Corrugated Drag leaves the object deflected and snaps on release (below).
 
 ## Tension Rise
 
@@ -150,10 +150,26 @@ sequenceDiagram
 The same, as a list:
 
 1. While the key is held, Bow, Stiff Point Scrape and Corrugated Drag push the object with a force that has a large constant part. The modes settle around a deflected position; the held note sounds only the force's small varying part. The static part is DC at the output, removed by the voice-mix DC blocker ([Output Protection](Output-Protection)).
-2. `Voice::note_off` releases the MSEG but leaves the exciter running, so the force fades over MSEG Release (minimum 0.01 s).
-3. The object springs back from its deflection and rings freely: the release is louder than the held note. On the default patch it is up to +30 dB (Plate with Corrugated Drag: −48.1 → −17.6 dB); in the factory bank up to +37 dB (Bow on Taut Cable).
+2. `Voice::note_off` releases the MSEG but leaves the exciter running, so the force fades over MSEG Release (minimum 0.01 s). Below Release Snap 1, `SnapEase` holds back part of the constant push and lets it go more slowly.
+3. The object springs back from its deflection and rings freely: the release is louder than the held note. Held 3 s on the default patch, the half second after note-off is up to 22 dB over the last held second (Bow on Chain), and its loudest 50 ms up to 30 dB over. After 1 s the attack still hides it.
 
-The maintainer keeps it as a feature. A longer MSEG Release turns the snap into a ramp, since the deflection is let go more slowly. A Release Snap control is proposed in `docs/BACKLOG.md`. Heavy Grinding's friction also has a constant part, but the snap is documented for these three only; its size for Heavy Grinding is not measured.
+It is kept as a feature. A longer MSEG Release turns the snap into a ramp, since the deflection is let go more slowly. Heavy Grinding and Tension Rise don't snap: Release Snap barely moves their tails.
+
+### Release Snap
+
+`release_snap` (0–1, default 1, "Snap" in the editor) sets how much of the spring is left. `SnapEase` in `src/voice/mod.rs` does it, for the friction family only:
+
+- **While held**, a 20 Hz one-pole (`rate.snap_smoothing`) tracks the slow part of the exciter's force, and the envelope's last value is kept.
+- **At note-off**, a share `1 − snap²` of that slow part is marked to leave as a raised cosine over `SNAP_EASE_S` (1.5 s). The rest leaves with the envelope, so the spring keeps `snap²` of its size: about −12 dB at 0.5.
+- **After note-off**, each sample adds `share · max(ramp − envelope / held envelope, 0)`: only what the envelope has already dropped. The voice keeps running until the ease ends, even after the envelope is idle.
+
+Scaling the amount, not the ramp's length, makes the control even: a ramp shorter than MSEG Release does nothing, so a length control bunches its whole effect at the bottom.
+
+At 1 none of this runs, so notes are bit-identical to the engine without it. The value is read at note-on, like the other envelope settings.
+
+**Trap: Taut Cable goes the other way.** Its level grows for as long as something pushes it, so a slower release makes the tail louder (default Bow, +3.5 dB at 1, +6.1 dB at 0). It isn't a snap, and the tests leave it out.
+
+`release_snap_zero_is_no_louder_than_the_held_note`, `the_tail_rises_with_release_snap` and `friction_presets_release_near_their_held_level` (in `src/presets/factory/tests.rs`) and `release_snap_acts_on_friction_notes_below_one` (in `src/voice/mod.rs`) check it.
 
 **Trap:** Env Amount is the MSEG's depth, not its level. Lowering it blends the envelope toward a flat push at full force, so a friction note usually gets louder, not quieter, as Env Amount goes down (+9.4 dB at 0 for Bow · Plate on the default patch), and at 0 it pushes steadily while held and fades with MSEG Release ([Envelopes and Modulation](Envelopes-and-Modulation#friction-the-six-stage-mseg)). And in Tonal mode, with the loop off, a held friction note sits at MSEG Sustain with a nearly constant force: the object is held still and the note is quiet. Drone mode forces a Decay → Sustain loop, so the force keeps moving: it pulses at the MSEG Decay's rate and glides back to the peak over 2 ms at each restart ([Envelopes and Modulation](Envelopes-and-Modulation#drone-mode)). That quick rise at each pulse is part of what keeps a friction drone going: a slower one lets the bow or drag settle, and the drone loses level (Chain Drag Drone −6.7 dB with a 5 ms glide). A Ping-Pong loop never jumps back: it climbs as slowly as it fell, so with a long stage it can stall a bow the same way: the default Bow patch with Ping-Pong 3 → 4 is 17 dB quieter than with Forward 3 → 4 ([Envelopes and Modulation](Envelopes-and-Modulation#ping-pong)).
 
@@ -166,4 +182,4 @@ The maintainer keeps it as a feature. A longer MSEG Release turns the snap into 
 - [`src/dsp/exciters/tension_rise.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/exciters/tension_rise.rs): `TensionRise`, integrate-and-fire breaks.
 - [`src/dsp/envelopes/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/envelopes/mod.rs): the `MSEG` these models are scaled by.
 - [`tests/bow_exciter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/tests/bow_exciter.rs): a held bow note sounds and differs from a strike.
-- [`docs/BACKLOG.md`](https://github.com/GerMP21/Corrosion-VST/blob/main/docs/BACKLOG.md): the open item on Release Snap.
+- [`src/voice/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/voice/mod.rs): `SnapEase`, which eases the static push out after note-off.

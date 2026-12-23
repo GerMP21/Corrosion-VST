@@ -113,7 +113,7 @@ Each object is an algorithmic modal resonator generator with curated **character
 - **Tempo sync**: off by default. `sync_rate < 0.05` (shown as "Off") keeps the Echo free-running on Delay Time. Above it, six musical divisions (1/16 → 2/1, shown by name) drive the delay from the host tempo when the host reports one. A division longer than the echo's 0.8 s is halved until it fits, so it stays on the beat (1/1 at 120 BPM plays as 1/4).
 - **Per-voice modulation**: damping, brightness, strike position, coupling, position wander and its rate, position envelope, and fundamental anchor automate through to held notes; released tails keep their note-on values so decays stay consistent.
 - **Strike position movement**: **Position Envelope** moves the strike point with the note's force envelope (up to half the bar at full envelope), so a strike or a bow swell sweeps the timbre. **Wander** adds a slow drift at its own **Wander Rate** (0.1–5 Hz); its whole range acts (the drift's depth is half its value, up to ±0.5 of the bar). Older presets and saved DAW projects that used Position Envelope as the wander's rate load as the equivalent Wander Rate, and those saved before Wander's whole range acted load with their value doubled, the drift they had. **Host automation of Wander recorded before that plays back with half the drift** (BREAKING).
-- **Release snap**: releasing a bowed, scraped or dragged note snaps the object free of the friction and can ring out louder than the held note (up to about +30 dB on the default patch). It is kept as a feature; a control to tame it is on the roadmap.
+- **Release snap**: releasing a bowed, scraped or dragged note snaps the object free of the friction and can ring out louder than the held note (up to about +22 dB on the default patch). **Snap**, in the friction envelope, eases the object back instead; it starts at 1, the full snap.
 
 **Loudness.**
 - Every object's mode bank is normalized at note-on to one strike level, so objects, registers (C2–C6), quality modes and damage settings land within a few dB of each other.
@@ -321,7 +321,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **Sound and behaviour:**
 
-- **Release Snap** control for the friction exciters, to bound the snap when a bowed, scraped or dragged note is released.
 - **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
 
 **From the 2026-11-14 code review:**

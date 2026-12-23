@@ -36,11 +36,16 @@ Friction exciters use a six-stage envelope, the MSEG:
 
 The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape this envelope, as they shape the other two: how much of it reaches the force, its peak, its speed, how velocity changes it and the shape of its segments.
 
-**Release snap.** A held Bow, Stiff Point Scrape or Corrugated Drag pushes the object out of its rest position. When the force goes away quickly, the object springs back and rings, and the tail can be louder than the held note: with Corrugated Drag on a Plate and the default **Release** of <Data param="mseg_release" field="default" /> s, the half second after you let go is about 15 dB louder. A **Release** of half a second or more lets the object go gently. It's kept as a feature; see [Troubleshooting](/wiki/troubleshooting/).
+**Release snap.** A held Bow, Stiff Point Scrape or Corrugated Drag pushes the object out of its rest position. When the force goes away quickly, the object springs back and rings, and the tail can be louder than the held note: hold a default Bow on a Pipe for three seconds, and with the default **Release** of <Data param="mseg_release" field="default" /> s the half second after you let go is about 15 dB louder.
+
+**Snap**, next to Release, decides how much of that spring you hear. At the top, where it starts, the exciter lets go and the object does what physics tells it. Turn it down and the push eases out over a second and a half, so the object settles back instead of leaping: at the middle the jump on that Pipe shrinks to about 4 dB, and at 0 it's gone. **Release** still sets how long the scraping or bowing itself takes to fade, so you can keep a short, tidy Release and lose the bang.
+
+Snap only has something to ease where the object was pushed aside and stuck there. Taut Cable is the odd one out: it keeps getting louder for as long as anything leans on it, so easing the bow off slowly makes its tail a few dB *louder*, not softer. Leave Snap up there and shorten **Release** instead. See [Troubleshooting](/wiki/troubleshooting/#a-loud-release).
 
 <Clips param="mseg_onset" />
 <Clips param="mseg_attack" />
 <Clips param="mseg_release" />
+<Clips param="release_snap" />
 
 ## Loop modes
 
@@ -81,7 +86,7 @@ On this envelope **Vel To Peak** sets how far the Attack overshoots **Sustain**:
 ## Tips
 
 - **A note that rings too long isn't an envelope problem.** Shortening the force doesn't stop the object; reach for the object's damping, **Rust** or **Sludge** instead.
-- **For bowed pads,** a slow **Attack** and a **Release** of half a second or more give the gentlest entries and exits, and the long release also tames the release snap.
+- **For bowed pads,** a slow **Attack** and a **Release** of half a second or more give the gentlest entries and exits. If the note still kicks as it ends, pull **Snap** down.
 - **For rhythmic friction,** loop the MSEG: a looping grinder is half a groove already.
 - **For an even rise and fall on a grinder, a scraper or Tension Rise,** try Ping-Pong: the force climbs at the pace it falls, with no restart, and those exciters keep their level with it. On a bow or a drag, stay with Forward or the short rock between Attack and Hold above.
 - **For a harder accent on each pulse,** shape the Decay, not the restart: its glide is always the same. Widen the gap between the peak and **Sustain** with **Vel To Peak** and **Sustain**, and turn [**Curve**](/wiki/exciters/gesture-modifiers/#curve) above the middle so the force drops away fast right after each peak. The pulse turns from a lean into a shove; it gets firmer, not clicky.

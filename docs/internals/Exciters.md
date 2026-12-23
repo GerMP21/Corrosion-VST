@@ -171,7 +171,7 @@ Three host parameters act on every model on top of its dedicated controls. Each 
 `Voice::note_off` clears `active` and calls `release_force_envelope`; it does **not** touch the exciter.
 
 - **Hit:** the AR envelope jumps to its release from wherever it is (it was going to release anyway).
-- **Friction:** `MSEG::release` ramps from the current level to 0 over MSEG Release. The model keeps running and its force fades with the envelope, so MSEG Release shapes the tail. Bow, Stiff Point Scrape and Corrugated Drag push one way while held and leave the object deflected; when the force fades the object springs back and rings: the release snap, on [Friction Exciters](Friction-Exciters#the-release-snap).
+- **Friction:** `MSEG::release` ramps from the current level to 0 over MSEG Release. The model keeps running and its force fades with the envelope, so MSEG Release shapes the tail. Bow, Stiff Point Scrape and Corrugated Drag push one way while held and leave the object deflected; when the force fades the object springs back and rings: the release snap, which Release Snap scales, on [Friction Exciters](Friction-Exciters#the-release-snap).
 - **Specialty:** the ADSR enters its release; the model keeps running until the ADSR is idle.
 
 The exciter structs still have `release()` and `is_active()` methods, but nothing in the voice calls them: a released model keeps running until its envelope is idle or it finishes on its own. `a_longer_mseg_release_keeps_the_bow_on` and `a_longer_release_keeps_the_jet_blowing` check that the release controls reach the sound.

@@ -2953,9 +2953,8 @@ fn render_envelope(
                     .color(MUTED_GREY),
             );
             ui.add_space(height_pct(scale, 0.0052083335));
-            // Four faders on the first row (Onset Time and Onset Level side
-            // by side, `m01-m04-m05-clarify-parameters`), three on the
-            // second, at the ADSR panel's spacing.
+            // Four faders per row (Onset Time and Onset Level side by side,
+            // `m01-m04-m05-clarify-parameters`), at the ADSR panel's spacing.
             let fader_w = width_pct(scale, 0.055555556);
             let gap = width_pct(scale, 0.0074074073);
             let avail = ui.available_width();
@@ -3008,7 +3007,7 @@ fn render_envelope(
                 );
             });
             ui.horizontal(|ui| {
-                ui.add_space(offset_for(3.0));
+                ui.add_space(offset_for(4.0));
                 industrial_vfader(
                     ui,
                     "Decay",
@@ -3037,6 +3036,17 @@ fn render_envelope(
                     &params.mseg_release,
                     0.01,
                     5.0,
+                    setter,
+                    SAFETY_YELLOW,
+                    scale,
+                );
+                ui.add_space(gap);
+                industrial_vfader(
+                    ui,
+                    "Snap",
+                    &params.release_snap,
+                    0.0,
+                    1.0,
                     setter,
                     SAFETY_YELLOW,
                     scale,

@@ -135,7 +135,7 @@ The sections, as `FIXED_CONTROLS` lists them (labels as drawn):
 | Macros | Macros | MASS, CORROSION, VIOLENCE, BRIGHTNESS |
 | Exciter | Exciter | Model Type, Pressure, Speed, Roughness |
 | Exciter | Force Envelope (AD), Hit family only | Attack, Release |
-| Exciter | Force Envelope (MSEG), Friction family only | Onset, Onset Lvl, Attack, Hold, Decay, Sustain, Release, Loop, Start, End |
+| Exciter | Force Envelope (MSEG), Friction family only | Onset, Onset Lvl, Attack, Hold, Decay, Sustain, Release, Snap, Loop, Start, End |
 | Exciter | Force Envelope (ADSR), Specialty family only | Attack, Decay, Sustain, Release |
 | Exciter | Gesture Modifiers | Env Amount, Vel To Peak, Global Time, Vel To Level, Vel To Time, Curve |
 | Resonator | Resonator / Object | Material, Brightness |

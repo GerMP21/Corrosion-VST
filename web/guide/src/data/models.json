@@ -1157,6 +1157,7 @@
       "mseg_decay",
       "mseg_sustain",
       "mseg_release",
+      "release_snap",
       "env_amount",
       "velocity_to_peak",
       "loop_mode",

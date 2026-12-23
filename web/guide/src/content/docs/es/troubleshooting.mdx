@@ -34,12 +34,14 @@ Consulta [Calidad y CPU](/wiki/es/quality/) para más detalles.
 
 ## Un release muy fuerte
 
-Mantienes una nota con arco, raspada o arrastrada, la sueltas, y la cola salta **más fuerte** de lo que sonaba la nota. Es el **chasquido al soltar**, y es física de verdad: un excitador de fricción mantiene el objeto un poco fuera de su forma de reposo, y cuando lo suelta de golpe el objeto vuelve de un salto y resuena. En algunos patches el chasquido suena mucho más fuerte que la nota sostenida: Corrugated Drag sobre una Plate dio unos 15 dB.
+Mantienes una nota con arco, raspada o arrastrada, la sueltas, y la cola salta **más fuerte** de lo que sonaba la nota. Es el **chasquido al soltar**, y es física de verdad: un excitador de fricción mantiene el objeto un poco fuera de su forma de reposo, y cuando lo suelta de golpe el objeto vuelve de un salto y resuena. En algunos patches el chasquido suena mucho más fuerte que la nota sostenida: un Bow por defecto sobre un Pipe, mantenido tres segundos, dio unos 15 dB.
 
 Hay a quien le encanta. Para domarlo:
 
-1. Alarga el **Release** del MSEG, para que el excitador suelte poco a poco. Medio segundo basta en muchos patches; algunos necesitan 2 s (consulta la [receta](/wiki/es/recipes/#domar-una-suelta-fuerte)).
-2. O toca la nota en **Drone** con un Release largo, para un drone que se desvanece en lugar de chasquear.
+1. Baja **Snap**, junto al **Release** del MSEG. En 0 el objeto vuelve con suavidad en vez de saltar, y el Release sigue siendo tan corto como quieras.
+2. O alarga el **Release** del MSEG, para que el excitador suelte poco a poco. Medio segundo basta en muchos patches; algunos necesitan 2 s (consulta la [receta](/wiki/es/recipes/#domar-una-suelta-fuerte)).
+3. En **Taut Cable**, deja Snap arriba y acorta Release. Un cable crece mientras algo lo empuja, así que una despedida lenta lo hace sonar más fuerte ([por qué](/wiki/es/exciters/envelopes/#mseg-fricción)).
+4. O toca la nota en **Drone** con un Release largo, para un drone que se desvanece en lugar de chasquear.
 
 ## Un arco con Ping-Pong se queda bajo
 
@@ -59,6 +61,7 @@ Golpeas fuerte un tubo, una viga o un cable con **BODY** subido y, en vez de apa
 
 ## Los proyectos antiguos suenan distinto
 
+- **Tus propios patches conservan su chasquido al soltar.** Los proyectos y presets de antes de que existiera **Snap** se cargan con él en 1, que es exactamente la suelta que tenían. Cinco presets de fábrica que daban un salto al soltar vuelven ahora con suavidad: Bowed Cable Sub, Pipe Bow Lead, Bowed Spring Lead, Bowed Beam Lead y Bow · Coil Spring. Sube su **Snap** a 1 para recuperar el salto.
 - **La automatización de Output, de Softness, de Pos Wander o de los modificadores de gesto** grabada con una versión anterior suena con otros valores. Output está ahora en dB, Diode Softness da forma ahora a una rodilla de verdad, la deriva de Pos Wander a un valor dado es la mitad que antes (ahora actúa todo su recorrido) y los modificadores de gesto actúan ahora sobre los excitadores golpeados y especiales, donde antes no hacían nada. Vuelve a grabar esas pistas. Consulta [Proyectos de DAW](/wiki/es/presets/daw-projects/#cambios-en-la-automatización).
 - **Un preset o proyecto de Kit antiguo suena ahora en Tonal.** El modo Kit antiguo, que asignaba objetos a las teclas, ya no existe; esos presets y proyectos se cargan en **Tonal**. Crea un kit nuevo con [Assign](/wiki/es/note-modes/kit/#assign-y-clear).
 

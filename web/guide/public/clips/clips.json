@@ -542,6 +542,36 @@
       "source": "mseg_release = 5"
     },
     {
+      "file": "params/release_snap/min.opus",
+      "gain_db": 17.2,
+      "peak_db": -1.0,
+      "ref": "param:release_snap:min",
+      "rms_db": -22.6,
+      "seconds": 3.6,
+      "set": "param:release_snap",
+      "source": "release_snap = 0"
+    },
+    {
+      "file": "params/release_snap/mid.opus",
+      "gain_db": 17.2,
+      "peak_db": -1.0,
+      "ref": "param:release_snap:mid",
+      "rms_db": -22.5,
+      "seconds": 3.6,
+      "set": "param:release_snap",
+      "source": "release_snap = 0.5"
+    },
+    {
+      "file": "params/release_snap/max.opus",
+      "gain_db": 17.2,
+      "peak_db": -1.0,
+      "ref": "param:release_snap:max",
+      "rms_db": -21.0,
+      "seconds": 2.8,
+      "set": "param:release_snap",
+      "source": "release_snap = 1"
+    },
+    {
       "file": "params/env_amount/min.opus",
       "gain_db": -0.8,
       "peak_db": -1.1,
@@ -4586,8 +4616,8 @@
     },
     {
       "file": "exciter-presets/bow.opus",
-      "gain_db": -15.9,
-      "peak_db": -16.2,
+      "gain_db": -16.0,
+      "peak_db": -16.3,
       "ref": "set:exciter-presets:Bow",
       "rms_db": -17.7,
       "seconds": 4.0,
@@ -4909,7 +4939,7 @@
       "gain_db": -0.7,
       "peak_db": -1.0,
       "ref": "set:recipes:singing-bowed-lead:before",
-      "rms_db": -18.5,
+      "rms_db": -18.4,
       "seconds": 4.0,
       "set": "set:recipes:singing-bowed-lead",
       "source": "preset Pipe Bow Lead (before)"
@@ -4919,7 +4949,7 @@
       "gain_db": -0.7,
       "peak_db": -2.8,
       "ref": "set:recipes:singing-bowed-lead:after",
-      "rms_db": -20.0,
+      "rms_db": -19.8,
       "seconds": 4.0,
       "set": "set:recipes:singing-bowed-lead",
       "source": "preset Pipe Bow Lead (after)"
@@ -5115,7 +5145,7 @@
       "source": "preset Cog Tick (percussion)"
     }
   ],
-  "fingerprint": "618479f2f69de646",
-  "generator_commit": "249bf21",
+  "fingerprint": "6410fc8a2491ef63",
+  "generator_commit": "9bc7682",
   "sample_rate": 48000
 }

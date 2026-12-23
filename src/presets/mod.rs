@@ -76,6 +76,7 @@ pub fn migrate_preset_json(mut value: serde_json::Value) -> serde_json::Value {
     migrate_position_wander(&mut value);
     migrate_gesture_modifiers(&mut value);
     migrate_default_patch(&mut value);
+    migrate_release_snap(&mut value);
     value
 }
 
@@ -98,6 +99,41 @@ fn migrate_default_patch(value: &mut serde_json::Value) {
     object
         .entry("output")
         .or_insert(serde_json::json!(OLD_DEFAULT_OUTPUT));
+}
+
+/// Release Snap where a friction note lets go as it did before the control
+/// existed (`add-release-snap`).
+pub(crate) const LEGACY_RELEASE_SNAP: f32 = 1.0;
+
+/// A preset without Release Snap, and each such kit pad, keeps the release
+/// it had, whatever the parameter's default is. The field is optional, so
+/// the schema version stays at 4.
+fn migrate_release_snap(value: &mut serde_json::Value) {
+    let keep = |values: &mut serde_json::Map<String, serde_json::Value>| {
+        values
+            .entry("release_snap")
+            .or_insert(serde_json::json!(LEGACY_RELEASE_SNAP));
+    };
+    if let Some(extra) = value
+        .get_mut("extra")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        keep(extra);
+    }
+    if let Some(pads) = value
+        .get_mut("kit")
+        .and_then(|kit| kit.get_mut("pads"))
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for pad in pads {
+            if let Some(values) = pad
+                .get_mut("values")
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                keep(values);
+            }
+        }
+    }
 }
 
 /// The Gesture Modifiers' neutral values, where the Hit and Specialty
@@ -342,6 +378,7 @@ pub struct PresetParameters {
     pub mseg_decay: f32,
     pub mseg_sustain: f32,
     pub mseg_release: f32,
+    pub release_snap: f32,
     pub env_amount: f32,
     pub velocity_to_peak: f32,
     pub loop_mode: i32,
@@ -519,6 +556,7 @@ impl PresetParameters {
             mseg_decay: params.mseg_decay.value(),
             mseg_sustain: params.mseg_sustain.value(),
             mseg_release: params.mseg_release.value(),
+            release_snap: params.release_snap.value(),
             env_amount: params.env_amount.value(),
             velocity_to_peak: params.velocity_to_peak.value(),
             loop_mode: params.loop_mode.value(),
@@ -663,6 +701,7 @@ impl PresetParameters {
         params.mseg_decay = crate::params::mseg_decay_param(self.mseg_decay);
         params.mseg_sustain = crate::params::mseg_sustain_param(self.mseg_sustain);
         params.mseg_release = crate::params::mseg_release_param(self.mseg_release);
+        params.release_snap = crate::params::release_snap_param(self.release_snap);
         params.env_amount = crate::params::env_amount_param(self.env_amount);
         params.velocity_to_peak = crate::params::velocity_to_peak_param(self.velocity_to_peak);
         params.loop_mode = crate::params::loop_mode_param(self.loop_mode);

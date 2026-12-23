@@ -886,311 +886,138 @@ fn redraw_named_preset() {
     panic!("no try meets the floor");
 }
 
-/// Held and released levels (dB) of `preset` at the plugin's output:
-/// (RMS of the last held second, RMS of the 0.5 s after note-off).
-fn snap_levels(preset: &Preset, velocity: f32, held: f32) -> (f32, f32) {
+/// Held middle C for [`SNAP_HELD`] seconds, then released, at the plugin's
+/// output: the RMS of the 0.5 s after note-off over the RMS of the last held
+/// second, in dB (`add-release-snap`). The hold is long enough for the attack
+/// to have died away; on a 1 s note it hides the snap.
+fn released_over_held_db(preset: &Preset, velocity: f32) -> f32 {
     use super::measure::*;
+    use crate::offline::{OfflineNote, PresetRenderer};
     let at = |t: f32| (t * SAMPLE_RATE as f32) as usize;
-    let out = mono(
-        &crate::offline::PresetRenderer::new(preset)
-            .render(
-                &[
-                    crate::offline::OfflineNote::on(0, 60, velocity),
-                    crate::offline::OfflineNote::off(at(held), 60),
-                ],
-                SAMPLE_RATE,
-                at(held + 0.5),
-            )
-            .output,
-    );
-    (
-        db(rms_between(&out, held - 1.0, held), 1.0),
-        db(rms_between(&out, held, held + 0.5), 1.0),
+    let notes = [
+        OfflineNote::on(0, FLOOR_NOTE, velocity),
+        OfflineNote::off(at(SNAP_HELD), FLOOR_NOTE),
+    ];
+    let render = PresetRenderer::new(preset).render(&notes, SAMPLE_RATE, at(SNAP_HELD + 0.5));
+    let out = mono(&render.output);
+    db(
+        rms_between(&out, SNAP_HELD, SNAP_HELD + 0.5),
+        rms_between(&out, SNAP_HELD - 1.0, SNAP_HELD),
     )
 }
 
-fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let chunk = items.len().div_ceil(4).max(1);
-    std::thread::scope(|scope| {
-        let f = &f;
-        let handles: Vec<_> = items
-            .chunks(chunk)
-            .map(|c| scope.spawn(move || c.iter().map(f).collect::<Vec<R>>()))
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().unwrap())
-            .collect()
-    })
+const SNAP_HELD: f32 = 3.0;
+const CORRUGATED_DRAG: i32 = 11;
+
+/// The default patch with `exciter` on `object` at `release_snap`.
+fn snap_probe(exciter: i32, object: Object, release_snap: f32) -> Preset {
+    let mut p = Preset::from_params("Probe", &CorrosionParams::default());
+    p.exciter = exciter;
+    p.object = object;
+    p.extra.release_snap = release_snap;
+    p
 }
 
-/// `add-release-snap` tasks 1.1 and 1.3: tail over held (dB) per friction
-/// exciter and object on the default patch, today and at Release Snap 0.
+/// Release Snap 0 bounds the released note. Taut Cable is left out: its
+/// level grows for as long as the bow or the drag pushes it, so its louder
+/// tail isn't a snap.
 #[test]
-#[ignore = "measurement table; run with --ignored --nocapture"]
-fn print_release_snap_table() {
-    use crate::voice::SNAP_PROTOTYPE;
-    let settings = [
-        (1.0, 20.0, 1.5),
-        (0.5, 20.0, 1.5),
-        (0.0, 20.0, 1.5),
-        (0.0, 5.0, 1.5),
-        (0.0, 20.0, 3.0),
-    ];
-    let mut cases = Vec::new();
-    for exciter in [1, 9, 10, 11, 12] {
-        for object in 0..9 {
-            cases.push((exciter, object));
+fn release_snap_zero_is_no_louder_than_the_held_note() {
+    let mut failures = Vec::new();
+    for exciter in [BOW, STIFF_POINT, CORRUGATED_DRAG] {
+        for object in (0..OBJECT_COUNT).map(Object::from_int) {
+            if object == Object::TautCable {
+                continue;
+            }
+            let over = released_over_held_db(&snap_probe(exciter, object, 0.0), FLOOR_VELOCITY);
+            if over > 0.1 {
+                failures.push(format!(
+                    "{} on {}: {over:+.1} dB",
+                    exciter_name(exciter),
+                    object.name()
+                ));
+            }
         }
     }
-    let rows = parallel(&cases, |&(exciter, object)| {
-        let mut p = Preset::from_params("Probe", &crate::params::CorrosionParams::default());
-        p.exciter = exciter;
-        p.object = Object::from_int(object);
-        settings.map(|s| {
-            SNAP_PROTOTYPE.set(s);
-            snap_levels(&p, 100.0 / 127.0, 1.0)
-        })
-    });
-    println!("| Exciter | Object | Held dB | Tail - held at {settings:?} |");
-    for ((exciter, object), row) in cases.iter().zip(rows) {
-        let d: Vec<String> = row.iter().map(|(h, t)| format!("{:+.1}", t - h)).collect();
-        println!(
-            "| {exciter} | {:?} | {:.1} | {} |",
-            Object::from_int(*object),
-            row[0].0,
-            d.join(" | ")
-        );
-    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// `add-release-snap` task 1.2: the bank's presets whose tail is more than
-/// 6 dB over the held second, and what Release Snap 0 makes of them.
 #[test]
-#[ignore = "measurement table; run with --ignored --nocapture"]
-fn print_bank_release_snap() {
-    use crate::voice::SNAP_PROTOTYPE;
-    let bank: Vec<_> = super::bank()
-        .into_iter()
-        .filter(|e| e.preset.kit.is_none())
-        .collect();
-    let rows = parallel(&bank, |e| {
-        [100.0 / 127.0, 1.0].map(|v| {
-            [1.0, 0.5, 0.0].map(|s| {
-                if s < 1.0 && ![1, 9, 10, 11, 12].contains(&e.preset.exciter) {
-                    return f32::NAN;
-                }
-                SNAP_PROTOTYPE.set((s, 20.0, 1.5));
-                let (h, t) = snap_levels(&e.preset, v, 2.0);
-                t - h
+fn the_tail_rises_with_release_snap() {
+    let tails = [0.0, 0.25, 0.5, 0.75, 1.0]
+        .map(|snap| released_over_held_db(&snap_probe(BOW, Object::Pipe, snap), FLOOR_VELOCITY));
+    assert!(
+        tails.windows(2).all(|w| w[1] >= w[0] - 0.1),
+        "the tail falls as Release Snap rises: {tails:?}"
+    );
+    assert!(tails[4] - tails[0] > 10.0, "{tails:?}");
+}
+
+/// No friction preset jumps by more than 6 dB when its note is released.
+#[test]
+fn friction_presets_release_near_their_held_level() {
+    let failures: Vec<String> = bank()
+        .iter()
+        .filter(|e| {
+            e.preset.kit.is_none()
+                && crate::params::ExciterType::from_int(e.preset.exciter).family()
+                    == crate::params::ExciterFamily::Friction
+        })
+        .flat_map(|e| {
+            [FLOOR_VELOCITY, 1.0].map(|velocity| {
+                let over = released_over_held_db(&e.preset, velocity);
+                (over > 6.0)
+                    .then(|| format!("{} at {velocity:.2}: {over:+.1} dB", e.relative_path()))
             })
         })
-    });
-    println!("| Preset | Exciter | v100: snap 1, 0.5, 0 | v127: snap 1, 0.5, 0 |");
-    for (e, r) in bank.iter().zip(rows) {
-        if r.iter().flatten().any(|&d| d > 6.0) {
-            println!(
-                "| {}/{} | {} | {:+.1?} | {:+.1?} |",
-                e.folder, e.slug, e.preset.exciter, r[0], r[1]
-            );
-        }
-    }
+        .flatten()
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// `add-release-snap`: the same with a settled note. Per Release Snap 1,
-/// 0.5 and 0: the 0.5 s tail over the last held second, and the loudest
-/// 50 ms of the 2 s after note-off over the last 100 ms held (dB).
 #[test]
-#[ignore = "measurement table; run with --ignored --nocapture"]
-fn print_settled_release_snap() {
-    use super::measure::*;
-    use crate::voice::SNAP_PROTOTYPE;
-    const HELD: f32 = 3.0;
-    let at = |t: f32| (t * SAMPLE_RATE as f32) as usize;
-    let measure = |p: &Preset, velocity: f32| {
-        [1.0, 0.5, 0.0].map(|s| {
-            SNAP_PROTOTYPE.set((s, 20.0, 1.5));
-            let out = mono(
-                &crate::offline::PresetRenderer::new(p)
-                    .render(
-                        &[
-                            crate::offline::OfflineNote::on(0, 60, velocity),
-                            crate::offline::OfflineNote::off(at(HELD), 60),
-                        ],
-                        SAMPLE_RATE,
-                        at(HELD + 2.0),
-                    )
-                    .output,
-            );
-            let end = rms_between(&out, HELD - 0.1, HELD);
-            (
-                db(
-                    rms_between(&out, HELD, HELD + 0.5),
-                    rms_between(&out, HELD - 1.0, HELD),
-                ),
-                db(peak_level(&out[at(HELD)..]), end),
-                db(end, 1.0),
-            )
-        })
-    };
-    let mut cases = Vec::new();
-    for exciter in [1, 9, 10, 11, 12] {
-        for object in 0..9 {
-            let mut p = Preset::from_params("x", &crate::params::CorrosionParams::default());
-            p.exciter = exciter;
-            p.object = Object::from_int(object);
-            cases.push((format!("default {exciter} {:?}", p.object), p));
-        }
-    }
-    let defaults = cases.len();
-    for e in super::bank() {
-        if e.preset.kit.is_none() {
-            cases.push((
-                format!("{} [{}]", e.relative_path(), e.preset.exciter),
-                e.preset,
-            ));
-        }
-    }
-    let rows = parallel(&cases, |(_, p)| measure(p, 100.0 / 127.0));
-    println!("| Case | Held end dBFS | Tail/last second: 1, 0.5, 0 | Loudest 50 ms/last 100 ms: 1, 0.5, 0 |");
-    for (i, ((name, _), r)) in cases.iter().zip(rows).enumerate() {
-        if i < defaults || r[0].0 > 6.0 || r[0].1 > 6.0 {
-            println!(
-                "| {name} | {:.1} | {:+.1} {:+.1} {:+.1} | {:+.1} {:+.1} {:+.1} |",
-                r[0].2, r[0].0, r[1].0, r[2].0, r[0].1, r[1].1, r[2].1
-            );
-        }
-    }
-}
-
-/// `add-release-snap`: why easing leaves the Taut Cable louder.
-#[test]
-#[ignore = "diagnostic; run with --ignored --nocapture"]
-fn print_cable_ease() {
-    use super::measure::*;
-    use crate::voice::SNAP_PROTOTYPE;
-    for (exciter, object) in [(1, 5), (11, 5), (1, 0)] {
-        let mut p = Preset::from_params("x", &crate::params::CorrosionParams::default());
-        p.exciter = exciter;
-        p.object = Object::from_int(object);
-        for (label, off, s) in [
-            ("held on", 9.0, 1.0),
-            ("snap 1", 3.0, 1.0),
-            ("snap 0", 3.0, 0.0),
+#[ignore = "prints a table"]
+fn print_release_by_mseg_release() {
+    for exciter in [BOW, CORRUGATED_DRAG] {
+        for object in [
+            Object::Pipe,
+            Object::Chain,
+            Object::IBeam,
+            Object::CoilSpring,
         ] {
-            SNAP_PROTOTYPE.set((s, 20.0, 1.5));
-            let out = mono(
-                &crate::offline::PresetRenderer::new(&p)
-                    .render(
-                        &[
-                            crate::offline::OfflineNote::on(0, 60, 100.0 / 127.0),
-                            crate::offline::OfflineNote::off((off * 48_000.0) as usize, 60),
-                        ],
-                        SAMPLE_RATE,
-                        6 * 48_000,
-                    )
-                    .output,
-            );
-            let l: Vec<String> = (8..24)
-                .map(|i| {
-                    let t = i as f32 * 0.25;
-                    format!("{:.0}", db(rms_between(&out, t, t + 0.25), 1.0))
-                })
-                .collect();
-            let sp = Spectrum::of(&out, 150_000, 32_768);
-            println!(
-                "{exciter} {:?} {label}: dB per 250 ms from 2 s [{}] peak {:.0} Hz, <40 Hz {:.2}, peaks {:.0?}",
-                p.object,
-                l.join(" "),
-                sp.strongest_peak(),
-                sp.fraction_below(40.0),
-                sp.peaks(20.0, 25.0, 10.0)
-            );
+            let row = [0.1, 0.5, 1.0, 2.0].map(|release| {
+                let mut p = snap_probe(exciter, object, 1.0);
+                p.extra.mseg_release = release;
+                released_over_held_db(&p, FLOOR_VELOCITY)
+            });
+            println!("REL {} {} {row:.1?}", exciter_name(exciter), object.name());
         }
     }
 }
 
-/// `add-release-snap` tasks 1.3 and 1.4: the ease time at Release Snap 0
-/// on the notes that snap or swell, and A/B WAVs into `$SNAP_CLIPS`.
+/// A preset file and a kit pad from before Release Snap keep the release
+/// they had; a file that stores it keeps its value.
 #[test]
-#[ignore = "measurement table; run with --ignored --nocapture"]
-fn print_ease_times_and_render_clips() {
-    use super::measure::*;
-    use crate::voice::SNAP_PROTOTYPE;
-    let render = |p: &Preset, setting: (f32, f32, f32), seconds: f32| {
-        SNAP_PROTOTYPE.set(setting);
-        let at = |t: f32| (t * SAMPLE_RATE as f32) as usize;
-        crate::offline::PresetRenderer::new(p)
-            .render(
-                &[
-                    crate::offline::OfflineNote::on(0, 60, 100.0 / 127.0),
-                    crate::offline::OfflineNote::off(at(3.0), 60),
-                ],
-                SAMPLE_RATE,
-                at(seconds),
-            )
-            .output
-    };
-    let mut cases = Vec::new();
-    for exciter in [1, 11] {
-        for object in [0, 1, 3, 4, 5, 6] {
-            let mut p = Preset::from_params("x", &crate::params::CorrosionParams::default());
-            p.exciter = exciter;
-            p.object = Object::from_int(object);
-            cases.push((format!("default {exciter} {:?}", p.object), p));
-        }
+fn old_presets_load_with_the_full_release_snap() {
+    let mut json: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/presets/legacy/cable_bow.corrosion-preset"
+    ))
+    .expect("legacy preset is JSON");
+    assert!(json["extra"].get("release_snap").is_none());
+    let old = Preset::from_json_str(&json.to_string()).expect("legacy preset loads");
+    assert_eq!(old.extra.release_snap, 1.0);
+    json["extra"]["release_snap"] = serde_json::json!(0.3);
+    let current = Preset::from_json_str(&json.to_string()).expect("preset loads");
+    assert_eq!(current.extra.release_snap, 0.3);
+
+    let mut kit = serde_json::to_value(&drum_kits()[0].preset).expect("serialize kit");
+    for pad in kit["kit"]["pads"].as_array_mut().expect("pads") {
+        let values = pad["values"].as_object_mut().expect("pad values");
+        assert!(values.remove("release_snap").is_some());
     }
-    for e in super::bank() {
-        if matches!(
-            e.slug.as_str(),
-            "pipe_bow_lead" | "bowed_spring_lead" | "bowed_beam_lead" | "bowed_cable_sub"
-        ) {
-            cases.push((e.slug, e.preset));
-        }
-    }
-    let times = [0.0, 0.1, 0.2, 0.3, 0.5, 1.5];
-    let rows = parallel(&cases, |(_, p)| {
-        times.map(|t| {
-            let out = mono(&render(p, (0.0, 20.0, t), 5.0));
-            db(peak_level(&out[144_000..]), rms_between(&out, 2.9, 3.0))
-        })
-    });
-    println!(
-        "| Case | loudest 50 ms after note-off over the last 100 ms held (dB), ease {times:?} s |"
-    );
-    for ((name, _), r) in cases.iter().zip(rows) {
-        println!("| {name} | {:+.1?} |", r);
-    }
-    let Ok(dir) = std::env::var("SNAP_CLIPS") else {
-        return;
-    };
-    for (name, p) in cases.iter().skip(12) {
-        for (label, t) in [
-            ("1-today", 0.0),
-            ("2-ease-200ms", 0.2),
-            ("3-ease-1500ms", 1.5),
-        ] {
-            let frames = render(p, (0.0, 20.0, t), 6.0);
-            let mut bytes = Vec::new();
-            let data = (frames.len() * 4) as u32;
-            bytes.extend(b"RIFF");
-            bytes.extend((36 + data).to_le_bytes());
-            bytes.extend(b"WAVEfmt ");
-            bytes.extend(16u32.to_le_bytes());
-            bytes.extend(1u16.to_le_bytes());
-            bytes.extend(2u16.to_le_bytes());
-            bytes.extend(SAMPLE_RATE.to_le_bytes());
-            bytes.extend((SAMPLE_RATE * 4).to_le_bytes());
-            bytes.extend(4u16.to_le_bytes());
-            bytes.extend(16u16.to_le_bytes());
-            bytes.extend(b"data");
-            bytes.extend(data.to_le_bytes());
-            for (l, r) in frames {
-                for x in [l, r] {
-                    bytes.extend(((x.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
-                }
-            }
-            std::fs::write(format!("{dir}/{name}-{label}.wav"), bytes).unwrap();
-        }
+    let old = Preset::from_json_str(&kit.to_string()).expect("old kit loads");
+    let kit = serde_json::to_value(&old).expect("serialize kit");
+    for pad in kit["kit"]["pads"].as_array().expect("pads") {
+        assert_eq!(pad["values"]["release_snap"], serde_json::json!(1.0));
     }
 }

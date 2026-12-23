@@ -1,6 +1,6 @@
 # Parameters
 
-Every control a host can automate is a field of `CorrosionParams` in `src/params.rs`: 149 parameters, plus two persisted fields that are not parameters and the kit's audio-side table. This page explains how a parameter is declared and built, how IDs, names, ranges and display work, where smoothing happens, which controls act live and which only at note-on, and how the integer enums map to models and modes.
+Every control a host can automate is a field of `CorrosionParams` in `src/params.rs`: 150 parameters, plus two persisted fields that are not parameters and the kit's audio-side table. This page explains how a parameter is declared and built, how IDs, names, ranges and display work, where smoothing happens, which controls act live and which only at note-on, and how the integer enums map to models and modes.
 
 ## One parameter's path
 
@@ -167,6 +167,7 @@ Ranges and defaults as the code builds them (the user Wiki's `web/guide/src/data
 | `mseg_decay` | MSEG Decay | 0.01..5 s | 0.3 |
 | `mseg_sustain` | MSEG Sustain | 0..1 | 0.5 |
 | `mseg_release` | MSEG Release | 0.01..5 s | 0.1 |
+| `release_snap` | Release Snap | 0..1 | 1 |
 | `loop_mode`, `loop_start_stage`, `loop_end_stage` | Loop Mode, Loop Start Stage, Loop End Stage | 0..2, 0..5, 0..5 | 0, 3, 4 |
 | `env_amount` | Env Amount | 0..1 | 1 |
 | `velocity_to_peak` | Velocity To Peak | 0..1 | 0.5 |

@@ -30,7 +30,7 @@ The same, as a table:
 |---|---|---|---|
 | Hit | one-shot AR | fields on `Voice` (`one_shot_*`, `env_shape`) | Attack (`env_attack`, 0.001–2 s, 0.05), Release (`env_release`, 0.01–5 s, 0.5), and the Gesture Modifiers |
 | Specialty | linear ADSR | fields on `Voice` (`adsr_*`, `env_shape`) | Attack, Decay (`env_decay`, 0.01–5 s, 0.3), Sustain (`env_sustain`, 0–1, 0.7), Release, and the Gesture Modifiers |
-| Friction | `MSEG` | `src/dsp/envelopes/mod.rs` | Onset Time and Level, MSEG Attack, Hold, MSEG Decay, MSEG Sustain, MSEG Release, Loop, Start, End, and the Gesture Modifiers |
+| Friction | `MSEG` | `src/dsp/envelopes/mod.rs` | Onset Time and Level, MSEG Attack, Hold, MSEG Decay, MSEG Sustain, MSEG Release, Release Snap ([its own ease](Friction-Exciters#release-snap), outside the MSEG), Loop, Start, End, and the Gesture Modifiers |
 
 Attack and Release are shared by the Hit and Specialty families. The envelopes are plain fields and a struct inside each `Voice`, rebuilt at note-on without allocating. All three advance once per sample in `Voice::process_force_envelope`. Their times are seconds at any host rate: the MSEG caches its step `1 / rate` in `set_sample_rate`, which the voice calls when it builds a friction note's MSEG and again in `Voice::set_rate` if the host rate changes while it plays (`mseg_times_its_stages_in_seconds_at_96_khz`).
 

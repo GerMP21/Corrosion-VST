@@ -2042,6 +2042,25 @@
       "controls": [
         {
           "group": "Force Envelope (MSEG)",
+          "help": "How suddenly the object springs back when you let go. Lower eases it back; higher snaps.",
+          "label": "Snap",
+          "shown": "family:friction"
+        }
+      ],
+      "default": "1",
+      "group": "Force Envelope (MSEG)",
+      "id": "release_snap",
+      "kind": "float",
+      "max": "1",
+      "min": "0",
+      "name": "Release Snap",
+      "panel": "exciter",
+      "unit": ""
+    },
+    {
+      "controls": [
+        {
+          "group": "Force Envelope (MSEG)",
           "help": "",
           "label": "Loop",
           "shown": "family:friction"

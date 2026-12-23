@@ -204,7 +204,7 @@ MIDI Note Event
 src/
   lib.rs              Plugin trait impls, MIDI routing, apply_drive, output limiter,
                       per-sample post-chain parameter updates
-  params.rs           149 host parameters, one constructor each (`<id>_param`);
+  params.rs           150 host parameters, one constructor each (`<id>_param`);
                       ExciterType (16), Object (9), QualityMode (Eco/Normal/High/Render),
                       14 per-object character params; `filter_state` migrations
   voice/
@@ -776,9 +776,18 @@ plays every exciter 12 dB over its drive with the governor off.
   velocity never silences it (`fix-pneumatic-jet-saturation`).
 - **Releasing a friction exciter snaps the object free.** Bow, StiffPoint and
   CorrugatedDrag hold a static deflection while in contact (the voice-mix DC
-  blocker hides it); note-off drops the contact at once and the object rings
-  out from it, up to +30 dB over the held note on the default patch. Kept as
-  a feature; a Release Snap control is proposed in `docs/BACKLOG.md`.
+  blocker hides it); at note-off the push fades over MSEG Release and the
+  object rings out from it: held 3 s on the default patch, the 0.5 s tail is
+  up to +22 dB over the last held second (Bow · Chain). Kept as a feature.
+- **Release Snap scales it** (`add-release-snap`, default 1). `SnapEase` in
+  the voice tracks the force's part below 20 Hz while held; after note-off a
+  share `1 − snap²` of it leaves as a 1.5 s raised cosine instead of with the
+  MSEG, so the snap keeps `snap²` of its size. At 1 the code never runs
+  (16 exciter render hashes equal). At 0 no friction exciter's tail is louder
+  than the held second, except on Taut Cable, which grows for as long as it
+  is pushed (+3.5 → +6.1 dB). State without the field loads at 1. Five bank
+  presets that jumped by more than 6 dB at velocity 100 or 127 store 0, and a
+  bank test holds every friction preset to that bound.
 
 ### Controls that reach the sound (`fix-inert-controls`)
 

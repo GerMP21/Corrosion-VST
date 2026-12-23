@@ -122,6 +122,7 @@ fn bass() -> Vec<Preset> {
             p.extra.bow_pressure = 0.9;
             p.extra.bow_speed = 0.7;
             p.extra.env_attack = 0.03;
+            p.extra.release_snap = 0.0;
             p.extra.filter_cutoff = 1_200.0;
         }),
         // Springy felt bass with a little chirp.
@@ -285,6 +286,7 @@ fn lead() -> Vec<Preset> {
             PIPE_ON_KEY,
             TONAL,
             |p| {
+                p.extra.release_snap = 0.0;
                 p.extra.bow_speed = 1.2;
                 p.extra.drive_amount = 0.3;
             },
@@ -373,6 +375,7 @@ fn lead() -> Vec<Preset> {
             SPRING_ON_KEY,
             TONAL,
             |p| {
+                p.extra.release_snap = 0.0;
                 p.extra.bow_speed = 1.2;
                 p.extra.spring_slosh = 0.2;
             },
@@ -396,6 +399,7 @@ fn lead() -> Vec<Preset> {
             BEAM_ON_KEY,
             TONAL,
             |p| {
+                p.extra.release_snap = 0.0;
                 p.extra.bow_speed = 1.3;
                 p.extra.drive_amount = 0.5;
             },

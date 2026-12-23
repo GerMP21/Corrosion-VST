@@ -171,4 +171,40 @@ Loudest 50 ms after note-off over the last 100 ms held (dB), at Release Snap 0, 
 
 An ease no longer than the default MSEG Release (0.1 s) does nothing, because the ramp falls no later than the envelope.
 
-**Stopped here for the maintainer** (task 1.3's rule): the spec's wording, its scope and the default are open.
+**Stopped here for the maintainer** (task 1.3's rule). **Decided (2026-12-23):** default 1; the spec measures after a 3 s hold, leaves Taut Cable out of the bound and the sweep, and bounds only the friction presets in the bank; the Felt Mallet and Pneumatic Jet jumps go to `docs/BACKLOG.md`.
+
+### As built
+
+- **Release Snap scales the amount eased, not the ease's length (changes Decision 1).** With `T = (1 − snap)² · T_max` the sweep on Pipe wasn't monotonic (15.75 dB at 0.75, 14.85 at 1), and a ramp shorter than MSEG Release does nothing. Now a share `1 − snap²` of the slow push leaves over a fixed 1.5 s. Release Snap 0 is the same as in the prototype, so the clips the maintainer heard still hold.
+- The value is read at note-on, not at note-off (Decision 2): MSEG Release already is.
+- The kit pads' values are migrated too, in preset files. A host-saved kit pad without the field takes the parameter's default, also 1.
+- Bit-identity at 1 is proved by the 16 exciter render hashes against a clean worktree of `908d6de` (all equal) and by a test that the ease's state is never touched at 1, not by a `release_snap_enabled` switch.
+- The bank bound is a test in `tests.rs`; the seeder doesn't render the release, and levels don't move (they come from held notes).
+- Experimental presets don't draw Release Snap; the only pair over the bound, Bow · Coil Spring, takes 0 (`RELEASE_EASED`).
+- The clip plays the default Bow on Pipe, not on Taut Cable, which doesn't snap.
+- No screenshot was retaken: they show Hand Strike, whose panel has no Snap fader.
+
+Tail over the last held second (dB, C4, velocity 100, held 3 s) by Release Snap:
+
+| Default patch | 0 | 0.25 | 0.5 | 0.75 | 0.9 | 1 |
+|---|---|---|---|---|---|---|
+| Bow · Pipe | −5.4 | −3.5 | +3.7 | +10.0 | +13.1 | +14.8 |
+| Bow · Plate | −11.6 | −10.9 | −5.8 | +0.2 | +3.2 | +5.0 |
+| Bow · Chain | −11.2 | −1.2 | +10.4 | +17.4 | +20.6 | +22.4 |
+| Bow · I-Beam | −4.8 | −4.0 | +0.8 | +6.5 | +9.5 | +11.2 |
+| Bow · Coil Spring | −7.3 | −4.6 | +4.2 | +10.9 | +14.1 | +15.9 |
+| Bow · Taut Cable | +6.1 | +5.9 | +5.4 | +4.4 | +3.7 | +3.5 |
+| Corrugated Drag · I-Beam | −5.8 | −5.2 | −0.3 | +5.6 | +8.5 | +10.3 |
+| Stiff Point · Industrial Cog | −10.0 | −8.6 | −4.7 | −0.2 | +2.3 | +3.9 |
+
+Bank presets now at Release Snap 0 (1 → 0, velocity 100 / 127):
+
+| Preset | Velocity 100 | Velocity 127 |
+|---|---|---|
+| Bowed Cable Sub | +2.4 → +4.7 | +15.5 → −2.4 |
+| Pipe Bow Lead | +16.3 → −5.1 | +24.2 → −4.9 |
+| Bowed Spring Lead | +32.2 → −5.5 | +18.7 → −6.6 |
+| Bowed Beam Lead | +15.9 → −4.8 | +23.2 → −4.7 |
+| Bow · Coil Spring | +0.5 → −2.7 | +6.5 → −4.8 |
+
+Of 511 clips three changed (the `exciter-presets/bow` clip and the singing-bowed-lead recipe's two), and three were added (514). Benchmarks, medians of 5: bent / plain 1.066× (bound 1.1), dynamics / static 1.395× (bound 1.6). These don't isolate the ease, which isn't run at 1.

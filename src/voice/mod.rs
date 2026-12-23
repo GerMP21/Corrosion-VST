@@ -97,6 +97,9 @@ pub struct VoiceControls {
     pub mseg_sustain: f32,
     /// Release stage time for the friction MSEG, in seconds.
     pub mseg_release: f32,
+    /// How much of the object's spring a friction note keeps at note-off: 1
+    /// all of it, 0 none (its static push eases out over 1.5 s).
+    pub release_snap: f32,
     /// Env Amount: every force envelope's depth against a flat push held
     /// while the key is down (the MSEG, and the Hit and Specialty envelopes
     /// through `EnvShape`, `scope-gesture-modifiers`).
@@ -290,6 +293,7 @@ impl Default for VoiceControls {
             mseg_decay: 0.3,
             mseg_sustain: 0.5,
             mseg_release: 0.1,
+            release_snap: 1.0,
             env_amount: 1.0,
             velocity_to_peak: 0.5,
             loop_mode: 0,
@@ -726,6 +730,9 @@ pub struct Voice {
     mseg: MSEG,
     /// The friction exciter's static push (`SnapEase`).
     snap: SnapEase,
+    /// Release Snap of this note: 1 lets go with the envelope, below it `snap`
+    /// eases.
+    release_snap: f32,
 
     // MIDI expression state. The voice combines per-channel and per-note
     // expression sources, so MPE, classic CC1+aftertouch, and poly pressure
@@ -820,6 +827,11 @@ const GOVERNOR_RELEASE_S: f32 = 0.2;
 /// Time constant of the smoother on live Pressure changes, in seconds: short
 /// enough to follow automation, long enough to avoid zipper noise.
 const PRESSURE_SMOOTHING_S: f32 = 0.010;
+/// Time constant of the low-pass that finds a friction exciter's static push
+/// (20 Hz), in seconds.
+const SNAP_PUSH_S: f32 = 1.0 / (2.0 * std::f32::consts::PI * 20.0);
+/// How long the eased share of the static push takes to let go, in seconds.
+const SNAP_EASE_S: f32 = 1.5;
 
 /// The voice's per-sample constants for one sample rate. Each is exactly its
 /// 48 kHz value at 48 kHz (`fix-sample-rate-time-constants`).
@@ -833,6 +845,7 @@ struct VoiceRateConstants {
     governor_attack: f32,
     governor_release: f32,
     pressure_smoothing: f32,
+    snap_smoothing: f32,
     choke_frames: u32,
 }
 
@@ -857,34 +870,26 @@ impl VoiceRateConstants {
             governor_attack: rate::smoother(follower_coefficient(GOVERNOR_ATTACK_S), r),
             governor_release: rate::smoother(follower_coefficient(GOVERNOR_RELEASE_S), r),
             pressure_smoothing: rate::smoother(follower_coefficient(PRESSURE_SMOOTHING_S), r),
+            snap_smoothing: rate::smoother(follower_coefficient(SNAP_PUSH_S), r),
             choke_frames: rate::frames(CHOKE_FADE_FRAMES, r).max(1),
         }
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    /// (Release Snap, cutoff Hz, T_max s): the task 1 prototype's knobs.
-    pub(crate) static SNAP_PROTOTYPE: std::cell::Cell<(f32, f32, f32)> =
-        const { std::cell::Cell::new((1.0, 20.0, 1.5)) };
-}
-
-fn release_snap_prototype() -> f32 {
-    #[cfg(test)]
-    {
-        SNAP_PROTOTYPE.get().0
-    }
-    #[cfg(not(test))]
-    1.0
-}
-
-/// Eases a friction exciter's static push out after note-off
-/// (`add-release-snap`).
+/// Eases a friction exciter's static push out after note-off, so the object
+/// settles back instead of springing (`add-release-snap`).
+///
+/// While the note is held it tracks the slow part of the force. After
+/// note-off a share of that part, `1 − snap²`, falls as a raised cosine over
+/// [`SNAP_EASE_S`]; where the force envelope drops it sooner,
+/// [`push`](Self::push) makes up the difference. The rest leaves with the
+/// envelope, so the spring keeps `snap²` of its size. At Release Snap 1 the
+/// voice never calls it.
 #[derive(Clone, Debug, Default)]
 struct SnapEase {
-    /// The force's slow part, tracked while the note is held.
+    /// The force's slow part while held.
     slow: f32,
-    /// The envelope at the last held sample.
+    /// The force envelope at the last held sample.
     held_envelope: f32,
     /// Samples since note-off, and the ease's length (0 = not easing).
     elapsed: u32,
@@ -892,25 +897,17 @@ struct SnapEase {
 }
 
 impl SnapEase {
-    fn track(&mut self, force: f32, envelope: f32, sample_rate: f32) {
-        #[cfg(test)]
-        let cutoff = SNAP_PROTOTYPE.get().1;
-        #[cfg(not(test))]
-        let cutoff = 20.0;
-        let k = 1.0 - (-2.0 * std::f32::consts::PI * cutoff / sample_rate).exp();
-        self.slow += k * (force - self.slow);
+    fn track(&mut self, force: f32, envelope: f32, smoothing: f32) {
+        self.slow += smoothing * (force - self.slow);
         self.held_envelope = envelope;
     }
 
+    /// Start easing `1 − snap²` of the push.
     fn release(&mut self, snap: f32, sample_rate: f32) {
-        #[cfg(test)]
-        let t_max = SNAP_PROTOTYPE.get().2;
-        #[cfg(not(test))]
-        let t_max = 1.5;
-        let ease = (1.0 - snap.clamp(0.0, 1.0)).powi(2) * t_max;
+        self.slow *= 1.0 - snap * snap;
         self.elapsed = 0;
         self.length = if self.held_envelope > 0.0 {
-            (ease * sample_rate) as u32
+            (SNAP_EASE_S * sample_rate) as u32
         } else {
             0
         };
@@ -920,8 +917,7 @@ impl SnapEase {
         self.elapsed < self.length
     }
 
-    /// The push to add to the force, whose own static part has already
-    /// faded with the envelope.
+    /// The push to add to a force whose own static part follows `envelope`.
     fn push(&mut self, envelope: f32) -> f32 {
         self.elapsed += 1;
         let t = self.elapsed as f32 / self.length as f32;
@@ -1011,6 +1007,7 @@ impl Voice {
             env_last_shaped: 0.0,
             one_shot_release_from: 0.0,
             snap: SnapEase::default(),
+            release_snap: 1.0,
             mseg: MSEG::new(),
 
             pitch_bend_semitones: 0.0,
@@ -1031,13 +1028,14 @@ impl Voice {
         velocity_norm: f32,
         controls: VoiceControls,
     ) {
+        self.snap = SnapEase::default();
+        self.release_snap = controls.release_snap.clamp(0.0, 1.0);
         self.exciter_family = ExciterType::from_int(exciter_type).family();
         self.env_shape = EnvShape::new(&controls, velocity_norm);
         self.env_last_shaped = 0.0;
 
         // Each family gets a different envelope model so the voice can
         // remain allocation-free while still matching the exciter behavior.
-        self.snap = SnapEase::default();
         match self.exciter_family {
             ExciterFamily::Hit => {
                 self.one_shot_phase = OneShotEnvelopePhase::Attack;
@@ -1254,8 +1252,9 @@ impl Voice {
             }
             ExciterFamily::Friction => {
                 self.mseg.release();
-                self.snap
-                    .release(release_snap_prototype(), self.sample_rate);
+                if self.release_snap < 1.0 {
+                    self.snap.release(self.release_snap, self.sample_rate);
+                }
             }
         }
     }
@@ -2139,10 +2138,9 @@ impl Voice {
         };
 
         let mut force = excitation * envelope * self.force_scale();
-        // Task 1's prototype: tests only until the maintainer decides.
-        if cfg!(test) && self.exciter_family == ExciterFamily::Friction {
+        if self.release_snap < 1.0 && self.exciter_family == ExciterFamily::Friction {
             if self.active {
-                self.snap.track(force, envelope, self.sample_rate);
+                self.snap.track(force, envelope, self.rate.snap_smoothing);
             } else if self.snap.is_easing() {
                 force += self.snap.push(envelope);
             }
@@ -3230,6 +3228,54 @@ mod tests {
             }
         }
         total / 128.0
+    }
+
+    /// A Pipe C4 at Release Snap `snap`, held 0.5 s and released for 1 s.
+    fn render_with_snap(exciter: i32, snap: f32) -> (Voice, Vec<u32>) {
+        let controls = VoiceControls {
+            release_snap: snap,
+            ..VoiceControls::default()
+        };
+        let mut voice = Voice::new();
+        voice.note_on_with_controls(
+            60,
+            100.0,
+            ModalProfileId::Pipe,
+            0,
+            1.0,
+            0.0,
+            0.0,
+            exciter,
+            controls,
+        );
+        let out = (0..72_000)
+            .map(|i| {
+                if i == 24_000 {
+                    voice.note_off();
+                }
+                voice.process_sample(48_000).to_bits()
+            })
+            .collect();
+        (voice, out)
+    }
+
+    /// Release Snap acts on the friction exciters alone, and at 1 its code
+    /// never runs (`add-release-snap`).
+    #[test]
+    fn release_snap_acts_on_friction_notes_below_one() {
+        for exciter in 1..=16 {
+            let friction = crate::params::ExciterType::from_int(exciter).family()
+                == crate::params::ExciterFamily::Friction;
+            let (voice, at_one) = render_with_snap(exciter, 1.0);
+            assert_eq!((voice.snap.slow, voice.snap.length), (0.0, 0), "{exciter}");
+            let (_, at_zero) = render_with_snap(exciter, 0.0);
+            assert_eq!(at_one != at_zero, friction, "exciter {exciter}");
+            assert_eq!(
+                at_one[..24_000],
+                at_zero[..24_000],
+                "exciter {exciter} held"
+            );
+        }
     }
 
     /// `bow-stick-slip` was declined: the shipped bow slides on held notes.

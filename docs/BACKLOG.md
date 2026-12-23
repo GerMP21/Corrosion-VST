@@ -17,17 +17,14 @@ Each item notes the relevant file(s) and an acceptance check.
 
 ## Sound and behaviour
 
-- [ ] **[MISSING] Release Snap control for the friction exciters.** Releasing
-  Bow, Stiff Point Scrape or Corrugated Drag snaps the object free from its
-  static deflection: on the default patch the tail is up to +30 dB over the
-  held note (Plate + Corrugated Drag −48.1 → −17.6 dB), in the bank up to
-  +37 dB (Bow · Taut Cable). The maintainer keeps it as a feature. *Proposal:*
-  a Release Snap parameter, from a sudden release to a ramp (since
-  `fix-inert-controls` the friction exciters keep their force through the
-  MSEG release, so the snap follows MSEG Release), so the snap can be bounded (e.g. ≤ +6 dB over
-  the held note); the seeder then also levels the released note.
-  *Accept:* at Release Snap 0 the released note is no louder than the held
-  one; the default keeps today's snap or a bounded one, by ear.
+- [ ] **[VERIFY] Some struck and air presets jump when released.** Six
+  experimental Felt Mallet presets are +22 to +35 dB louder in the loudest
+  50 ms after note-off than at the end of a 3 s hold, and three Pneumatic Jet
+  ones +9 to +12 dB (`add-release-snap`, Measurements). Release Snap acts on
+  the friction exciters only. Likely cause for Felt Mallet, not proven: below
+  Env Amount 1 a hit rests on a flat push until note-off
+  (`scope-gesture-modifiers`). *Accept:* the cause is known, and each preset
+  is within 6 dB or kept on purpose.
 - [ ] **[VERIFY] The preset browser names a preset the editor hasn't loaded.**
   At startup the header shows "Bass / Bowed Cable Sub"
   (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch

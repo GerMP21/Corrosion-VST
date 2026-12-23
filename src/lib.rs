@@ -408,6 +408,22 @@ fn migrate_host_default_patch(
         .or_insert(ParamValue::F32(crate::presets::OLD_DEFAULT_OUTPUT));
 }
 
+/// Host state saved before Release Snap existed has no `release_snap`:
+/// friction notes keep the release they had, whatever the parameter's
+/// default is (`add-release-snap`). An empty state is a fresh instance and
+/// keeps the default.
+fn migrate_host_release_snap(
+    params: &mut std::collections::BTreeMap<String, nih_plug::wrapper::state::ParamValue>,
+) {
+    use nih_plug::wrapper::state::ParamValue;
+    if params.is_empty() {
+        return;
+    }
+    params
+        .entry("release_snap".into())
+        .or_insert(ParamValue::F32(crate::presets::LEGACY_RELEASE_SNAP));
+}
+
 /// Host state saved before Diode Asymmetry existed has no
 /// `diode_asymmetry`; its clipper had a hard, symmetric knee, so restore
 /// Diode Softness 0 and Diode Asymmetry 0, the closest setting
@@ -688,6 +704,7 @@ pub(crate) fn note_setup(
         mseg_decay: params.mseg_decay.value(),
         mseg_sustain: params.mseg_sustain.value(),
         mseg_release: params.mseg_release.value(),
+        release_snap: params.release_snap.value(),
         env_amount: params.env_amount.value(),
         velocity_to_peak: params.velocity_to_peak.value(),
         loop_mode: params.loop_mode.value(),
@@ -1598,6 +1615,7 @@ impl Plugin for Corrosion {
         migrate_host_position_wander(state);
         migrate_host_gesture_modifiers(state);
         migrate_host_default_patch(&mut state.params);
+        migrate_host_release_snap(&mut state.params);
     }
 
     /// Called once when plugin is instantiated.
@@ -3250,6 +3268,16 @@ mod host_state_tests {
         Corrosion::filter_state(&mut saved);
         assert_eq!(f32_param(&saved, "mseg_onset"), 0.4);
         assert_eq!(f32_param(&saved, "mseg_onset_level"), 0.4);
+    }
+
+    #[test]
+    fn old_host_state_keeps_its_release_snap() {
+        let mut old = state(&[("exciter_pressure", 0.4)]);
+        Corrosion::filter_state(&mut old);
+        assert_eq!(f32_param(&old, "release_snap"), 1.0);
+        let mut current = state(&[("release_snap", 0.3)]);
+        Corrosion::filter_state(&mut current);
+        assert_eq!(f32_param(&current, "release_snap"), 0.3);
     }
 
     #[test]

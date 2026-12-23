@@ -60,7 +60,7 @@ The transitions:
 
 ## Release, tail and end
 
-- **`note_off`** clears `active` and `pedal_held` and releases the force envelope: the Hit one-shot goes to its release ramp, the ADSR to Release, the MSEG to its release stage. The exciters keep running until their envelope reaches 0, so Release and MSEG Release shape the tail. Friction exciters that held a static deflection let go at once; the object rings out from it (up to about +30 dB over the held note on the default patch, a known behaviour).
+- **`note_off`** clears `active` and `pedal_held` and releases the force envelope: the Hit one-shot goes to its release ramp, the ADSR to Release, the MSEG to its release stage. The exciters keep running until their envelope reaches 0, so Release and MSEG Release shape the tail. A friction exciter that held a static deflection lets the object spring back and ring; Release Snap below 1 eases that push out over 1.5 s, and the voice keeps running its exciter until then ([Friction Exciters](Friction-Exciters#release-snap)).
 - **Tail.** The resonator decays at its own rate. Each sample `peak_hold` takes the larger clamped output and decays by `PEAK_DECAY` = 0.999 per sample (at 48 kHz).
 - **End.** While `!active` and `peak_hold < TAIL_ENERGY_THRESHOLD` (1e-4, −80 dBFS), a counter runs; after `TAIL_DEACTIVATE_FRAMES` (4800 at 48 kHz, 100 ms, converted with `rate::frames`) the voice sets `rendering = false`. Any louder sample resets the counter.
 - **`reset`** returns a voice to idle in place: flags, resonator state, envelopes, expression, address. It doesn't touch the resonator's bank; the next note-on rebuilds it.

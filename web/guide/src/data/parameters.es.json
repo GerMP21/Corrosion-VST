@@ -476,6 +476,9 @@
       "Metal Chain": "Dónde se sitúa el paso alto del traqueteo. Más alto adelgaza el traqueteo y deja oír los golpes de los eslabones."
     }
   },
+  "release_snap": {
+    "help": "Con cuánta brusquedad vuelve el objeto a su sitio al soltar la nota. Más bajo lo devuelve con suavidad; más alto da el chasquido."
+  },
   "res_brightness": {
     "help": "Abre el filtro y da brillo al objeto. Más alto suena más brillante."
   },
