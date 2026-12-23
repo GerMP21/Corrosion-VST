@@ -724,6 +724,8 @@ pub struct Voice {
     /// The one-shot's shaped level at note-off; Release falls from it.
     one_shot_release_from: f32,
     mseg: MSEG,
+    /// The friction exciter's static push (`SnapEase`).
+    snap: SnapEase,
 
     // MIDI expression state. The voice combines per-channel and per-note
     // expression sources, so MPE, classic CC1+aftertouch, and poly pressure
@@ -860,6 +862,74 @@ impl VoiceRateConstants {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// (Release Snap, cutoff Hz, T_max s): the task 1 prototype's knobs.
+    pub(crate) static SNAP_PROTOTYPE: std::cell::Cell<(f32, f32, f32)> =
+        const { std::cell::Cell::new((1.0, 20.0, 1.5)) };
+}
+
+fn release_snap_prototype() -> f32 {
+    #[cfg(test)]
+    {
+        SNAP_PROTOTYPE.get().0
+    }
+    #[cfg(not(test))]
+    1.0
+}
+
+/// Eases a friction exciter's static push out after note-off
+/// (`add-release-snap`).
+#[derive(Clone, Debug, Default)]
+struct SnapEase {
+    /// The force's slow part, tracked while the note is held.
+    slow: f32,
+    /// The envelope at the last held sample.
+    held_envelope: f32,
+    /// Samples since note-off, and the ease's length (0 = not easing).
+    elapsed: u32,
+    length: u32,
+}
+
+impl SnapEase {
+    fn track(&mut self, force: f32, envelope: f32, sample_rate: f32) {
+        #[cfg(test)]
+        let cutoff = SNAP_PROTOTYPE.get().1;
+        #[cfg(not(test))]
+        let cutoff = 20.0;
+        let k = 1.0 - (-2.0 * std::f32::consts::PI * cutoff / sample_rate).exp();
+        self.slow += k * (force - self.slow);
+        self.held_envelope = envelope;
+    }
+
+    fn release(&mut self, snap: f32, sample_rate: f32) {
+        #[cfg(test)]
+        let t_max = SNAP_PROTOTYPE.get().2;
+        #[cfg(not(test))]
+        let t_max = 1.5;
+        let ease = (1.0 - snap.clamp(0.0, 1.0)).powi(2) * t_max;
+        self.elapsed = 0;
+        self.length = if self.held_envelope > 0.0 {
+            (ease * sample_rate) as u32
+        } else {
+            0
+        };
+    }
+
+    fn is_easing(&self) -> bool {
+        self.elapsed < self.length
+    }
+
+    /// The push to add to the force, whose own static part has already
+    /// faded with the envelope.
+    fn push(&mut self, envelope: f32) -> f32 {
+        self.elapsed += 1;
+        let t = self.elapsed as f32 / self.length as f32;
+        let ramp = 0.5 + 0.5 * (std::f32::consts::PI * t).cos();
+        self.slow * (ramp - envelope / self.held_envelope).max(0.0)
+    }
+}
+
 impl Voice {
     /// Create an inactive voice with default resonator and exciter state.
     ///
@@ -940,6 +1010,7 @@ impl Voice {
             env_shape: EnvShape::NEUTRAL,
             env_last_shaped: 0.0,
             one_shot_release_from: 0.0,
+            snap: SnapEase::default(),
             mseg: MSEG::new(),
 
             pitch_bend_semitones: 0.0,
@@ -966,6 +1037,7 @@ impl Voice {
 
         // Each family gets a different envelope model so the voice can
         // remain allocation-free while still matching the exciter behavior.
+        self.snap = SnapEase::default();
         match self.exciter_family {
             ExciterFamily::Hit => {
                 self.one_shot_phase = OneShotEnvelopePhase::Attack;
@@ -1180,7 +1252,11 @@ impl Voice {
                     self.adsr_level = self.env_last_shaped;
                 }
             }
-            ExciterFamily::Friction => self.mseg.release(),
+            ExciterFamily::Friction => {
+                self.mseg.release();
+                self.snap
+                    .release(release_snap_prototype(), self.sample_rate);
+            }
         }
     }
 
@@ -1759,6 +1835,7 @@ impl Voice {
         self.env_last_shaped = 0.0;
         self.one_shot_release_from = 0.0;
         self.mseg = MSEG::new();
+        self.snap = SnapEase::default();
         self.pitch_bend_semitones = 0.0;
         self.channel_pressure = 0.0;
         self.poly_pressure = 0.0;
@@ -1981,6 +2058,7 @@ impl Voice {
         // ends (`fix-inert-controls`; it used to be cut off here).
         if !self.active
             && !self.mseg.is_active()
+            && !self.snap.is_easing()
             && self.one_shot_phase == OneShotEnvelopePhase::Idle
             && matches!(self.adsr_phase, AdsrPhase::Idle)
         {
@@ -2006,6 +2084,10 @@ impl Voice {
         self.resonator
             .set_ring_tracking(self.ring_tracking, HIGHPASS_BOOST * self.velocity / 127.0);
         if envelope <= 0.0 {
+            if self.snap.is_easing() {
+                let push = self.snap.push(0.0);
+                return self.apply_governor_ceiling(push);
+            }
             return 0.0;
         }
 
@@ -2056,7 +2138,16 @@ impl Voice {
             _ => 0.0,
         };
 
-        self.apply_governor_ceiling(excitation * envelope * self.force_scale())
+        let mut force = excitation * envelope * self.force_scale();
+        // Task 1's prototype: tests only until the maintainer decides.
+        if cfg!(test) && self.exciter_family == ExciterFamily::Friction {
+            if self.active {
+                self.snap.track(force, envelope, self.sample_rate);
+            } else if self.snap.is_easing() {
+                force += self.snap.push(envelope);
+            }
+        }
+        self.apply_governor_ceiling(force)
     }
 
     /// Render one mono sample from the voice.

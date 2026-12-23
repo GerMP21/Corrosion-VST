@@ -2,8 +2,8 @@
 
 ## 1. Measure today's snap and choose the default (maintainer)
 
-- [ ] 1.1 Add an ignored measurement test `print_release_snap_table` that renders, through the plugin's output path (voice mix DC blocker and post chain), each friction exciter on each object at C4 velocity 100, held 1 s then released, and prints held-second RMS, 0.5 s tail RMS and their ratio; verify it reproduces `reorganize-factory-presets`' order of magnitude (Plate + Corrugated Drag around +30 dB) or record why not, in design.md `## Measurements`
-- [ ] 1.2 Run the same table over the factory bank (non-kit presets, velocity 100 and 127) and record the presets whose tail exceeds the held second by more than 6 dB; verify the list is in Measurements
+- [x] 1.1 Add an ignored measurement test `print_release_snap_table` that renders, through the plugin's output path (voice mix DC blocker and post chain), each friction exciter on each object at C4 velocity 100, held 1 s then released, and prints held-second RMS, 0.5 s tail RMS and their ratio; verify it reproduces `reorganize-factory-presets`' order of magnitude (Plate + Corrugated Drag around +30 dB) or record why not, in design.md `## Measurements` — it does not reproduce at 1 s held (Measurements); measured at 3 s too
+- [x] 1.2 Run the same table over the factory bank (non-kit presets, velocity 100 and 127) and record the presets whose tail exceeds the held second by more than 6 dB; verify the list is in Measurements
 - [ ] 1.3 Prototype Decision 1 behind a test-only switch, tune the cutoff and `T_max` until Release Snap 0 meets the spec bound on every object with at least 1 dB margin, and record the worst case; if no setting meets it, stop and report to the maintainer with the numbers
 - [ ] 1.4 Render A/B clips (Release Snap 1, 0.5, 0) of Bowed Cable Sub, Plate + Corrugated Drag and Plate + Stiff Point Scrape into the scratchpad for the maintainer; verify the maintainer's choice of default is recorded in design.md (Decision 3, *As built*)
 
