@@ -64,6 +64,16 @@ No parameter changes; presets reseeded. Rollback is reverting the change and res
 
 - The exact Bow Pressure taper inside the playable region (found while re-voicing; doesn't change the spec).
 
+## Decision (2026-12-23): keep the sliding bow
+
+The maintainer chose to keep today's bow, on the numbers of task 1.3 (no clips were rendered). Going on would have meant a different resonator model for bowed notes, which is a non-goal here, and then re-voicing 22 presets.
+
+*As built:*
+- The prototype (`BowExciter::process_contact`, its switches, `ModalResonator::contact_fundamental_hz`) and its measurement tests (`src/voice/bow_tests.rs`) were removed. They are in commit `2b78ad9` if the question is reopened. `process_sample` is unchanged, so the sound is too: no reseed, no clips.
+- `the_default_bow_always_slides` (`src/voice/mod.rs`) pins the spec: 0 sticking samples over 2 s on four objects at C2, C3 and C4. It fails if the bow sees the surface ×1000, the old `fix-inert-controls` experiment.
+- The Wiki's Bow page said the uneven grip keeps the object singing. It now says that the bow slides and what gives the sound its grain.
+- `add-release-snap` was waiting for this change's final bow model: that model is today's.
+
 ## Measurements
 
 Base: `0b417f2` on `dev` (2026-12-09). Its prerequisites are in: `fix-internals-wiki-findings` (Bow ripple in Hz, closed in `e17fe4b`) and `decide-drone-loop-step` (closed in `51fed60`).

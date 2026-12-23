@@ -866,7 +866,7 @@ pub struct CorrosionParams {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub enum ExciterType {
-    /// Bow smooth stick-slip friction model.
+    /// Bow - sliding friction with a roughness ripple
     Bow,
     /// Hand strike - flesh-on-object impact
     HandStrike,

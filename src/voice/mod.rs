@@ -1364,8 +1364,6 @@ impl Voice {
                     controls.slip_curve,
                 );
                 self.bow_exciter.trigger(v_norm);
-                self.bow_exciter
-                    .set_fundamental(self.resonator.contact_fundamental_hz(), self.sample_rate);
             }
             2 => {
                 self.hand_strike.set_parameters(
@@ -2012,19 +2010,6 @@ impl Voice {
         }
 
         let excitation = match self.exciter_type {
-            1 if self.bow_exciter.stick_slip_enabled => {
-                let prediction = self.contact_prediction(envelope);
-                // The surface's admittance at a full envelope, before the
-                // governor and Pressure: the bow force is set against it.
-                let governor = if self.governor_enabled {
-                    self.governor_gain
-                } else {
-                    1.0
-                };
-                let y_ref = prediction.compliance * prediction.velocity_scale
-                    / (envelope * governor * self.pressure_gain).max(f32::MIN_POSITIVE);
-                self.bow_exciter.process_contact(prediction, y_ref)
-            }
             1 => self.bow_exciter.process_sample(res_vel),
             2 => {
                 let prediction = self.contact_prediction(envelope);
@@ -2249,9 +2234,6 @@ impl Default for Voice {
         Self::new()
     }
 }
-
-#[cfg(test)]
-mod bow_tests;
 
 #[cfg(test)]
 mod tests {
@@ -3157,6 +3139,40 @@ mod tests {
             }
         }
         total / 128.0
+    }
+
+    /// `bow-stick-slip` was declined: the shipped bow slides on held notes.
+    #[test]
+    fn the_default_bow_always_slides() {
+        for profile in [
+            ModalProfileId::TautCable,
+            ModalProfileId::Pipe,
+            ModalProfileId::IBeam,
+            ModalProfileId::Plate,
+        ] {
+            for note in [36, 48, 60] {
+                let mut voice = Voice::new();
+                voice.note_on_with_controls(
+                    note,
+                    100.0,
+                    profile,
+                    0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    crate::voice::ExciterType::Bow.to_int(),
+                    VoiceControls::default(),
+                );
+                let peak = (0..96_000)
+                    .map(|_| voice.process_sample(48_000).abs())
+                    .fold(0.0, f32::max);
+                assert!(peak > 1e-3, "{profile:?} {note}: silent");
+                assert_eq!(
+                    voice.bow_exciter.stuck_samples, 0,
+                    "{profile:?} {note}: the bow stuck"
+                );
+            }
+        }
     }
 
     #[test]

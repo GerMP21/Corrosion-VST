@@ -3,8 +3,8 @@
 > documented DSP models and tunable parameters, dispatched per-voice by integer in
 > `src/voice/mod.rs`. Where the code differs from this file:
 > - **Bow** never sticks. It uses a friction curve (Slip Curve sets how far the
->   grip carries into sliding), not true stick-slip; real stick-slip broke the
->   bowed chords and is in `docs/BACKLOG.md` (`fix-inert-controls`).
+>   grip carries into sliding), not true stick-slip; real stick-slip was
+>   prototyped and declined (`bow-stick-slip`).
 > - **Contact exciters** (Hand Strike, Felt Mallet, Hard Mallet, Drumstick, Metal
 >   Pipe, Metal Chain, Heavy Grinding, Particle Rain, Tension Snap) solve their
 >   contact implicitly against this sample's resonator response.

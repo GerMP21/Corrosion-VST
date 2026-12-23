@@ -322,8 +322,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 **Sound and behaviour:**
 
 - **Release Snap** control for the friction exciters, to bound the snap when a bowed, scraped or dragged note is released.
-- **The default patch's decay**: a struck Pipe, I-Beam or Taut Cable rings at the voice's safety clamp for 2–3 s; decide by ear whether it should decay sooner.
-- **Real stick-slip for the Bow**: today the bow never sticks; a real stick-slip needs the bowed chord presets re-voiced by ear.
 - **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
 
 **From the 2026-11-14 code review:**

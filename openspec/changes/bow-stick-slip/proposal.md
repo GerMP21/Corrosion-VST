@@ -1,5 +1,7 @@
 # Proposal: bow-stick-slip
 
+> **Declined (2026-12-23, maintainer): the sliding bow stays.** The prototype did not reach one slip per period on the modal banks (design.md, Measurements). What ships is the documentation of the sliding bow and a test that pins it; no sound, preset or clip changes. The spec delta is now `friction-exciters`, "The Bow slides on held notes". The rest of this file is the original proposal.
+
 ## Why
 
 Corrosion's Bow never sticks. The resonator's surface moves at 0.0002–0.007 under a bow moving at about 0.94 (the banks are normalized to a common strike level, so their velocities are small), so the friction always sits on its sliding branch: the "bow" is a sliding drag with a roughness ripple, not the stick-slip (Helmholtz) motion that makes a bowed string or a bowed cymbal sing. `fix-inert-controls` tried real stick-slip by letting the bow see the surface's speed ×200–×1000; it stuck and slipped, but every one of the 12 bowed chord presets fell into the raucous regime (a subharmonic near 20 Hz, partials up to 600 cents off, −16 to −35 dB), so the maintainer kept the sliding bow and filed this item. Real stick-slip is the one exciter behaviour the plugin's name for it promises and doesn't deliver.

@@ -792,7 +792,7 @@ Every sound-shaping control changes its note by at least the floor: 1 dB in leve
 - **Hand Strike:** keeps flesh on landing, set by Flesh Stiffness.
 - **Heavy Grinding:** tearing scales with `√pressure`.
 - **Drumstick:** after the first contact and its micro-bounces, the stick re-strikes Micro Bounce Limit − 1 times. Flights start at 40 ms × Restitution and shorten by Restitution each time. Each re-strike is a real Hertzian contact that lands on its scheduled frame, so its timing is the same at any rate.
-- **Bow:** Slip Curve also sets how far the grip carries into sliding: the fall-off is `10·(0.485/slip)²`. The bow never sticks; real stick-slip is in the backlog.
+- **Bow:** Slip Curve also sets how far the grip carries into sliding: the fall-off is `10·(0.485/slip)²`. The bow never sticks (`the_default_bow_always_slides`). Real stick-slip was prototyped and declined (`bow-stick-slip`, 2026-12-23): solved against the surface, the contact stuck 17–66 % of the time but slipped at a high mode's rate instead of once per period, and 8 of 12 object and key pairs had a low peak within 20 dB of the fundamental.
 
 **Releases**
 - Note-off no longer zeroes the friction and specialty exciters' force. Release and MSEG Release now shape the tail, and the friction exciters' release snap follows MSEG Release.
