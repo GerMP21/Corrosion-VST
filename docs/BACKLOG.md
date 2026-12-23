@@ -40,10 +40,6 @@ Each item notes the relevant file(s) and an acceptance check.
   gnu rewrites 20 non-kit presets and musl 3, and up to five are re-drawn into
   other sounds. *Accept:* a reseed on an unchanged tree leaves git clean on
   both.
-- [ ] **[CHORE] Known advisories in the guide's build dependencies** (change
-  `patch-guide-css-dependencies`): `css-what` and `domutils` through `svgo`,
-  which Dependabot can't update. Build-time only; nothing ships. *Accept:*
-  `npm audit` in `web/guide` finds nothing and the built site is unchanged.
 
 ## From the 2026-11-14 code review
 

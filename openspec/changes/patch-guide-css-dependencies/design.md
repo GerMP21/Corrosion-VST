@@ -26,4 +26,6 @@
 
 ## Measurements
 
-Before the change: see Context. After: filled in during apply.
+2026-12-23. `npm audit`: 8 vulnerable packages before (6 moderate, 2 high; it counts the packages that depend on them too), 0 after, also from a clean `npm ci`. The two builds of the Wiki (150 pages, 869 files) are identical (`diff -r`). `npm test` 27/27; the guide check and the notices check pass; the notices don't change.
+
+*Found:* this machine's npm drops the lockfile's `libc` fields when it rewrites it. The six were put back, so the lockfile's diff is the four packages' families only.

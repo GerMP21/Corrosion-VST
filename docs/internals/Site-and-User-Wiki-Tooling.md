@@ -145,6 +145,8 @@ It also warns about a bare number next to a parameter's name (a value that shoul
 
 CI's `guide` job (Node 22.23.4): `npm ci`, `npm run check -- --complete`, `npm test`, `npm run build`. It has no Rust: the data and clips are committed, and their drift tests run in the Rust lanes.
 
+**Forced versions.** `web/guide/package.json` has npm `overrides`: `css-what` 8.1.0 and `css-select` 7.0.0 under `svgo`, and `domutils` 4.1.2 for the whole tree. `svgo` 4.1.0, which Astro brings in, still asks for the older major versions, which have published advisories, and Dependabot can't get past it. The packages only run while the site is built; the output is byte for byte the same with and without them. Remove the overrides once `svgo` depends on `css-what` 8, and try without them at every Astro update. Update the lockfile with an npm that keeps its `libc` fields: npm that drops them makes `npm ci` install the glibc and the musl binaries both.
+
 ## Generated data
 
 `src/guide/mod.rs` builds two JSON files from the plugin; `src/bin/export_guide_data.rs` writes `guide::guide_files()` to disk relative to the repository root.
