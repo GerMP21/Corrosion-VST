@@ -37,4 +37,20 @@ Measured 2026-12-23 at the plugin's output (middle C at velocity 100, held 3 s, 
 
 ## Measurements
 
-Before the change: see Context. After: filled in during apply.
+Auditions (2026-12-23), middle C at velocity 100, held 3 s, clips in `clips/` (`<preset>-now`, `-A`, `-B`). A is re-levelled; B is a scratch prototype that lets Release Snap ease the Felt Mallet's push, at Release Snap 0.
+
+| Preset | Version | Strike, loudest 50 ms | Last held second | After release, loudest 50 ms | Tail over held, velocity 100 / 127 |
+|---|---|---|---|---|---|
+| Tank | now | −5.3 | −36.6 | −16.8 dBFS | +12.9 / +13.1 dB |
+| | A | −5.5 | −30.1 | −33.6 | −4.5 / −4.5 |
+| | B | −5.3 | −36.6 | −34.1 | −0.9 / −0.4 |
+| I-Beam | now | −4.6 | −48.6 | −20.1 | +22.2 / +22.6 |
+| | A | −4.6 | −48.4 | −46.9 | −0.2 / −0.9 |
+| | B | −4.6 | −48.6 | −46.9 | +0.4 / −0.2 |
+| Taut Cable | now | −4.5 | −53.3 | −22.8 | +21.9 / +21.6 |
+| | A | −4.6 | −45.4 | −49.8 | −6.4 / −6.3 |
+| | B | −4.5 | −53.3 | −35.1 | −1.2 / −0.4 |
+
+- **Both options remove the jump** in all three presets, at both velocities.
+- **A barely moves the note:** the first second changes by at most 0.3 dB, Output 1.313 → 1.289 (Tank), 66.23 → 66.25 (I-Beam) and 6.601 → 6.507 (Taut Cable); floor met, instability ≤ 0.02 dB. The risk above guessed a quieter hold; Tank and Taut Cable ring 6 to 8 dB *louder* in the last held second, because nothing leans on them.
+- **B leaves the held note as it is**, and on the other six Felt Mallet presets it lowers or leaves the tail except Plate (−1.8 → +0.5 dB) and Coil Spring (−11.8 → −11.6 dB).

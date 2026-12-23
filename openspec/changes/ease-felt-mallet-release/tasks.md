@@ -3,7 +3,7 @@
 
 ## 1. Decide
 
-- [ ] 1.1 Render the three presets as they are and with options A and B (B as a scratch prototype); put the clips and their numbers in design.md. **Stop for the maintainer's choice.**
+- [ ] 1.1 Render the three presets as they are and with options A and B (B as a scratch prototype); put the clips and their numbers in design.md. **Stop for the maintainer's choice.** (Rendered and measured; waiting for the choice.)
 
 ## 2. Implement
 
