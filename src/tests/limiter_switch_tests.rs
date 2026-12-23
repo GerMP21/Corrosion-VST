@@ -1,4 +1,3 @@
-
 use super::{BlockSetup, Corrosion, LIMITER_THRESHOLD};
 
 const BLOCK: usize = 512;

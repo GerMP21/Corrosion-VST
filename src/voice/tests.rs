@@ -1,4 +1,3 @@
-
 use super::{midi_to_hz, Voice, VoiceControls};
 use crate::dsp::ModalProfileId;
 

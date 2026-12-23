@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// Energy of the 0.5 s after note-off of a Pneumatic Jet note on a pipe,

@@ -1,4 +1,3 @@
-
 use crate::offline::PresetRenderer;
 use crate::params::CorrosionParams;
 use crate::presets::Preset;

@@ -1,4 +1,3 @@
-
 use super::*;
 
 const OBJECTS: [ModalProfileId; 9] = [

@@ -1,4 +1,3 @@
-
 use super::Corrosion;
 use crate::offline::{OfflineNote, PresetRenderer};
 use crate::presets::Preset;

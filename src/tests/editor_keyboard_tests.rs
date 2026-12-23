@@ -1,4 +1,3 @@
-
 use crate::gui_notes::EditorNoteEvent;
 use nih_plug::prelude::NoteEvent;
 

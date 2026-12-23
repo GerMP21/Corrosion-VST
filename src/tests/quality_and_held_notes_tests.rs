@@ -1,4 +1,3 @@
-
 use crate::offline::{OfflineNote, PresetRenderer};
 use crate::params::{quality_mode_param, CorrosionParams};
 use std::sync::Arc;

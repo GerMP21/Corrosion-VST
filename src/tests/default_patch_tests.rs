@@ -1,4 +1,3 @@
-
 use crate::offline::{OfflineNote, PresetRenderer};
 use crate::presets::Preset;
 use nih_plug::prelude::Plugin;

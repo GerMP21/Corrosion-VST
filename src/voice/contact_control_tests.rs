@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// Level (dB) of the first 0.5 s of a note on a plate, C4 velocity 100,

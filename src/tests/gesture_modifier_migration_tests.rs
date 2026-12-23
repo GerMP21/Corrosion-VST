@@ -1,4 +1,3 @@
-
 use crate::presets::Preset;
 use nih_plug::prelude::Plugin;
 use nih_plug::wrapper::state::{ParamValue, PluginState};

@@ -1,4 +1,3 @@
-
 /// A host stand-in for headless editor renders: it accepts every
 /// parameter gesture and does nothing with it.
 struct NullGui;

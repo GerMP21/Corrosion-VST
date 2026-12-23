@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// RMS in dB of a Metal Chain note on a pipe, C4 velocity 100: one
