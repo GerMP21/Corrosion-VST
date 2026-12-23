@@ -21,7 +21,7 @@ Cuánto da forma la envolvente a la fuerza, de <Data param="env_amount" field="m
 
 Imagina a un intérprete que carga en cada golpe de arco frente a otro que solo mantiene el arco sobre la cuerda con el brazo firme. Los valores bajos son el brazo firme.
 
-En un excitador golpeado, un valor por debajo de 1 convierte el golpe en un golpe *más* una mano que se queda sobre el objeto: después del impacto, la fuerza descansa en la parte constante hasta que sueltas, y luego se apaga con el **Release**. En casi todos los golpeadores se nota poco (un dB o así en Hand Strike), porque el golpe acaba en milisegundos; el que más cambia es Metal Chain, cuyos eslabones siguen traqueteando contra el objeto: unos 4 dB.
+En un excitador golpeado, un valor por debajo de 1 convierte el golpe en un golpe *más* una mano que se queda sobre el objeto: después del impacto, la fuerza descansa en la parte constante hasta que sueltas, y luego se apaga con el **Release**. En casi todos los golpeadores se nota poco (un dB o así en Hand Strike), porque el golpe acaba en milisegundos; el que más cambia es Metal Chain, cuyos eslabones siguen traqueteando contra el objeto: unos 4 dB. Felt Mallet no se queda: su mano se levanta justo después del golpe, para que la nota pueda sonar.
 
 **Ojo con el nivel en la fricción:** bajar Env Amount suele hacer un sonido de fricción *más fuerte*, no más flojo. El empuje constante va a fuerza completa, mientras que la envolvente pasa casi toda una nota mantenida abajo, en su Sustain (la mitad del total en el patch por defecto). En el patch por defecto, Env Amount en 0 suena unos 9 dB más fuerte que en 1 con Bow sobre Plate, y unos 14 dB más fuerte con Corrugated Drag sobre Pipe. Baja **Pressure** u **OUTPUT** para igualarlo.
 
@@ -53,5 +53,5 @@ La forma de los tramos de la envolvente. En el centro son rectas. Si lo subes, c
 - **Para una parte pareja, de máquina,** pon **Vel To Level** y **Vel To Time** en 0: todas las notas iguales, sea cual sea la velocidad.
 - **Si un golpe suena demasiado flojo,** mira **Global Time** y **Vel To Peak** antes de tocar Pressure: un ataque lento o bajo suele ser el culpable.
 - **Para un drone firme como un órgano,** pon **Env Amount** en 0: el arco empuja igual mientras mantengas la tecla, sin subidas ni bajadas. Ponlo hacia 0,5 si quieres un toque del vaivén de la envolvente por encima.
-- **Si una nota de Felt Mallet se apaga pronto y suena al soltarla,** sube **Env Amount** a 1. Con menos, la maza se apoya en el objeto mientras mantienes la tecla y lo apaga.
+- **En un Felt Mallet no esperes un empuje constante.** Env Amount por debajo de 1 solo alarga un poco el golpe: después la maza se separa del objeto aunque mantengas la tecla, porque el fieltro apoyado en el metal lo apagaría.
 - **Si un preset de fricción suena de repente más fuerte y más plano,** mira **Env Amount**: un valor bajo cambia la forma de la envolvente por un empuje constante y completo.

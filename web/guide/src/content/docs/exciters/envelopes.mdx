@@ -18,7 +18,7 @@ Struck exciters use two controls, **Attack** and **Release**. When a note starts
 - **Attack** is short by default, so the contact lands at once. A long Attack makes the strike softer and much quieter, because the exciter has already bounced off before the force reaches its peak.
 - **Release** sets how long the force lasts after its peak. For most strikes the contact is over long before, so it matters mostly for exciters that keep touching, like Wire Brush and Metal Chain.
 
-The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape this envelope too: **Vel To Peak** sets the level the Attack reaches, **Global Time** and **Vel To Time** its speed, **Vel To Level** how much velocity scales it, and **Curve** the shape of the fall (and of the attack, above the middle). Because the strike lands during the Attack, they mostly change how hard the note is struck. **Env Amount** below 1 adds a steady push that stays on the object while you hold the key and fades over **Release** when you let go.
+The [gesture modifiers](/wiki/exciters/gesture-modifiers/) shape this envelope too: **Vel To Peak** sets the level the Attack reaches, **Global Time** and **Vel To Time** its speed, **Vel To Level** how much velocity scales it, and **Curve** the shape of the fall (and of the attack, above the middle). Because the strike lands during the Attack, they mostly change how hard the note is struck. **Env Amount** below 1 adds a steady push that stays on the object while you hold the key and fades over **Release** when you let go. The Felt Mallet is the exception: its push fades right after the hit, so the felt doesn't mute the note.
 
 <Clips param="env_attack" />
 <Clips param="env_release" />

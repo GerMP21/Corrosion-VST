@@ -235,9 +235,10 @@ const CONTINUOUS_EXCITERS: [i32; 7] = [1, 10, 11, 12, 13, 14, 16];
 /// velocity 127: they let go gently (`add-release-snap`).
 const RELEASE_EASED: [(i32, Object); 1] = [(1, Object::CoilSpring)];
 
-/// Pairs whose mallet leans on the object while the key is held, below Env
-/// Amount 1, and springs it by 13 to 22 dB on release: they play at Env
-/// Amount 1, so the mallet leaves after the hit (`ease-felt-mallet-release`).
+/// Pairs that play at Env Amount 1. Below it a Felt Mallet used to lean on
+/// the object while the key was held and spring it by 13 to 22 dB on release
+/// (`ease-felt-mallet-release`). It leaves by itself since
+/// `let-the-felt-mallet-leave`; the presets keep the sound they were given.
 const LEANS_OFF: [(i32, Object); 3] = [
     (3, Object::Tank),
     (3, Object::IBeam),

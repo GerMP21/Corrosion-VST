@@ -21,7 +21,7 @@ How much the envelope shapes the force, from <Data param="env_amount" field="min
 
 Picture a player who leans into every stroke against one who just holds the bow on the string with an even arm. Lower values are the even arm.
 
-On a struck exciter, a value below 1 turns the strike into a strike *plus* a hand that stays on the object: after the hit the force rests at the steady share until you let go, then fades over **Release**. On most strikers that's subtle (a dB or so on Hand Strike), because the strike is over in milliseconds; Metal Chain, whose links keep rattling against the object, changes the most, about 4 dB.
+On a struck exciter, a value below 1 turns the strike into a strike *plus* a hand that stays on the object: after the hit the force rests at the steady share until you let go, then fades over **Release**. On most strikers that's subtle (a dB or so on Hand Strike), because the strike is over in milliseconds; Metal Chain, whose links keep rattling against the object, changes the most, about 4 dB. The Felt Mallet doesn't stay: its hand lifts off right after the hit, so the note can ring.
 
 **Careful with the level on friction:** turning Env Amount down usually makes a friction sound *louder*, not quieter. The steady push sits at full force, while the envelope spends most of a held note down at its Sustain (half of full on the default patch). On the default patch, Env Amount 0 is about 9 dB louder than 1 with Bow on Plate, and about 14 dB louder with Corrugated Drag on Pipe. Pull **Pressure** or **OUTPUT** down to match.
 
@@ -53,5 +53,5 @@ The shape of the envelope's segments. In the middle they're straight lines. Turn
 - **For an even, machine-like part,** set **Vel To Level** and **Vel To Time** to 0: every note the same, whatever the velocity.
 - **If a strike is too soft,** check **Global Time** and **Vel To Peak** before reaching for Pressure: a slow or low attack is the usual culprit.
 - **For an organ-steady drone,** set **Env Amount** to 0: the bow pushes evenly for as long as you hold the key, with no swell and no dip. Set it to about 0.5 if you want a hint of the envelope's lean on top.
-- **If a Felt Mallet note dies early and rings when you let go,** turn **Env Amount** up to 1. Any less and the mallet rests on the object while you hold the key, muting it.
+- **On a Felt Mallet, don't expect a steady push.** Env Amount below 1 only stretches its hit a little: the mallet leaves the object afterwards even while you hold the key, because felt resting on metal would mute it.
 - **If a friction preset suddenly gets louder and flatter,** check **Env Amount**: a low value trades the envelope's shape for a steady, full push.

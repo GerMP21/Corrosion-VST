@@ -5,6 +5,9 @@
 
 use super::*;
 
+/// The Felt Mallet's exciter number.
+const FELT_MALLET: i32 = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Simplified envelope used for hit-style exciter families.
 pub(super) enum OneShotEnvelopePhase {
@@ -15,9 +18,11 @@ pub(super) enum OneShotEnvelopePhase {
     /// Envelope is falling from its peak by itself, key held or not.
     Fall,
     /// The fall is over and the key is still held: below Env Amount 1 the
-    /// flat push holds the note here until note-off.
+    /// flat push holds the note here until note-off (a Felt Mallet leaves
+    /// at once).
     Rest,
-    /// Envelope is falling back to silence after note-off.
+    /// Envelope is falling back to silence after note-off, or after a Felt
+    /// Mallet's hit.
     Release,
 }
 
@@ -325,6 +330,13 @@ impl Voice {
                 };
                 let shaped = shape.shaped(envelope, gate);
                 self.env_last_shaped = shaped;
+                // A felt mallet would lean on the object, muting it: it lets
+                // go by itself, key held or not (`let-the-felt-mallet-leave`).
+                if self.one_shot_phase == OneShotEnvelopePhase::Rest
+                    && self.exciter_type == FELT_MALLET
+                {
+                    self.release_force_envelope();
+                }
                 shape.output(shaped)
             }
             ExciterFamily::Specialty => {

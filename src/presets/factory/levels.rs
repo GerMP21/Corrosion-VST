@@ -119,7 +119,7 @@ const LEVELS: &[(&str, u32, f32)] = &[
         1.4,
     ),
     ("experimental/felt_mallet/pipe.corrosion-preset", 0, 1.634),
-    ("experimental/felt_mallet/plate.corrosion-preset", 0, 0.4979),
+    ("experimental/felt_mallet/plate.corrosion-preset", 0, 0.5084),
     ("experimental/felt_mallet/tank.corrosion-preset", 1, 1.289),
     ("experimental/felt_mallet/chain.corrosion-preset", 0, 8.236),
     ("experimental/felt_mallet/i_beam.corrosion-preset", 0, 66.25),
@@ -136,12 +136,12 @@ const LEVELS: &[(&str, u32, f32)] = &[
     (
         "experimental/felt_mallet/sheet_metal.corrosion-preset",
         0,
-        1.334,
+        1.492,
     ),
     (
         "experimental/felt_mallet/industrial_cog.corrosion-preset",
         0,
-        0.2342,
+        0.2526,
     ),
     ("experimental/hard_mallet/pipe.corrosion-preset", 0, 0.2824),
     ("experimental/hard_mallet/plate.corrosion-preset", 0, 1.096),

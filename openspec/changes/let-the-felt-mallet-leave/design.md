@@ -75,3 +75,13 @@ Factory presets that A moves; the other 11 non-kit Felt Mallet presets hash the 
 Under B, over 0–2 s: Hollow Pipe Sub −17.72 → −4.37, Tank Boom Bass −17.72 → −5.23, Heavy Felt Beam −17.72 → −6.69; only Felt Cable Upright is unchanged among the curated ones.
 
 **Clips** (`clips/<name>.opus`): each is today's sound, a pause, then option A; a middle C held 3 s and released.
+
+**Decision (maintainer, 2026-12-23, after the clips): A**, old patches changing without a migration.
+
+**As built.** When a Felt Mallet's fall ends, `process_force_envelope` calls `release_force_envelope`, so the push goes through the same `Release` as a note-off, and a later note-off changes nothing. The four tests are in `src/voice/felt_mallet_leave_tests.rs`; before the change the held-note one failed in all 24 cases (−19 to −71 dB) and the note-off ones too. "Unchanged at 1" is `neutral_modifiers_leave_the_ad_bit_identical`, which includes the Felt Mallet.
+
+Compared with the base, on gnu:
+
+- The 16 exciter render hashes are identical, and so are all 514 Wiki clips: none re-encoded.
+- With keys held 2 s, 209 of the 214 presets are bit-identical, every kit included. Plate, Sheet Metal, Industrial Cog, Pipe and Chain move (Coil Spring's long Release puts its change after 2 s).
+- Output, at the committed tries: Plate 0.4979 → 0.5084, Sheet Metal 1.334 → 1.492, Industrial Cog 0.2342 → 0.2526 (+0.2 to +1.0 dB); Chain and Coil Spring don't move. **Pipe keeps its 1.634:** it is a knife edge on the base too (3.1 dB of instability, over the seeder's 2 dB), a re-level there gives 1.916 on the base and 1.888 now, so the change itself is worth −0.13 dB.

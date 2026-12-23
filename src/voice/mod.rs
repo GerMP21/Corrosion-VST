@@ -1425,6 +1425,11 @@ mod adsr_release_tests;
 #[cfg(test)]
 mod gesture_envelope_tests;
 
+/// `let-the-felt-mallet-leave`: a Felt Mallet lets go of the object after its
+/// hit at every Env Amount.
+#[cfg(test)]
+mod felt_mallet_leave_tests;
+
 /// `fix-specialty-adsr-release` (C1, N6): the specialty ADSR's Release ramps
 /// from the level at note-off, so every released note ends.
 #[cfg(test)]

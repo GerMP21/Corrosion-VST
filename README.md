@@ -319,10 +319,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 - **Sequencer with per-step locks** (PRD §18): step storage, per-step parameter snapshots, host-transport sync, a sequencer panel and preset persistence.
 - **Full MIDI CC implementation**: today only CC1, CC64, CC120, CC121 and CC123 act. Planned: map any CC to any parameter (MIDI learn), with the mapping saved in presets and projects.
 
-**Sound and behaviour:**
-
-- **A Felt Mallet with Env Amount below 1** rests on the object, mutes the held note and rings when the key is released.
-
 **Deferred features:**
 
 - **MSEG as a routable modulation source**, with a mod matrix (PRD §12).

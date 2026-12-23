@@ -577,7 +577,8 @@ exciter). `EnvShape`, built at note-on, carries the MSEG's laws: time scale
 `global · (1 − vtt·(1 − vs))` on every stage's step, gain `(1 − vtl) + vtl·vs`, Env
 Amount's blend with a flat gate that rises over the Attack and holds while the key
 is down (a hit then rests at `1 − a` after its fall, in a new `Rest` phase, until
-note-off), and Release from the shaped level at note-off. The AR's peak is
+note-off; a Felt Mallet instead releases by itself, `let-the-felt-mallet-leave`,
+2026-12-23, because it muted the held note and rang at note-off), and Release from the shaped level at note-off. The AR's peak is
 `0.5 + 0.5·vtp`; the ADSR's is `1 − (1 − S)·(1 − vtp)`, relative to Sustain, because
 with the AR's law the default peak (0.75) sat on the default Sustain (0.7) and Env
 Decay stopped acting (maintainer). Curve bends the falls, and the attacks only above
