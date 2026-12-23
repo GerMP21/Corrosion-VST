@@ -104,3 +104,35 @@ fn host_state_without_position_envelope_is_left_alone() {
     Corrosion::filter_state(&mut saved);
     assert!(!saved.params.contains_key("position_wander_rate"));
 }
+
+/// The loaded preset's name survives a project round trip
+/// (`show-loaded-preset-name`).
+#[test]
+fn the_loaded_preset_name_is_saved_with_the_project() {
+    use nih_plug::prelude::Params;
+    let params = crate::params::CorrosionParams::default();
+    let named = crate::presets::LoadedPreset {
+        folder: vec!["User".into(), "Basses".into()],
+        name: "Deep Sub".into(),
+    };
+    *params.loaded_preset.write().unwrap() = Some(named.clone());
+    let mut saved = state(&[("size", 2.0)]);
+    saved.fields = params.serialize_fields();
+    Corrosion::filter_state(&mut saved);
+    let restored = crate::params::CorrosionParams::default();
+    restored.deserialize_fields(&saved.fields);
+    assert_eq!(*restored.loaded_preset.read().unwrap(), Some(named));
+}
+
+/// A project from before the name was saved clears it, even when it is
+/// restored over an instance with a preset loaded.
+#[test]
+fn old_host_state_has_no_loaded_preset() {
+    use nih_plug::prelude::Params;
+    let mut saved = state(&[("size", 2.0)]);
+    Corrosion::filter_state(&mut saved);
+    let params = crate::params::CorrosionParams::default();
+    *params.loaded_preset.write().unwrap() = Some(Default::default());
+    params.deserialize_fields(&saved.fields);
+    assert_eq!(*params.loaded_preset.read().unwrap(), None);
+}

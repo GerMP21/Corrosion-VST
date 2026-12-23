@@ -506,6 +506,20 @@ fn migrate_host_gesture_modifiers(state: &mut PluginState) {
     state.fields.insert(MARKER.into(), "true".into());
 }
 
+/// Host state saved before the loaded preset's name was part of it has no
+/// `loaded-preset` field. nih-plug leaves a field that isn't in the state as
+/// it was, so an old project restored over a loaded preset would keep that
+/// preset's name: say that none is known (`show-loaded-preset-name`).
+fn forget_host_loaded_preset(state: &mut PluginState) {
+    if state.params.is_empty() && state.fields.is_empty() {
+        return;
+    }
+    state
+        .fields
+        .entry("loaded-preset".into())
+        .or_insert_with(|| "null".into());
+}
+
 /// Host state saved before `per-key-kits` has no `kit` field; its Kit mode
 /// was the 10-note slot mapping. It loads as Tonal, like an old Kit preset,
 /// so the project keeps sounding.
@@ -1616,6 +1630,7 @@ impl Plugin for Corrosion {
         migrate_host_gesture_modifiers(state);
         migrate_host_default_patch(&mut state.params);
         migrate_host_release_snap(&mut state.params);
+        forget_host_loaded_preset(state);
     }
 
     /// Called once when plugin is instantiated.

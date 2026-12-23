@@ -321,7 +321,6 @@ From `docs/BACKLOG.md`, which has the details and acceptance checks for each ite
 
 **Sound and behaviour:**
 
-- **The preset browser's name at startup** shows a factory preset the editor hasn't loaded, while the default patch plays.
 - **A Felt Mallet with Env Amount below 1** rests on the object, mutes the held note and rings when the key is released.
 
 **Deferred features:**

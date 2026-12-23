@@ -888,6 +888,41 @@ fn default_play_mode() -> i32 {
     0 // Tonal
 }
 
+/// Which preset the current sound came from, as the preset browser shows it:
+/// its display folder (`["Experimental", "Bow"]`, `["User", "Basses"]`) and
+/// its name. Saved with the host's project (`show-loaded-preset-name`): an
+/// index into the bank would move whenever a preset is added.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoadedPreset {
+    #[serde(default)]
+    pub folder: Vec<String>,
+    pub name: String,
+}
+
+/// Whether every parameter is at its default and the kit is empty: the sound
+/// of a new instance. Editor preferences (`PRESET_SKIPPED_PARAMS`) don't
+/// count.
+pub fn is_default_patch(params: &CorrosionParams) -> bool {
+    use nih_plug::prelude::Params;
+    let kit = params.kit.read().unwrap_or_else(|e| e.into_inner());
+    kit.is_empty()
+        && params
+            .param_map()
+            .iter()
+            .filter(|(id, _, _)| !PRESET_SKIPPED_PARAMS.contains(&id.as_str()))
+            .all(|(_, ptr, _)| {
+                // SAFETY: the pointers come from `params`, borrowed here.
+                let (value, default) = unsafe {
+                    (
+                        ptr.unmodulated_normalized_value(),
+                        ptr.default_normalized_value(),
+                    )
+                };
+                // A restore goes through normalized values and back.
+                (value - default).abs() < 1e-5
+            })
+}
+
 /// Parameter IDs that loading a preset leaves alone: editor preferences, not
 /// part of a sound. `ui_scale` sizes the editor window.
 pub const PRESET_SKIPPED_PARAMS: &[&str] = &["ui_scale"];

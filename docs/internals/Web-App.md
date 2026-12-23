@@ -179,13 +179,13 @@ Every new height wakes eframe's resize observer, which puts the browser's buffer
 
 | Concern | How |
 |---|---|
-| Start | `initEditor()`, then `editor.start(canvas, postBatch, seed, session)` with `seed = crypto.getRandomValues | 1` and the session from `localStorage`. Then load user presets. |
+| Start | `initEditor()`, then `editor.start(canvas, postBatch, seed, session, loaded)` with `seed = crypto.getRandomValues | 1` and the session and its preset's name from `localStorage`. Then load user presets. |
 | Audio | Browsers start audio only after a click: **Start audio** creates an `AudioContext` (`latencyHint: "interactive"`), fetches `corrosion_web_engine.wasm` and adds the worklet module in parallel, creates the `AudioWorkletNode` (no inputs, stereo out), resumes the context, sends `init` with the bytes (transferred), and waits for `ready`. Then it sends the BPM and every batch the editor produced before audio started (`pending`), in order: the engine's state is its default plus those batches. |
 | Batches | `postBatch` copies the `Uint8Array` (it points into the editor's wasm memory) and transfers the copy to the worklet. |
 | Reports | On `meter`: `editor.push_report(bytes)`, status text with the voice count, and `CPU n %` (warning style above 80 %, with underruns from `playbackStats` where the browser has it). |
 | MIDI | `navigator.requestMIDIAccess()`; every input's messages (or only the selected one) go straight to the worklet as `midi`. System messages (≥ 0xF0) are dropped. Without Web MIDI, or when refused, the select says so; the on-screen and computer keyboards still play. |
 | Tempo | The BPM field (20–300, stored in `localStorage` under `corrosion.bpm`) is sent as `tempo`; synced effects follow it as they would a host transport. |
-| Session | `current_preset_json("Session")` autosaved to `localStorage` (`corrosion.session`) every 1.5 s when it changed, on `pagehide`, and when the page is hidden. Restored at start. |
+| Session | `current_preset_json("Session")` autosaved to `localStorage` (`corrosion.session`) every 1.5 s when it changed, on `pagehide`, and when the page is hidden. Restored at start. `loaded_preset_json()`, the name the preset bank shows for it, is kept beside it (`corrosion.loaded-preset`). |
 | User presets | IndexedDB database `corrosion`, store `presets`, records `{key, folder, file, json}` keyed by lower-cased `folder/file`. Loaded with `set_user_presets` at start; every 1.5 s `take_saved_presets()` is drained into it. |
 | Files | Open preset… reads a `.corrosion-preset` and calls `open_preset_file` (load it and keep it with the user presets). Download preset prompts for a name and downloads `current_preset_json(name)`. |
 | Held keys | `blur` and `visibilitychange` (hidden) call `release_keys`, since a key-up can be lost when the page loses focus. |

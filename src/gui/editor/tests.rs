@@ -536,6 +536,7 @@ fn text_rects_with_pointer_at(
     let setter = nih_plug::prelude::ParamSetter::new(&gui);
     let mut state =
         super::EditorUiState::new(2, (super::BASE_EDITOR_WIDTH, super::BASE_EDITOR_HEIGHT));
+    state.loaded_preset = params.loaded_preset.clone();
     let ctx = crate::gui::editor::editor_test_context();
     super::apply_editor_style(&ctx, 1.0);
     let mut texts = Vec::new();
@@ -1134,7 +1135,11 @@ fn saved_preset_appears_without_reopening() {
     state.save(&params, false);
     assert_eq!(state.preset_count(), factory + 1);
     assert_eq!(state.preset_name(factory), "My Grind");
-    assert_eq!(state.selected_preset, factory, "the new preset is selected");
+    assert_eq!(
+        state.selected_preset,
+        Some(factory),
+        "the new preset is selected"
+    );
     assert_eq!(state.save_message.as_ref().map(|m| m.1), Some(false));
 
     // Saving the same name asks first, and Cancel keeps one file.
@@ -1533,7 +1538,7 @@ fn save_into_a_user_subfolder() {
         .join("Basses")
         .join("Deep Sub.corrosion-preset")
         .exists());
-    let selected = state.entry(state.selected_preset);
+    let selected = state.entry(state.selected_preset.unwrap());
     assert_eq!(selected.name, "Deep Sub");
     assert_eq!(selected.folder, ["User", "Basses"]);
     std::fs::remove_dir_all(dir).unwrap();
@@ -1548,7 +1553,7 @@ fn folders_added_outside_the_editor_appear_on_refresh() {
     let bass = (0..state.preset_count())
         .find(|&i| state.entry(i).folder == ["Bass"])
         .unwrap();
-    state.selected_preset = bass;
+    state.select(bass);
     let selected = state.preset_name(bass).to_string();
     std::fs::create_dir_all(dir.join("Basses")).unwrap();
     crate::presets::Preset::from_params("Deep Sub", &crate::params::CorrosionParams::default())
@@ -1557,7 +1562,7 @@ fn folders_added_outside_the_editor_appear_on_refresh() {
     assert_eq!(state.user_folders, [""]);
     state.refresh_user_presets_keeping_selection();
     assert_eq!(state.user_folders, ["", "Basses"]);
-    assert_eq!(state.preset_name(state.selected_preset), selected);
+    assert_eq!(state.preset_name(state.selected_preset.unwrap()), selected);
     let menu = state.menu();
     assert_eq!(folder_names(submenu(&menu, "User")), ["Basses"]);
     std::fs::remove_dir_all(dir).unwrap();
@@ -1636,7 +1641,7 @@ fn import_lists_selects_and_returns_the_last_preset() {
     ];
     let preset = state.finish_import(Answer::Picked(files)).expect("imports");
     assert_eq!(preset.name, "Deep Sub");
-    let entry = state.entry(state.selected_preset);
+    let entry = state.entry(state.selected_preset.unwrap());
     assert_eq!(
         (entry.name.as_str(), entry.folder.clone()),
         ("Deep Sub", vec!["User".to_string(), "Basses".to_string()])
@@ -1711,13 +1716,15 @@ fn export_writes_the_sound_named_after_the_chosen_file() {
 #[test]
 fn export_proposes_the_typed_name_else_the_selected_preset() {
     let (mut state, dir) = state_with_user_dir("exportname");
-    state.selected_preset = 0;
+    let params = crate::params::CorrosionParams::default();
+    assert_eq!(state.export_file_name(&params), "Init", "nothing loaded");
+    state.select(0);
     assert_eq!(
-        state.export_file_name(),
+        state.export_file_name(&params),
         crate::presets::sanitize_file_name(state.preset_name(0))
     );
     state.save_name = "  My: Sound ".to_string();
-    assert_eq!(state.export_file_name(), "My_ Sound");
+    assert_eq!(state.export_file_name(&params), "My_ Sound");
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -2737,5 +2744,145 @@ mod vertical_fader {
         let below = track.center_bottom() + egui::vec2(0.0, 40.0);
         assert_eq!(drag(0.5, track.center(), above), Some(1.0));
         assert_eq!(drag(0.5, track.center(), below), Some(0.0));
+    }
+}
+
+/// The name the preset browser shows (`show-loaded-preset-name`).
+mod loaded_preset {
+    /// Every text of a new editor on `params`.
+    fn shown(params: &crate::params::CorrosionParams) -> Vec<String> {
+        super::texts_with_pointer_at(params, None)
+    }
+
+    #[test]
+    fn a_new_instance_shows_init() {
+        let texts = shown(&crate::params::CorrosionParams::default());
+        assert!(
+            !texts.iter().any(|t| t.starts_with("Bass / ")),
+            "no preset was loaded: {texts:?}"
+        );
+        assert!(texts.iter().any(|t| t == "Init"), "{texts:?}");
+    }
+
+    use crate::params::CorrosionParams;
+    use crate::presets::LoadedPreset;
+
+    fn loaded(folder: &[&str], name: &str) -> LoadedPreset {
+        LoadedPreset {
+            folder: folder.iter().map(|f| f.to_string()).collect(),
+            name: name.to_string(),
+        }
+    }
+
+    /// An editor state on `params`, as the plugin window builds it, with a
+    /// fresh user folder.
+    fn state_on(
+        params: &CorrosionParams,
+        tag: &str,
+    ) -> (super::super::EditorUiState, std::path::PathBuf) {
+        let (mut state, dir) = super::state_with_user_dir(tag);
+        state.loaded_preset = params.loaded_preset.clone();
+        state.sync_selection();
+        (state, dir)
+    }
+
+    #[test]
+    fn nothing_is_selected_before_a_load() {
+        let params = CorrosionParams::default();
+        let (state, dir) = state_on(&params, "none");
+        assert_eq!(state.selected_preset, None);
+        // The arrows start at the bank's ends.
+        assert_eq!(state.arrow_target(1), 0);
+        assert_eq!(state.arrow_target(-1), state.factory_presets.len() - 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A kit's pads are part of the sound. (A changed parameter is checked
+    /// in `web/engine/tests/bridge.rs`: only the web build can set one
+    /// outside a host.)
+    #[test]
+    fn a_sound_from_no_preset_is_unsaved() {
+        let params = CorrosionParams::default();
+        assert!(crate::presets::is_default_patch(&params));
+        let pad = crate::kit::KitPad::from_params(36, &params, 0, 0.0);
+        params.kit.write().unwrap().set(pad);
+        assert!(shown(&params).iter().any(|t| t == "Unsaved sound"));
+    }
+
+    #[test]
+    fn a_loaded_preset_is_named_and_highlighted() {
+        let params = CorrosionParams::default();
+        let (mut state, dir) = state_on(&params, "loaded");
+        let index = (0..state.preset_count())
+            .find(|&i| state.entry(i).folder == ["Experimental", "Bow"])
+            .unwrap();
+        state.select(index);
+        let expected = loaded(&["Experimental", "Bow"], state.preset_name(index));
+        assert_eq!(*params.loaded_preset.read().unwrap(), Some(expected));
+        // Another editor on the same parameters (the window reopened).
+        let (reopened, dir2) = state_on(&params, "reopened");
+        assert_eq!(reopened.selected_preset, Some(index));
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(dir2).unwrap();
+    }
+
+    /// The host restores another state while the editor is open.
+    #[test]
+    fn a_restored_name_replaces_the_shown_one() {
+        let params = CorrosionParams::default();
+        let (mut state, dir) = state_on(&params, "restore");
+        state.select(3);
+        let other = state.entry(20).clone();
+        *params.loaded_preset.write().unwrap() = Some(LoadedPreset {
+            folder: other.folder,
+            name: other.name,
+        });
+        state.sync_selection();
+        assert_eq!(state.selected_preset, Some(20));
+        *params.loaded_preset.write().unwrap() = None;
+        state.sync_selection();
+        assert_eq!(state.selected_preset, None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_missing_preset_keeps_its_name() {
+        let params = CorrosionParams::default();
+        *params.loaded_preset.write().unwrap() = Some(loaded(&["User", "Gone"], "Old Friend"));
+        let texts = shown(&params);
+        assert!(
+            texts.iter().any(|t| t == "User / Gone / Old Friend"),
+            "{texts:?}"
+        );
+        let (state, dir) = state_on(&params, "missing");
+        assert_eq!(state.selected_preset, None);
+        assert_eq!(state.export_file_name(&params), "Old Friend");
+        assert_eq!(state.arrow_target(1), 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Two user presets of the same name in one folder: the arrows still
+    /// step past the second.
+    #[test]
+    fn the_arrows_pass_presets_of_the_same_name() {
+        let params = CorrosionParams::default();
+        let (mut state, dir) = state_on(&params, "twins");
+        for file in ["a", "b", "c"] {
+            let name = if file == "c" { "Zed" } else { "Twin" };
+            super::preset_file(&dir, &format!("{file}.corrosion-preset"), name);
+        }
+        state.refresh_user_presets();
+        let first = state.factory_presets.len();
+        state.select(first);
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            let next = state.arrow_target(1);
+            state.select(next);
+            state.sync_selection();
+            seen.push(state.selected_preset.unwrap());
+        }
+        seen.sort_unstable();
+        assert_eq!(seen, [first, first + 1, first + 2]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

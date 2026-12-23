@@ -108,7 +108,7 @@ The kit's pads are not migrated field by field: `KitPad::params` overlays a pad'
 
 ## Migrating saved projects (`filter_state`)
 
-A DAW project doesn't hold a preset. nih-plug saves a `PluginState`: a map of parameter ID to `ParamValue` (`F32`, `I32`, …) plus the `#[persist]` fields (`"kit"`, and `"editor-state"` with the `gui` feature). On load the host restores those values by ID, never through `migrate_preset_json`. So `Plugin::filter_state(state)` in `src/lib.rs`, which nih-plug calls before it applies a saved state, repeats each migration on the state:
+A DAW project doesn't hold a preset. nih-plug saves a `PluginState`: a map of parameter ID to `ParamValue` (`F32`, `I32`, …) plus the `#[persist]` fields (`"kit"`, `"loaded-preset"`, the migration markers, and `"editor-state"` with the `gui` feature). On load the host restores those values by ID, never through `migrate_preset_json`. So `Plugin::filter_state(state)` in `src/lib.rs`, which nih-plug calls before it applies a saved state, repeats each migration on the state:
 
 ```mermaid
 flowchart LR
@@ -121,11 +121,12 @@ flowchart LR
     P --> G["migrate_host_gesture_modifiers"]
     G --> B["migrate_host_default_patch"]
     B --> S2["migrate_host_release_snap"]
-    S2 --> R["nih-plug restores parameters by ID"]
+    S2 --> L["forget_host_loaded_preset"]
+    L --> R["nih-plug restores parameters by ID"]
     R --> I["Plugin::initialize, then prepare: kit_table rebuilt from params.kit"]
 ```
 
-In order: wander rate, onset level, diode stage, old Kit mode, wander depth, gesture modifiers, default patch, Release Snap; then nih-plug restores the values, and `initialize` calls `prepare`, which rebuilds `kit_table` from the restored kit.
+In order: wander rate, onset level, diode stage, old Kit mode, wander depth, gesture modifiers, default patch, Release Snap, loaded preset's name; then nih-plug restores the values, and `initialize` calls `prepare`, which rebuilds `kit_table` from the restored kit.
 
 | Host function | Trigger | What it writes |
 |---|---|---|
@@ -137,6 +138,7 @@ In order: wander rate, onset level, diode stage, old Kit mode, wander depth, ges
 | `migrate_host_gesture_modifiers` | no `"gesture-modifiers-all-families"` persist field, and a non-empty state | for a Hit or Specialty `exciter` (missing means Hand Strike), and every such pad in the `kit` field, the six Gesture Modifiers at `NEUTRAL_GESTURE_MODIFIERS`; then the field |
 | `migrate_host_default_patch` | a non-empty state without `body` or `output` | the missing one at `F32(2.62)` or `F32(1.0)`, as the preset path (nih-plug saves every parameter, so only a hand-edited or truncated state lacks them; an empty state keeps the new defaults) |
 | `migrate_host_release_snap` | a non-empty state without `release_snap` | `F32(1.0)`; a pad in the `kit` field that lacks it takes the parameter's default, which is also 1 |
+| `forget_host_loaded_preset` | a non-empty state without the `"loaded-preset"` persist field | the field as `null`. nih-plug leaves a field that isn't in the state untouched, so an old project restored over a loaded preset would otherwise keep that preset's name |
 
 The rules are shared, not copied: `legacy_wander_rate` and `legacy_onset_level` are public functions of `presets` called by both paths. The two paths differ in small ways: the host wander migration needs `position_envelope` in the state (the preset one treats it as 0), and the host diode migration leaves an empty state alone, so a host that restores nothing gets the new defaults (Asymmetry 0.25) instead of 0/0. The host-side tests are in `src/lib.rs` (they call `Corrosion::filter_state` on hand-built states); `src/kit/tests.rs` covers the old Kit project.
 
@@ -166,7 +168,9 @@ All of this is file I/O and runs on the GUI thread only, never on the audio thre
 
 ## The browser
 
-The editor's PRESET BANK row (in `src/gui/editor/browser.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_preset` is an index into that combined list.
+The editor's PRESET BANK row (in `src/gui/editor/browser.rs`) is one list of `PresetEntry { name, folder, source }`: the factory presets first, then the user presets. `selected_preset` is an `Option` index into that combined list.
+
+**The name it shows.** What came from which preset is part of the project, not of the editor: `CorrosionParams::loaded_preset` (`#[persist = "loaded-preset"]`) holds a `LoadedPreset { folder, name }`, or `None`. It isn't an index, because an index moves whenever a preset is added. `EditorUiState::select` writes it on every load, save and import, and `sync_selection` looks its index up again on each frame, because the host may restore another state while the window is open. A name with no entry (a deleted user preset, another computer) is still shown, with nothing highlighted. With no name, the row shows "Init" when `presets::is_default_patch` finds every parameter at its default and no pads, and "Unsaved sound" otherwise; the arrows then start at the ends of the factory bank (`arrow_target`). Editing a loaded preset keeps its name.
 
 **Factory presets are embedded.** `static FACTORY_PRESETS_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/presets/factory")` compiles the whole [`presets/factory`](https://github.com/GerMP21/Corrosion-VST/tree/main/presets/factory) tree into the binary, so the plugin needs no files beside it. `load_factory_presets` walks it when the editor state is created, parses every `.corrosion-preset` (a file that doesn't parse is silently left out; `factory_preset_loader_finds_factory_bank` checks none are), and keeps the JSON as `PresetSource::Factory(&'static str)`. Loading a factory preset parses that JSON again. Folder slugs become display folders: the curated folders in `CURATED_FOLDERS` order (Bass, Lead, Chords, Drones, Percussion), then Drums, then Experimental, whose subfolders are named and ordered by exciter number (`exciter_folder`); presets sort by name within a folder. User presets appear under a **User** folder that is always present, even when empty.
 

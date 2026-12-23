@@ -15,6 +15,13 @@ Click the preset name to open the menu. Each factory folder is a submenu (Experi
 
 Loading a preset replaces every control in the editor, except the UI scale.
 
+The name in the box is the last preset you loaded, saved or imported, and it travels with your host's project. It stays put while you turn knobs, so it tells you where a sound came from, not that it's untouched. If no preset was involved, you'll see one of two other names:
+
+- **Init:** everything is at its default, as in a new instance.
+- **Unsaved sound:** you built this one from scratch. If you like it, give it a name and click **Save**.
+
+From either, **›** starts at the bank's first preset and **‹** at its last.
+
 ## Save
 
 1. Pick a folder in the menu to the left of the name: **User**, or one of its subfolders.
@@ -40,7 +47,7 @@ Subfolders of your preset folder show up as submenus under **User**, and in the 
 Next to **Open folder** sit two buttons that move presets in and out without hunting for folders:
 
 - **Import…** opens your system's file dialog. Pick one or more `.corrosion-preset` files, from the web app, a friend or a backup, and Corrosion copies them into the folder chosen next to **Save**, then loads the last one. Nothing is ever overwritten: if that folder already has a "Deep Sub", the newcomer becomes "Deep Sub (2)". A file that isn't a preset is skipped, and the line under the box says how many were.
-- **Export…** saves the sound you're hearing as a preset file wherever you like: your desktop, a USB stick, a project folder. The dialog suggests the name typed in **Preset name**, or the current preset's, and whatever name you give the file becomes the preset's name. It's the same file **Save** writes, so it opens in the web app and imports back here.
+- **Export…** saves the sound you're hearing as a preset file wherever you like: your desktop, a USB stick, a project folder. The dialog suggests the name typed in **Preset name**, or else the name in the box, and whatever name you give the file becomes the preset's name. It's the same file **Save** writes, so it opens in the web app and imports back here.
 
 **Tip:** Export is the quickest way to send someone a sound. Mail them the file; they click **Import…**, and it plays exactly as it did for you, as long as their Corrosion is the same version or newer.
 

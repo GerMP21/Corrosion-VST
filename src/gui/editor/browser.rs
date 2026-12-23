@@ -176,7 +176,7 @@ fn render_preset_menu(
                 });
             }
             MenuNode::Preset(index) => {
-                let selected = *index == state.selected_preset;
+                let selected = Some(*index) == state.selected_preset;
                 if ui
                     .selectable_label(
                         selected,
@@ -244,7 +244,7 @@ fn render_import_export(
         .on_disabled_hover_text("A file dialog is already open");
     if export.clicked() {
         state.save_message = None;
-        let file_name = state.export_file_name();
+        let file_name = state.export_file_name(params);
         state.file_dialog = Some(file_dialog::open(Request::Export { file_name }));
     }
 }
@@ -290,12 +290,11 @@ pub(super) fn render_preset_loader(
                     return;
                 }
 
-                state.selected_preset = state.selected_preset.min(count - 1);
-                let current = state.selected_preset;
+                state.sync_selection();
                 let selected_text = {
-                    let entry = state.entry(current);
-                    let mut parts = entry.folder.clone();
-                    parts.push(entry.name.clone());
+                    let shown = state.shown_preset(params);
+                    let mut parts = shown.folder;
+                    parts.push(shown.name);
                     parts.join(" / ")
                 };
                 let mut load = None;
@@ -310,7 +309,7 @@ pub(super) fn render_preset_loader(
                     )
                     .clicked()
                 {
-                    load = Some(state.step_in_folder(current, -1));
+                    load = Some(state.arrow_target(-1));
                 }
 
                 let spacing = ui.spacing().item_spacing.x;
@@ -341,13 +340,13 @@ pub(super) fn render_preset_loader(
                     )
                     .clicked()
                 {
-                    load = Some(state.step_in_folder(current, 1));
+                    load = Some(state.arrow_target(1));
                 }
 
                 if let Some(index) = load {
-                    state.selected_preset = index;
                     if let Some(preset) = state.preset(index) {
                         apply_preset(params, setter, &preset);
+                        state.select(index);
                     }
                 }
             });

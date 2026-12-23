@@ -226,3 +226,25 @@ fn the_page_tempo_drives_the_synced_echo() {
     // Same tempo, same output: the difference is the tempo's.
     assert!(!differ(&at_120, &echo_render(Some(120.0))));
 }
+
+/// The preset browser says "Init" only while every parameter is at its
+/// default (`show-loaded-preset-name`).
+#[test]
+fn a_changed_parameter_leaves_the_default_patch() {
+    use corrosion::presets::is_default_patch;
+    let params = Arc::new(CorrosionParams::default());
+    let bridge = EditorBridge::new(
+        params.clone(),
+        Arc::new(EditorNotes::new()),
+        Arc::new(DiodeMeter::new()),
+    );
+    // A session of the default sound goes through normalized values.
+    bridge.load_preset(&Preset::from_params("Session", &CorrosionParams::default()));
+    assert!(is_default_patch(&params));
+    bridge.setter().set_parameter(&params.size, 2.0);
+    assert!(!is_default_patch(&params));
+    bridge.setter().set_parameter(&params.size, 1.0);
+    // The window's scale is a preference, not part of the sound.
+    bridge.setter().set_parameter(&params.ui_scale, 0);
+    assert!(is_default_patch(&params));
+}

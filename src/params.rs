@@ -118,6 +118,13 @@ pub struct CorrosionParams {
     #[persist = "gesture-modifiers-all-families"]
     pub gesture_modifiers_all_families: Arc<std::sync::atomic::AtomicBool>,
 
+    /// The preset the sound came from, for the preset browser's name; `None`
+    /// when none was loaded. Host state without it clears it on restore
+    /// (`forget_host_loaded_preset`, `show-loaded-preset-name`). Never read on
+    /// the audio thread.
+    #[persist = "loaded-preset"]
+    pub loaded_preset: Arc<std::sync::RwLock<Option<crate::presets::LoadedPreset>>>,
+
     /// The pads as the audio thread reads them at note-on (not a parameter).
     pub kit_table: Arc<crate::kit::KitTable>,
 
@@ -884,6 +891,7 @@ impl Default for CorrosionParams {
             kit: Arc::default(),
             position_wander_full_range: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             gesture_modifiers_all_families: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            loaded_preset: Arc::default(),
             kit_table: Arc::default(),
 
             // Sound generation defaults

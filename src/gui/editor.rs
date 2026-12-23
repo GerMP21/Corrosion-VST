@@ -136,6 +136,9 @@ const BASE_EDITOR_HEIGHT: u32 =
 // State
 // ---------------------------------------------------------------------------
 
+/// The loaded preset as `CorrosionParams` holds it.
+type LoadedPresetCell = Arc<std::sync::RwLock<Option<crate::presets::LoadedPreset>>>;
+
 struct EditorUiState {
     // Read by the plugin window's resize request only (not the web editor).
     #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -143,8 +146,13 @@ struct EditorUiState {
     #[cfg_attr(not(feature = "gui"), allow(dead_code))]
     last_requested_size: (u32, u32),
     factory_presets: Vec<PresetEntry>,
-    /// Index into the factory presets followed by the user presets.
-    selected_preset: usize,
+    /// The preset the sound came from, shared with the parameters and saved
+    /// with the project. The host may restore it while the editor is open.
+    loaded_preset: LoadedPresetCell,
+    /// Its index into the factory presets followed by the user presets, kept
+    /// by `sync_selection`. `None` when no preset was loaded, or when it isn't
+    /// in the bank any more.
+    selected_preset: Option<usize>,
     /// The user preset folder (`None` when the platform's variables are
     /// unset), its presets, its folders (relative, `""` for the root), and
     /// how many of its files couldn't be read.
@@ -178,6 +186,11 @@ struct EditorUiState {
     /// The keyboard strip at the bottom (`add-editor-keyboard`).
     keyboard: KeyboardStrip,
 }
+
+/// The browser's name for a sound that came from no preset: at the defaults,
+/// and otherwise.
+const INIT_NAME: &str = "Init";
+const UNSAVED_NAME: &str = "Unsaved sound";
 
 /// Reductions under this leave the limiter dot at rest.
 const DIODE_DOT_REST_DB: f32 = 0.1;
@@ -223,7 +236,8 @@ impl EditorUiState {
             last_ui_scale,
             last_requested_size,
             factory_presets: load_factory_presets(),
-            selected_preset: 0,
+            loaded_preset: Arc::default(),
+            selected_preset: None,
             user_preset_dir: crate::presets::user_preset_dir(),
             user_presets: Vec::new(),
             user_folders: vec![String::new()],
@@ -280,21 +294,71 @@ impl EditorUiState {
         self.unreadable_user_presets = unreadable;
     }
 
-    /// Re-read the user preset folder, keeping the selected preset (by
-    /// folder and name) selected.
+    /// Re-read the user preset folder, keeping the loaded preset (by folder
+    /// and name) selected.
     fn refresh_user_presets_keeping_selection(&mut self) {
-        let index = self.selected_preset;
-        let selected = (index < self.preset_count()).then(|| {
-            let entry = self.entry(index);
-            (entry.folder.clone(), entry.name.clone())
-        });
         self.refresh_user_presets();
-        if let Some((folder, name)) = selected {
-            if let Some(found) = (0..self.preset_count())
-                .find(|&i| self.entry(i).folder == folder && self.entry(i).name == name)
-            {
-                self.selected_preset = found;
+        self.sync_selection();
+    }
+
+    /// Point `selected_preset` at the loaded preset. An index that already
+    /// names it stays, so the arrows can step past two presets of the same
+    /// name.
+    fn sync_selection(&mut self) {
+        let cell = self.loaded_preset.clone();
+        let loaded = cell.read().unwrap_or_else(|e| e.into_inner());
+        self.selected_preset = loaded.as_ref().and_then(|loaded| {
+            let named = |i: &usize| {
+                let entry = self.entry(*i);
+                entry.name == loaded.name && entry.folder == loaded.folder
+            };
+            self.selected_preset
+                .filter(|&i| i < self.preset_count())
+                .filter(named)
+                .or_else(|| (0..self.preset_count()).find(named))
+        });
+    }
+
+    /// The preset at `index` is the one loaded now.
+    fn select(&mut self, index: usize) {
+        let entry = self.entry(index);
+        let loaded = crate::presets::LoadedPreset {
+            folder: entry.folder.clone(),
+            name: entry.name.clone(),
+        };
+        *self
+            .loaded_preset
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = Some(loaded);
+        self.selected_preset = Some(index);
+    }
+
+    /// What the browser shows: the loaded preset's name and its folder, or
+    /// "Init" / "Unsaved sound" when none was loaded.
+    fn shown_preset(&self, params: &CorrosionParams) -> crate::presets::LoadedPreset {
+        let loaded = self
+            .loaded_preset
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        loaded.unwrap_or_else(|| crate::presets::LoadedPreset {
+            folder: Vec::new(),
+            name: if crate::presets::is_default_patch(params) {
+                INIT_NAME
+            } else {
+                UNSAVED_NAME
             }
+            .to_string(),
+        })
+    }
+
+    /// Where the arrows go: within the selected preset's folder, or, with
+    /// none selected, to the factory bank's first or last preset.
+    fn arrow_target(&self, step: isize) -> usize {
+        match self.selected_preset {
+            Some(index) => self.step_in_folder(index, step),
+            None if step > 0 => 0,
+            None => self.factory_presets.len().saturating_sub(1),
         }
     }
 
@@ -378,7 +442,7 @@ impl EditorUiState {
                     .iter()
                     .position(|p| p.name == name && p.folder == folder)
                 {
-                    self.selected_preset = self.factory_presets.len() + user;
+                    self.select(self.factory_presets.len() + user);
                 }
                 self.save_message = Some((format!("Saved \"{name}\""), false));
             }
@@ -433,7 +497,7 @@ impl EditorUiState {
             .iter()
             .rposition(|p| p.name == preset.name && p.folder == folder)
         {
-            self.selected_preset = self.factory_presets.len() + user;
+            self.select(self.factory_presets.len() + user);
         }
         Some(preset)
     }
@@ -462,16 +526,15 @@ impl EditorUiState {
     }
 
     /// The name the Export dialog proposes: the typed Save name, else the
-    /// selected preset's.
+    /// name the browser shows.
     #[cfg(feature = "gui")]
-    fn export_file_name(&self) -> String {
+    fn export_file_name(&self, params: &CorrosionParams) -> String {
         let typed = self.save_name.trim();
-        let name = if typed.is_empty() && self.preset_count() > 0 {
-            self.preset_name(self.selected_preset.min(self.preset_count() - 1))
+        if typed.is_empty() {
+            crate::presets::sanitize_file_name(&self.shown_preset(params).name)
         } else {
-            typed
-        };
-        crate::presets::sanitize_file_name(name)
+            crate::presets::sanitize_file_name(typed)
+        }
     }
 }
 
@@ -525,6 +588,7 @@ impl WebEditor {
     ) -> Self {
         let scale = params.ui_scale.value();
         let mut state = EditorUiState {
+            loaded_preset: params.loaded_preset.clone(),
             diode_meter,
             keyboard: KeyboardStrip::new(editor_notes),
             randomizer_noise: crate::dsp::utils::noise::Noise::new(seed.max(1)),
@@ -615,6 +679,7 @@ pub fn create_editor(
     create_egui_editor(
         editor_state,
         EditorUiState {
+            loaded_preset: params.loaded_preset.clone(),
             diode_meter,
             keyboard: KeyboardStrip::new(editor_notes),
             ..EditorUiState::new(initial_scale, initial_size)

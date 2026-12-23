@@ -27,11 +27,6 @@ Each item notes the relevant file(s) and an acceptance check.
   fades the push after the hit fixes both; three experimental presets lose a
   sustained sound with it. *Accept:* the held note rings on at every Env
   Amount, or the maintainer keeps today's behaviour on purpose.
-- [ ] **[BUG] The preset browser names a preset nobody loaded** (change
-  `show-loaded-preset-name`). At startup the header shows "Bass / Bowed Cable
-  Sub" (`selected_preset: 0`, `src/gui/editor.rs`) while the default patch
-  plays. *Accept:* "Init" until a preset is loaded; a restored project shows
-  its preset's name, or none.
 
 ## Factory bank and site tooling
 

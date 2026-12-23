@@ -26,4 +26,17 @@
 
 ## Measurements
 
-Before the change: see Context. After: filled in during apply.
+Before (2026-12-23): a new editor's text included "Bass / Bowed Cable Sub"; the first test failed on it. After:
+
+- 9 editor tests and 2 host-state tests cover the spec's scenarios; the changed-parameter case is in `web/engine/tests/bridge.rs`, since a native test can't set a live parameter outside a host.
+- Web: a fresh page names no preset, › loads Bass / Bowed Cable Sub, a reload keeps the name, an opened file is named (`features.cjs`).
+- REAPER 7.85 smoke test (Linux, CLAP): loads, renders, saves and restores. It doesn't open the editor, so the name itself wasn't seen in a DAW.
+- Images: the four visual references and the `editor`, `header`, `preset-browser` and `randomizer` screenshots change by the name only.
+
+*As built:*
+
+- "Init" or "Unsaved sound" is decided on each frame, not once (decision 3): the spec asks for "Init" only while every parameter is at its default, and it only costs a pass over the parameters while no preset is loaded.
+- nih-plug leaves a persisted field that isn't in the state as it was. An old project restored over a loaded preset would have kept that preset's name, so `filter_state` writes the missing field as `null` (`forget_host_loaded_preset`).
+- An index that already names the loaded preset is kept, so the arrows can pass two presets of the same name in one folder.
+- A preset that fails to load no longer becomes the selected one.
+- The web page keeps the name in its own `localStorage` key, beside the session.
