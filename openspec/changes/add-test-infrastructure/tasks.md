@@ -10,7 +10,7 @@
 
 - [x] 2.1 Write `web/scripts/visual.cjs` (Playwright, fixed viewport, ratio 1, audio not started) capturing the four views, with `--update` writing `tests/fixtures/visual/*.png`; generate the references and verify two consecutive runs pass
 - [x] 2.2 Tune the per-pixel tolerance and the failing share so a 4 px shift of one panel (a scratch edit) fails and the unchanged tree passes in CI's SwiftShader; record both in design.md
-- [ ] 2.3 Run it in CI's `web` job after `smoke.cjs`, uploading captured and difference images on failure; verify the job passes on `dev` and fails with the shifted panel (checked locally: sessions push to `dev` only)
+- [x] 2.3 Run it in CI's `web` job after `smoke.cjs`, uploading captured and difference images on failure; verify the job passes on `dev` and fails with the shifted panel (checked locally: sessions push to `dev` only)
 - [x] 2.4 Update `docs/internals/Web-App.md`, `CI-and-Releases.md`, `Testing.md`, `docs/ARCHITECTURE.md`, and CLAUDE.md's "After an editor change" note (run `visual.cjs --update` with the screenshots); verify `internals_wiki` passes
 
 ## 3. Benchmark baselines (phase 3, local)

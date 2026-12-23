@@ -66,6 +66,7 @@ const bowControls = [
   'loop_mode',
   'loop_start_stage',
   'loop_end_stage',
+  'release_snap',
 ];
 
 /** Write the Bow page: no placeholder, its Controls section holding only

@@ -45,7 +45,7 @@
 | Output multiplied by 0 (scratch) | exit 1, "FAILED: the WAV check" |
 | Rust dropped from the restored state (scratch) | exit 1, "FAILED: restoring the parameter" (restored 0) |
 | A file that isn't a library | exit 1, "FAILED: loading the plugin" |
-| Visual, same build twice | 0.000 % in all four views; about 50 s a run |
+| Visual, same build twice | 0.000 % in all four views; about 50 s a run. In CI (`dev`, `4c76c77`): 0.000 % in all four, about 1 min 50 s |
 | Visual, resonator column 4 px lower (scratch) | exit 1: default 3.720 %, kit 2.966 %, friction 3.022 %, browser 3.714 % |
 | Baseline `save` | 92 s, plus the repeats (127 s with two) |
 | Baseline `compare`, unchanged tree, twice | 0.89–1.06× and 0.87–1.06×; none flagged. One was first seen slower and cleared when measured again |
