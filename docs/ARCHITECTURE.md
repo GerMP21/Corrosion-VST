@@ -1034,7 +1034,8 @@ travel, 0 dB at 0.575, −20 to +6 dB across 0.189 (it was 0.010 and 0.019 with
 the linear range). Host automation of Output recorded before the change maps
 to different gains (BREAKING, not migratable). The header's OUTPUT fader follows
 the same taper since `output-meter-and-fader-taper`; until then it was linear
-in gain, with 0 dB at 1 % of its travel.
+in gain, with 0 dB at 1 % of its travel. The CUTOFF knob had the same fault
+(linear in Hz over a skewed parameter) and was fixed with it.
 
 **Output meter** (`output-meter-and-fader-taper`): `process_block` follows the
 peaks of each frame after the limiter and before it (`dsp::OutputPeaks`) and

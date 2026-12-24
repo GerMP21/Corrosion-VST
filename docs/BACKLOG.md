@@ -17,10 +17,6 @@ Each item notes the relevant file(s) and an acceptance check.
 
 ## Sound and behaviour
 
-- [ ] **[VERIFY] The CUTOFF knob ignores Filter Cutoff's taper**
-  (`src/gui/editor/widgets.rs`, `processing_column.rs`): it is linear in Hz, so
-  20 Hz to 2 kHz takes the first tenth of its turn. Fixing it changes how the
-  knob feels: the maintainer decides.
 - [ ] **[VERIFY] Saving may store the host's modulation**
   (`Preset::from_params`, `KitPad::from_params`): they read the modulated
   value, so a preset saved or a pad assigned while a CLAP host modulates a

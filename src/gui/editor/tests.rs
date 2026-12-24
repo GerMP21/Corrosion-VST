@@ -3224,6 +3224,55 @@ mod header_faders {
         assert!((value - 0.7).abs() < 1e-3, "{value}");
     }
 
+    /// The Cutoff knob, over a skewed parameter too, sits where the host
+    /// shows it: 5015 Hz is half its travel, 1000 Hz about 22 %.
+    #[test]
+    fn the_cutoff_knob_follows_its_taper() {
+        let with_cutoff = |hz| CorrosionParams {
+            filter_cutoff: crate::params::filter_cutoff_param(hz),
+            ..Default::default()
+        };
+        let knob = |params: &CorrosionParams, frames: &[Frame]| {
+            let drawn = draw(params, 1.0, frames);
+            let (_, cell) = super::super::DRAWN_BADGES
+                .with(|badges| badges.borrow().get(&params.filter_cutoff.as_ptr()).copied())
+                .expect("the Cutoff knob is drawn");
+            (drawn, cell)
+        };
+        for (hz, share) in [
+            (20.0, 0.0),
+            (1000.0, 0.2215),
+            (5015.0, 0.5),
+            (20_000.0, 1.0f32),
+        ] {
+            let (drawn, cell) = knob(&with_cutoff(hz), &[Frame::default(), Frame::default()]);
+            let [from, to] = *drawn
+                .lines
+                .iter()
+                .find(|line| line.iter().all(|point| cell.contains(*point)))
+                .expect("the knob's marker");
+            let along = to - from;
+            // The marker turns from -135 to +135 degrees, 0 straight up.
+            let angle = along.x.atan2(-along.y).to_degrees();
+            assert!(
+                (angle - (share * 270.0 - 135.0)).abs() < 0.5,
+                "{hz} Hz at {angle} degrees"
+            );
+        }
+
+        // The whole travel is 150 points at 100 %: half of it from the bottom.
+        let params = with_cutoff(20.0);
+        let (_, cell) = knob(&params, &[Frame::default()]);
+        let from = cell.center_top() + egui::vec2(0.0, 10.0);
+        // A knob counts from where egui recognizes the drag.
+        let start = from - egui::vec2(0.0, 10.0);
+        let to = start - egui::vec2(0.0, 75.0);
+        let (drawn, _) = knob(&params, &drag(from, false, &[(start, false), (to, false)]));
+        let (ptr, value) = drawn.set.into_iter().flatten().last().expect("it moved");
+        assert_eq!(ptr, params.filter_cutoff.as_ptr());
+        assert!((value - 0.5).abs() < 0.01, "dragged to {value}");
+    }
+
     /// Spec "Shift pressed mid-drag".
     #[test]
     fn changing_shift_mid_drag_does_not_jump() {

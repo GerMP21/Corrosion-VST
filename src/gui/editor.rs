@@ -545,7 +545,8 @@ impl EditorUiState {
 
 #[derive(Clone, Copy)]
 struct KnobDragState {
-    start_value: f32,
+    /// Where the knob was, as a share of its travel.
+    start_share: f32,
     start_pointer_y: f32,
 }
 

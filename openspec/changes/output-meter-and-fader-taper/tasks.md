@@ -6,6 +6,7 @@
 - [x] 1.2 Use the parameter's own mapping in `vfader_global` (D1); verify 1.1 passes
 - [x] 1.3 Tests for the value under each header fader at the smallest, default and largest UI Scale, then add it (D2); verify the header's height is unchanged and `header_faders_have_room` passes
 - [x] 1.4 Tests for Shift-drag (a tenth of the travel, no jump when Shift changes), then add it (D3)
+- [x] 1.5 Test that the CUTOFF knob sits and drags on Filter Cutoff's taper, then use the parameter's mapping in the knobs (D9)
 
 ## 2. The meter's data (tests first)
 

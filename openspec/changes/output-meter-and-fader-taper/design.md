@@ -86,6 +86,12 @@ Instant rise, then a fall of 20 dB per second, as the dot. The red falls the sam
 
 The engine's `Report` gains three `f32` (24 → 36 bytes) and `apply_report` republishes them. Engine and editor ship together, so the format needs no version.
 
+### D9. CUTOFF follows its taper too
+
+Added when the change was applied: offered "apply the proposal" and "include CUTOFF as well", the maintainer answered "both".
+
+Knobs now work in shares of their travel (`share_of`, `value_at_share`). A knob whose `min..max` is its parameter's whole range uses the parameter's own mapping. That changes only CUTOFF: every other knob's parameter is linear. The only other skewed parameter, Position Wander Rate, already had a fader that follows it.
+
 ## As built
 
 - **Where the meter lives:** the shared cell, both meters and the per-block peak follower are in `src/dsp/meters.rs`; the bars are in `src/gui/editor/output_meter.rs`.
@@ -113,4 +119,4 @@ The engine's `Report` gains three `f32` (24 → 36 bytes) and `apply_report` rep
 
 ## Open Questions
 
-- **CUTOFF has the same fault.** The knob is linear in Hz while Filter Cutoff's taper is skewed (factor 0.5). It is the maintainer's decision and isn't part of this change.
+None. CUTOFF's taper was open here; D9 closes it.
