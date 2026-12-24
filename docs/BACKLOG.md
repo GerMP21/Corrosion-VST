@@ -17,7 +17,17 @@ Each item notes the relevant file(s) and an acceptance check.
 
 ## Sound and behaviour
 
-Nothing open.
+- [ ] **[BUG] The header's OUTPUT fader ignores Output's taper**
+  (`src/gui/editor/header.rs`): it is linear in gain, so 0 dB sits at 1 % of
+  its travel instead of 57 %. Proposed in `output-meter-and-fader-taper`.
+- [ ] **[VERIFY] The CUTOFF knob ignores Filter Cutoff's taper**
+  (`src/gui/editor/widgets.rs`, `processing_column.rs`): it is linear in Hz, so
+  20 Hz to 2 kHz takes the first tenth of its turn. Fixing it changes how the
+  knob feels: the maintainer decides.
+- [ ] **[VERIFY] Saving may store the host's modulation**
+  (`Preset::from_params`, `KitPad::from_params`): they read the modulated
+  value, so a preset saved or a pad assigned while a CLAP host modulates a
+  parameter would keep that moment's value. Seen in the code, not reproduced.
 
 ## Factory bank and site tooling
 
@@ -62,7 +72,7 @@ The items found here were fixed by `fix-internals-wiki-findings`
 - [ ] **[MISSING] Output level meter** (PRD §20.3). The header has the Output
   fader and the diode stage's clip indicator (`DiodeMeter`), but no level
   meter. *Accept:* a peak/RMS meter fed lock-free from the audio thread, with
-  a GUI test.
+  a GUI test. Proposed in `output-meter-and-fader-taper` (peak only).
 
 ## Testing and release infrastructure
 
