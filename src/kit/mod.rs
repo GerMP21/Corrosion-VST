@@ -6,11 +6,11 @@
 //! shared by the whole kit.
 //!
 //! Two forms of the same kit:
-//! - [`KitState`](crate::kit::KitState) is the serialisable form (parameter values by ID), saved
+//! - [`KitState`] is the serialisable form (parameter values by ID), saved
 //!   in presets and in the host's project state. It lives behind a lock and
 //!   is only touched off the audio thread.
-//! - [`KitTable`](crate::kit::KitTable) is what the audio thread reads at note-on: 128 slots of
-//!   ready-to-play [`Pad`](crate::kit::Pad)s, one seqlock per slot, written by the editor or
+//! - [`KitTable`] is what the audio thread reads at note-on: 128 slots of
+//!   ready-to-play [`Pad`]s, one seqlock per slot, written by the editor or
 //!   by `Plugin::initialize` after a state restore and never locked or
 //!   allocated on the audio side.
 

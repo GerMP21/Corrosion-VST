@@ -259,8 +259,12 @@ impl FactoryReverb {
             DELAY_GLIDE_SNAP_SAMPLES / per_size,
         );
         let gliding = self.size_current != target;
-        let glided_scale = gliding
-            .then(|| (0.5 + self.size_current * 1.5) as f32 * (self.sample_rate / REFERENCE_RATE));
+        // Worked out only while gliding: this runs every sample.
+        let glided_scale = if gliding {
+            Some((0.5 + self.size_current * 1.5) as f32 * (self.sample_rate / REFERENCE_RATE))
+        } else {
+            None
+        };
 
         let feedback = 0.7 + self.wall_impedance * 0.28;
         let clutter_mod = 1.0 - self.clutter * 0.3;
