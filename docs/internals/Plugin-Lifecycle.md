@@ -64,6 +64,7 @@ The plugin doesn't override `SAMPLE_ACCURATE_AUTOMATION`, so NIH-plug doesn't sp
 | `reported_latency_samples` | 0, the last latency reported to the host. |
 | `panic_gain`, `panic_step` | 1 and 0: no All Sound Off in progress. |
 | `diode_meter` | `Arc<DiodeMeter>`: the clipper's reduction for the editor's limiter dot. |
+| `output_meter` | `Arc<OutputMeter>`: the output's peaks and the limiter's excess for the editor's level meter. |
 | `editor_notes` | `Arc<EditorNotes>`: the editor keyboard's 256-slot note ring, allocated once. |
 | `editor_note_state` | `EditorNoteState`: which notes the editor has on, as the audio thread sees it. |
 | `mix_dc_blocker` | `StereoDcBlocker` at 10 Hz, rated for 48 kHz until `initialize`. |
@@ -137,7 +138,7 @@ Step by step:
 1. **Read the context.** The first queued event (`context.next_event()`), the sample rate (`transport().sample_rate`, cast to `u32`) and the tempo (`transport().tempo`, `None` if the host gives none; it drives the echo's tempo sync).
 2. **Watch the editor window** (`gui` feature only). NIH-plug keeps the editor state after the window closes, so the audio side detects a close itself: `EditorNoteState::observe_editor_open` compares `editor_state.is_open()` with last block's value and, on the open-to-closed edge, asks for a release of every note the editor started.
 3. **Render.** `process_block(block_len, rate, tempo, &mut next_event, fetch_next, write)`, the whole audio path (described on [Signal Chain](Signal-Chain)). The `write` closure stores each limited frame into output channel 0 (left) and 1 (right). `process_block` returns the block's `BlockSetup` (rate, Width, limiter mode and threshold).
-4. **Publish the diode meter.** `post_chain.take_clipper_reduction_db()` gives the largest reduction of the block in dB; `DiodeMeter::publish` keeps the maximum since the editor last read it, in an `AtomicU32` (non-negative float bits order like the values, so `fetch_max` works).
+4. **Publish the meters** (inside `process_block`, once per block). `post_chain.take_clipper_reduction_db()` gives the largest reduction of the block in dB; `DiodeMeter::publish` keeps the maximum since the editor last read it, in an `AtomicU32` (non-negative float bits order like the values, so `fetch_max` works). `OutputMeter::publish` does the same for the block's output peaks and how far the signal before the limiter went over the ceiling.
 5. **Report latency changes.** `latency_change(limiter_mode)` returns `Some(samples)` only when the target latency differs from `reported_latency_samples`; only then is `set_latency_samples` called, because hosts may renegotiate their buses on every call. `mode_change_while_playing_is_reported_once` checks this.
 6. **Return `ProcessStatus::Normal`.** The plugin never asks to be suspended; idle voices already cost nothing.
 
@@ -147,8 +148,8 @@ Step by step:
 
 1. `begin_block(sample_rate, tempo)`: re-rate voices if the rate changed, set the DC blocker's rate, the drive and output-gain smoother targets, configure the limiters, push post-chain parameters (with macro biases and the tempo-synced echo time), and send live controls to held voices.
 2. `handle_editor_notes()`: drain the editor's note ring.
-3. For each sample: `process_pending_events` handles every event with `timing() <= sample` through `handle_note_event`, then `render_frame_unlimited` and `limit_frame` make the frame, and `write(index, limited, unlimited)` stores it. The unlimited frame (after output gain, before the limiter) lets level measurements count limiter hits.
-4. After the loop, `editor_notes.publish_held(voice_manager.active_notes())` publishes the held notes as a 128-bit mask for the editor's key highlights.
+3. For each sample: `process_pending_events` handles every event with `timing() <= sample` through `handle_note_event`, then `render_frame_unlimited` and `limit_frame` make the frame, and `write(index, limited, unlimited)` stores it. The unlimited frame (after output gain, before the limiter) lets level measurements count limiter hits. `OutputPeaks::add` follows both frames' peaks in local variables.
+4. After the loop, `editor_notes.publish_held(voice_manager.active_notes())` publishes the held notes as a 128-bit mask for the editor's key highlights, and the diode and output meters are published.
 
 ## MIDI and CC handling
 
@@ -238,13 +239,14 @@ How the library becomes `.clap` and `.vst3` bundles is on [Building and Bundling
 |---|---|
 | Host main thread (through the wrapper) | `default`, `filter_state`, `initialize`, `editor`, parameter changes from the host |
 | Audio thread | `process`, and `reset` when the host calls it there |
-| Editor (GUI) thread | parameter changes through `ParamSetter`, `KitTable::set` and `load`, `NoteSender` pushes, `DiodeMeter::take` |
+| Editor (GUI) thread | parameter changes through `ParamSetter`, `KitTable::set` and `load`, `NoteSender` pushes, `DiodeMeter::take`, `OutputMeter::take` |
 
-The audio thread shares state with the others only through atomics (`EditorNotes`, `DiodeMeter`, the `KitTable` seqlock, NIH-plug's parameter atomics) and the `RwLock<KitState>` that only `prepare` reads, outside `process`.
+The audio thread shares state with the others only through atomics (`EditorNotes`, `DiodeMeter`, `OutputMeter`, the `KitTable` seqlock, NIH-plug's parameter atomics) and the `RwLock<KitState>` that only `prepare` reads, outside `process`.
 
 ## Source files
 
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `Corrosion`, the `Plugin`, `ClapPlugin` and `Vst3Plugin` impls, `filter_state` and the `migrate_host_*` functions, `prepare`, `process_block`, `handle_note_event`, the exports.
+- [`src/dsp/meters.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/meters.rs): `DiodeMeter`, `OutputMeter` and `OutputPeaks`.
 - [`src/gui_notes.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui_notes.rs): `EditorNotes`, `NoteSender`, `EditorNoteState` and the key mapping.
 - [`src/offline/preset.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/offline/preset.rs): `PresetRenderer`, the offline caller of `process_block`.
 - [`src/presets/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/presets/mod.rs): `legacy_wander_rate` and `legacy_onset_level`, shared by the preset and host migrations.

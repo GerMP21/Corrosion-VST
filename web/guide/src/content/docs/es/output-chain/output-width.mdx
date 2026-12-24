@@ -15,13 +15,23 @@ Dos controles de la cabecera que hacen exactamente lo que dicen: **OUTPUT** es e
 
 El volumen final, en dB, desde el silencio hasta <Data param="output" field="max" />. Una instancia nueva empieza en <Data param="output" field="default" />, que recupera el nivel que aporta el cuerpo cuando está encendido: con **BODY** en 0, la nota por defecto sonaría unos 20 dB más baja. Cada preset guarda su propio Output, y así está nivelado el banco de fábrica.
 
-El recorrido del fader está curvado para que la zona útil tenga sitio de sobra: 0 dB queda un poco por encima del centro, y todo el rango de −20 a +6 dB ocupa cerca de una quinta parte del recorrido. Los ajustes finos son fáciles; no tienes que moverlo de píxel en píxel.
+El recorrido del fader está curvado para que la zona útil tenga sitio de sobra: 0 dB queda un poco por encima del centro, y todo el rango de −20 a +6 dB ocupa cerca de una quinta parte del recorrido. El valor de debajo del fader te dice dónde estás.
 
-El techo sigue mandando, así que a partir de cierto punto subir OUTPUT no suena más fuerte: mete el sonido en la etapa de diodo. Mira el punto rojo del panel **Brickwall Limiter** para ver cuándo pasa.
+**Consejo:** mantén pulsada **Shift** mientras arrastras para ajustar fino. El fader sigue entonces una décima parte del recorrido de tu mano, desde donde está, así que igualar dos presets a medio dB deja de ser una prueba de pulso. También funciona en **WIDTH** y **BODY**.
+
+El techo sigue mandando, así que a partir de cierto punto subir OUTPUT no suena más fuerte: aplasta el sonido contra el limitador de salida. Cuando eso pasa, las barras de al lado del fader se ponen rojas.
 
 <Clips param="output" />
 
 La automatización de OUTPUT grabada antes de que se mostrara en dB corresponde ahora a otros niveles. Si un proyecto antiguo pega un salto de volumen, vuelve a grabar esa pista de automatización.
+
+## El medidor de nivel
+
+Las dos barras finas a los lados del fader OUTPUT muestran el nivel de pico que sale del plugin, izquierda y derecha, de −60 dBFS abajo a 0 arriba. Saltan con cada golpe y caen a 20 dB por segundo.
+
+En amarillo, todo normal. Cuando se ponen naranjas y luego rojas, lo que llega al limitador pasa del techo y el limitador lo está recortando; rojo del todo quiere decir 6 dB de más, o más todavía. Las barras se quedan un pelo por debajo del tope, porque es lo más fuerte que el techo deja sonar. Un destello en los golpes más fuertes no es motivo de preocupación. Si se quedan rojas, baja **OUTPUT** hasta que se calmen: pierdes muy poco volumen y recuperas los transitorios.
+
+No las confundas con el punto rojo del panel **Brickwall Limiter**. El punto vigila la [etapa de diodo](/wiki/es/output-chain/diode-limiter/#el-medidor-del-diodo), que va *antes* de OUTPUT, así que este fader no puede apagarlo.
 
 ## WIDTH
 

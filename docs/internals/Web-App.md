@@ -106,7 +106,7 @@ The page currently sends MIDI and tempo as their own worklet messages rather tha
 
 ### Reports
 
-**Report (engine → editor).** `Report { diode_reduction_db: f32, voices: u32, held: NoteMask }`, encoded into `REPORT_LEN` = 24 bytes: the dB value (0..4), the voice count (4..8), and the two `u64` words of the 128-bit held-note mask (8..16, 16..24), all little-endian. `Report::decode` returns `None` unless it gets exactly 24 bytes. `WebEngine::report` takes (and clears) the plugin's `DiodeMeter` peak, so each report carries the largest reduction since the last.
+**Report (engine → editor).** `Report { diode_reduction_db: f32, voices: u32, held: NoteMask, output: OutputLevels }`, encoded into `REPORT_LEN` = 36 bytes: the dB value (0..4), the voice count (4..8), and the two `u64` words of the 128-bit held-note mask (8..16, 16..24), then the output meter's three `f32`: left peak, right peak and dB over the ceiling (24..36), all little-endian. `Report::decode` returns `None` unless it gets exactly 36 bytes. `WebEngine::report` takes (and clears) the plugin's `DiodeMeter` and `OutputMeter`, so each report carries the largest values since the last.
 
 ## The editor wasm
 
@@ -130,11 +130,11 @@ sequenceDiagram
 
 `web/editor/src/lib.rs` is a wasm-bindgen crate around eframe (`glow` renderer, no default fonts). Its `start(canvas, post, seed, session)` export starts an `eframe::WebRunner` whose creation closure installs the editor's fonts (`corrosion::gui::install_fonts`) and builds `CorrosionApp`:
 
-- a fresh `CorrosionParams` (the editor's mirror), an `EditorNotes` ring and a `DiodeMeter`;
+- a fresh `CorrosionParams` (the editor's mirror), an `EditorNotes` ring, a `DiodeMeter` and an `OutputMeter`;
 - an `EditorBridge` over them; if the page passed a session preset, `bridge.load_preset(session)` runs **before the first frame**, so the first batch carries the session to the engine;
-- a `WebEditor` over the same params, meter and ring, seeded with the page's `seed`.
+- a `WebEditor` over the same params, meters and ring, seeded with the page's `seed`.
 
-Calls from JavaScript (`push_report`, `release_keys`, `set_user_presets`, `open_preset_file`) don't touch the editor directly; they write into a thread-local `Inbox` that the next `update` drains. Each `update` then draws a frame, sizes the canvas (below), takes the batch and posts it, and asks for a repaint after 33 ms so the highlights and the diode dot follow the engine.
+Calls from JavaScript (`push_report`, `release_keys`, `set_user_presets`, `open_preset_file`) don't touch the editor directly; they write into a thread-local `Inbox` that the next `update` drains. Each `update` then draws a frame, sizes the canvas (below), takes the batch and posts it, and asks for a repaint after 33 ms so the highlights, the diode dot and the output meter follow the engine.
 
 ### Sizing the canvas
 
@@ -154,11 +154,11 @@ Every new height wakes eframe's resize observer, which puts the browser's buffer
 `src/web/editor_side.rs`:
 
 - **`WebGuiContext`** implements NIH-plug's `GuiContext` for the editor's widgets. It maps each `ParamPtr` of the mirror to its index. `raw_set_parameter_normalized` sets the mirror, then queues a `Param` command with the value **the parameter took** (`unmodulated_normalized_value`), so stepped parameters send their snapped value. Begin/end gestures do nothing; `plugin_api` is `Standalone`; `request_resize` returns true. It is marked `Send + Sync` by hand: the pointers are only map keys, and the page runs the editor on one thread.
-- **`EditorBridge`** owns the mirror, the note ring, the meter and the context.
+- **`EditorBridge`** owns the mirror, the note ring, the meters and the context.
   - `setter()` gives the editor a `ParamSetter` over the context.
   - `load_preset` sets every parameter through the context (so each queues a command), then replaces the kit and reloads `kit_table`.
   - `take_batch()` drains the editor's `EditorNotes` ring into `EditorNoteOn`/`Off` commands, adds `ReleaseEditorNotes` if a release-all was requested, and adds a `Kit` command when `KitTable::generation()` moved since the last batch. The generation is the sum of the 128 slots' seqlock sequence counters, so any slot write (a pad assigned, cleared or retuned, a preset loaded) moves it. Then it returns the queued bytes.
-  - `apply_report` republishes the reported diode peak into the editor's `DiodeMeter` and the held mask into `EditorNotes`, so the editor code reads them exactly as in the plugin.
+  - `apply_report` republishes the reported diode peak into the editor's `DiodeMeter`, the output levels into its `OutputMeter` and the held mask into `EditorNotes`, so the editor code reads them exactly as in the plugin.
 
 ### `WebEditor`
 
@@ -243,7 +243,7 @@ Each is compared with `tests/fixtures/visual/<view>.png`. A pixel differs when a
 
 - [`src/web/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/web/mod.rs): `WebEngine`, the host stand-in that drives `Corrosion`.
 - [`src/web/editor_side.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/web/editor_side.rs): `WebGuiContext` and `EditorBridge`.
-- [`src/web/protocol.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/web/protocol.rs): command frames and the 24-byte report.
+- [`src/web/protocol.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/web/protocol.rs): command frames and the 36-byte report.
 - [`web/Cargo.toml`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/Cargo.toml): the web workspace, its NIH-plug patch entry and release profile.
 - [`web/engine`](https://github.com/GerMP21/Corrosion-VST/tree/main/web/engine): the engine wasm's C-ABI exports and the engine, bridge and `no_alloc` tests.
 - [`web/editor`](https://github.com/GerMP21/Corrosion-VST/tree/main/web/editor): the editor wasm (eframe app, wasm-bindgen exports).

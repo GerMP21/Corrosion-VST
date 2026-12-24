@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use corrosion::dsp::DiodeMeter;
+use corrosion::dsp::{DiodeMeter, OutputMeter};
 use corrosion::gui::WebEditor;
 use corrosion::gui_notes::EditorNotes;
 use corrosion::presets::browser::{self, BrowserPreset};
@@ -104,7 +104,13 @@ impl CorrosionApp {
         let params = Arc::new(CorrosionParams::default());
         let notes = Arc::new(EditorNotes::new());
         let diode_meter = Arc::new(DiodeMeter::new());
-        let bridge = EditorBridge::new(params.clone(), notes.clone(), diode_meter.clone());
+        let output_meter = Arc::new(OutputMeter::new());
+        let bridge = EditorBridge::new(
+            params.clone(),
+            notes.clone(),
+            diode_meter.clone(),
+            output_meter.clone(),
+        );
         if let Some(session) = session {
             // Before the editor's first frame: its batch carries the session
             // to the engine.
@@ -112,7 +118,7 @@ impl CorrosionApp {
             set_loaded(&params, loaded);
         }
         PARAMS.with(|shared| *shared.borrow_mut() = Some(params.clone()));
-        let editor = WebEditor::new(params, diode_meter, notes, seed);
+        let editor = WebEditor::new(params, diode_meter, output_meter, notes, seed);
         Self {
             bridge,
             editor,

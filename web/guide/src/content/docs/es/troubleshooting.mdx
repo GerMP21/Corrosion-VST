@@ -55,6 +55,14 @@ Un sonido golpeado o especial (Hand Strike, las mazas, Pneumatic Jet, los kits d
 
 Un Corrosion recién abierto empieza ahora con **BODY** en 0 y **OUTPUT** en +20 dB. Antes empezaba con BODY en 2.62 y OUTPUT en 0 dB, y ese cuerpo chocaba con su tope en cada nota por defecto, así que la nota se quedaba en un nivel fijo y zumbón durante un segundo o dos antes de empezar a apagarse. Ahora el tubo se apaga desde el golpe, con más o menos el mismo volumen. Tus proyectos y presets conservan el BODY y el OUTPUT con que se guardaron, así que no cambian. Para el arranque antiguo, pon **BODY** en 2.62 y **OUTPUT** en 0 dB.
 
+## El fader OUTPUT se ha movido
+
+Abres un proyecto antiguo y **OUTPUT** está mucho más arriba de donde lo dejaste. El sonido no ha cambiado: el valor es el mismo, y lo que oyes también. El fader se dibujaba en una escala recta, que apretaba los 0 dB en su primera centésima. Ahora está donde lo muestra tu DAW. Para ajustar con cuidado, mantén pulsada **Shift** al arrastrar [OUTPUT](/wiki/es/output-chain/output-width/#output).
+
+## Las barras de al lado de OUTPUT están rojas
+
+El limitador de salida está recortando el sonido para que no pase del techo. Baja **OUTPUT** hasta que vuelvan al amarillo. Si el sonido sigue áspero con las barras en amarillo, el recorte ocurre antes: consulta [el medidor del diodo](/wiki/es/output-chain/diode-limiter/#el-medidor-del-diodo).
+
 ## Una nota que resuena se queda en un nivel y luego cae
 
 Golpeas fuerte un tubo, una viga o un cable con **BODY** subido y, en vez de apagarse, la nota se queda quieta, algo zumbona, y luego cae. Es el cuerpo en su tope ([Dispersion y BODY](/wiki/es/output-chain/dispersion/#body)). Bajar **OUTPUT** no sirve, y bajar BODY solo baja la meseta junto con la nota. Pon BODY en 0, toca más suave o dale al objeto más **Damping**.

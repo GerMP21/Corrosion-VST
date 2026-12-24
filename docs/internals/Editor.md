@@ -31,7 +31,7 @@ flowchart TD
 |---|---|---|
 | `src/gui/mod.rs` | `controls`, `palette`: always; `editor`, `fonts`: `gui` or `web-gui`; `file_dialog`: `gui` | Module wiring. Re-exports `create_editor` (`gui`), `WebEditor` and `install_fonts` (`web-gui`). |
 | `src/gui/editor.rs` | `gui` or `web-gui` | Window creation, scale, style, `EditorUiState`, `WebEditor` and `render_ui`, which lays out the parts below. |
-| `src/gui/editor/` | as `editor.rs` | One file per part: `widgets.rs` (knobs, faders, combos, badges, panels), `header.rs`, `browser.rs` (the preset bank), `exciter_column.rs`, `resonator_column.rs`, `processing_column.rs` (with the macro strip and footer), `keyboard.rs` (the strip and kit bar), and `tests.rs`. |
+| `src/gui/editor/` | as `editor.rs` | One file per part: `widgets.rs` (knobs, faders, combos, badges, panels), `header.rs`, `output_meter.rs` (the bars beside OUTPUT), `browser.rs` (the preset bank), `exciter_column.rs`, `resonator_column.rs`, `processing_column.rs` (with the macro strip and footer), `keyboard.rs` (the strip and kit bar), and `tests.rs`. |
 | `src/gui/controls.rs` | none | Exciter and object slot tables, `FIXED_CONTROLS`, selector option lists, `help_for`, `selector_help`. |
 | `src/gui/palette.rs` | none | The 13 colours as `[u8; 3]`. |
 | `src/gui/fonts.rs` | `gui` or `web-gui` | Inter, IBM Plex Sans, the generated Corrosion Icons font, `UI_EM_SCALE`. |
@@ -59,8 +59,8 @@ sequenceDiagram
   end
 ```
 
-- **Plugin.** `Plugin::editor` (`src/lib.rs`) calls `gui::create_editor(params, editor_state, diode_meter, editor_notes)`. It builds an `EditorUiState` and hands two closures to `create_egui_editor`:
-  - the build closure runs each time the window opens: it installs the fonts and calls `KeyboardStrip::reopened`;
+- **Plugin.** `Plugin::editor` (`src/lib.rs`) calls `gui::create_editor(params, editor_state, diode_meter, output_meter, editor_notes)`. It builds an `EditorUiState` and hands two closures to `create_egui_editor`:
+  - the build closure runs each time the window opens: it installs the fonts and calls `KeyboardStrip::reopened` and `OutputMeterView::reopened`;
   - the update closure runs every frame: it asks the host for a new size if the UI Scale changed, computes the layout scale, applies the style, and draws `render_window_body` inside a `ResizableWindow` (minimum size half the 100 % size).
 - **Web.** `WebEditor::frame` computes `page_scale` from the canvas width, applies the same style and draws `render_page_body` in a `CentralPanel`, then records `content_height` so the page can size the canvas (see [Web App](Web-App#the-editor-wasm)).
 
@@ -72,9 +72,9 @@ The two bodies differ in one thing:
 | Kit bar, strip | pinned under the scroll view, always visible | follow the panels |
 | Who scrolls | egui | the browser page |
 
-**The state outlives the window.** `nih_plug_egui` keeps the `EditorUiState` between openings. Anything that must reset when the window reopens (the strip's held notes) is reset in the build closure, and the audio thread watches the window close (see [How a closing window releases notes](#how-a-closing-window-releases-notes)).
+**The state outlives the window.** `nih_plug_egui` keeps the `EditorUiState` between openings. Anything that must reset when the window reopens (the strip's held notes, the output meter's levels) is reset in the build closure, and the audio thread watches the window close (see [How a closing window releases notes](#how-a-closing-window-releases-notes)).
 
-`EditorUiState` holds: the last UI Scale and requested size, the factory presets (embedded at compile time with `include_dir!` from `presets/factory/`, so the shipped bundle needs no files) and user presets, the Save row's folder, name and message, an open file dialog (`gui` only), the randomizer's mode and its `Noise` source, the diode meter and dot state, and the `KeyboardStrip`.
+`EditorUiState` holds: the last UI Scale and requested size, the factory presets (embedded at compile time with `include_dir!` from `presets/factory/`, so the shipped bundle needs no files) and user presets, the Save row's folder, name and message, an open file dialog (`gui` only), the randomizer's mode and its `Noise` source, the diode meter and dot state, the output meter (`OutputMeterView`), and the `KeyboardStrip`.
 
 ## Window size and UI scale
 
@@ -118,7 +118,7 @@ flowchart TD
 
 `render_ui` paints the shell (background and four decorative screws), then, top to bottom:
 
-1. **Header** (`render_header`), three columns: the brand block (`HEADER_BRAND_SHARE` = 0.21 of the width; "CORROSION" and two subtitle lines in the brand font), the preset bank (a third of the width: `render_preset_loader`, with the browser, Save row and randomizer; see [Presets and Migrations](Presets-and-Migrations) and [Randomizer](Randomizer)), and the rest: four selectors (SCALE, MODE, NOTE MODE, LIMITER) and three vertical faders (`vfader_global`: OUTPUT, WIDTH, BODY).
+1. **Header** (`render_header`), three columns: the brand block (`HEADER_BRAND_SHARE` = 0.21 of the width; "CORROSION" and two subtitle lines in the brand font), the preset bank (a third of the width: `render_preset_loader`, with the browser, Save row and randomizer; see [Presets and Migrations](Presets-and-Migrations) and [Randomizer](Randomizer)), and the rest: four selectors (SCALE, MODE, NOTE MODE, LIMITER) and three vertical faders (`vfader_global`: OUTPUT, WIDTH, BODY), with the [output meter](#output-meter) beside OUTPUT.
 2. **Macro strip** (`render_macro_strip`): the four macros, between the header and the columns.
 3. **Three columns**, drawn with `item_spacing.x` set to 0:
    - `render_exciter_column`: the Model Type selector, the model's description, the global Pressure/Speed/Roughness knobs, the model's slot panel, the family's envelope panel (`render_envelope`), and Gesture Modifiers.
@@ -172,7 +172,7 @@ All widgets are custom-painted with `ui.painter()`; none uses egui's sliders. Ea
 | `industrial_knob`, `industrial_knob_text` | Round knob, marker over −135°…+135°, label, value | Vertical drag. `knob_drag_value`: full range per `width_pct(scale, 0.1388889)` points of travel (150 points at 100 %), clamped. The drag's start value and pointer are kept in egui's temp data (`KnobDragState`). `_text` shows the parameter's own display string (Pressure's "+6.0 dB"). |
 | `industrial_fader`, `industrial_fader_text` | Horizontal fader | `FaderText::Plain` (number, linear travel), `Param` (the parameter's display string, linear travel), `ParamRange` (display string, travel follows the parameter's own skewed range; `min`/`max` ignored; used by Wander Rate). |
 | `industrial_vfader` | Vertical fader | The envelope panels. Its thumb stays inside the track, so it never covers the label above or the value below; drawing, dragging and clicking share one mapping (`ThumbTravel`). |
-| `vfader_global` | Tall vertical fader | OUTPUT, WIDTH, BODY in the header. |
+| `vfader_global` | Tall vertical fader | OUTPUT, WIDTH, BODY in the header, over the parameter's own range and taper, with the value under the track. A drag puts the fader at the pointer; with Shift held it follows a tenth of the pointer's travel from where it is. `HeaderDrag` re-anchors when Shift changes mid-drag, so nothing jumps. |
 | `industrial_combo` | Label, help badge, `egui::ComboBox` | For `IntParam` selectors; one gesture per click. |
 | `format_value` | Number text | Decimals by range: 0 above 100, 1 above 10, 2 above 1, else 3. |
 | `metal_panel`, `recessed_panel`, `section_heading`, `paint_screw` | Frames and decoration | |
@@ -232,12 +232,22 @@ Tests in `gui::fonts::tests`: `the_editor_uses_only_its_own_fonts`, `every_drawn
 
 The Brickwall Limiter panel's red dot shows how hard the diode stage is clipping (see [Output Protection](Output-Protection)).
 
-- The audio thread publishes each block's reduction into `DiodeMeter` (`src/dsp/post_processing/oversampled_clipper.rs`): an `AtomicU32` holding the bits of a non-negative `f32`, updated with `fetch_max` (non-negative float bit patterns order like their values), read and cleared by `take`.
+- The audio thread publishes each block's reduction into `DiodeMeter` (`src/dsp/meters.rs`): an `AtomicU32` holding the bits of a non-negative `f32`, updated with `fetch_max` (non-negative float bit patterns order like their values), read and cleared by `take`.
 - Each frame, `EditorUiState::advance_diode_dot(now)` takes the peak (capped at `DIODE_DOT_FULL_DB`, 6 dB) and returns `max(fresh, previous − 20 dB/s × elapsed)`: instant rise, fall back at `DIODE_DOT_RELEASE_DB_PER_SECOND` (about 300 ms from full to rest).
 - `diode_dot_colour(db)`: under `DIODE_DOT_REST_DB` (0.1 dB) the dot rests at 30 % brightness (`DIODE_DOT_REST_BRIGHTNESS`); from there brightness rises linearly to full `DANGER_RED` at 6 dB.
 - While the dot is above rest, `render_ui` calls `request_repaint` so it falls back on its own without input events.
 
 In the web app the engine's meter is in another wasm instance; the bridge republishes the reported peak into the editor's own `DiodeMeter` (see [Web App](Web-App#reports)).
+
+## Output meter
+
+Two bars, left and right of the OUTPUT fader's track, show the peak level leaving the plugin and whether the output limiter is cutting (`OutputMeterView` in `src/gui/editor/output_meter.rs`). They exist because the diode dot can't tell: the diode stage comes before the Output gain, so a sound pushed into the limiter by OUTPUT leaves the dot dark.
+
+- The audio thread publishes three numbers per block into `OutputMeter` (`src/dsp/meters.rs`): the left and right peaks after the limiter, and how many dB the signal before the limiter went over the ceiling (see [Output Protection](Output-Protection#the-output-meter)).
+- Each frame, `show` takes them and draws the bars from −60 dBFS (`METER_FLOOR_DB`) to 0. They rise at once and fall at 20 dB/s.
+- `bar_colour(over_db)`: `SAFETY_YELLOW` up to 0.1 dB over the ceiling; past it the colour starts 40 % of the way to `DANGER_RED` (`LIMITER_FIRST_TINT`), so a small cut already shows, and is fully red at 6 dB.
+- It asks for a repaint only while a bar is above the floor or red. The empty slots stay drawn.
+- `reopened` drops the levels published while the window was closed.
 
 ## Keyboard strip and computer keys
 
@@ -331,6 +341,8 @@ The editor's tests render real frames headlessly; no window or GPU is needed.
 | Scale and size | `editor_opens_at_75_percent_by_default`, `ui_scale_steps_by_five_percent`, `ui_scale_change_requests_a_host_resize`, `layout_scale_never_exceeds_the_window`, `editor_content_fits_the_window_width`, `web_page_fills_the_width`, `print_editor_content_height` (ignored, prints a table) |
 | Help | `every_drawn_control_has_help`, `every_slot_spec_has_help`, `hovering_the_badge_shows_help`, `hovering_the_knob_shows_no_help`, `help_opens_above_the_badge`, `help_follows_the_selected_exciter` / `_object`, `selector_help_describes_the_selection`, `shared_slot_labels_are_reviewed`, `badge_scales_with_the_ui` |
 | Diode dot | `diode_dot_rests_when_the_signal_stays_under_the_knee`, `diode_dot_is_full_when_the_stage_clips_hard`, `diode_dot_falls_back_within_a_second` |
+| Header faders | `output_sits_where_the_host_shows_it`, `clicking_output_sets_the_hosts_position`, `each_fader_shows_its_value_in_its_own_cell` (four UI Scales), `shift_drag_moves_a_tenth_of_the_travel`, `changing_shift_mid_drag_does_not_jump` |
+| Output meter | `the_bars_stand_at_the_published_levels`, `the_bars_turn_red_while_the_limiter_cuts`, `a_short_peak_falls_at_twenty_db_a_second`, `the_meter_rests_after_silence`, `the_meter_starts_empty_when_the_window_opens` |
 | Presets | `factory_folders_are_submenus`, `arrows_stay_in_the_folder`, `save_into_a_user_subfolder`, import/export cases |
 | Keyboard | `the_strip_is_pinned_to_the_bottom`, `the_strip_fits_at_every_ui_scale`, `velocity_follows_the_press_position`, `black_key_over_white_key`, `keys_need_the_pointer_over_the_editor`, `the_pointer_leaving_releases_held_notes`, `typing_a_preset_name_does_not_play`, `x11_auto_repeat_pairs_do_not_retrigger` |
 | Kit bar | `the_kit_bar_shows_only_in_kit_mode`, `assign_takes_the_tune_from_the_last_auditioned_note`, `keys_outside_the_zone_are_locked_until_full_keyboard`, `computer_keys_play_the_kit_zone_in_kit_mode` |
@@ -345,6 +357,7 @@ These need the `gui` feature: they run in the GUI lane (`cargo test --lib`, with
 - [`src/gui/editor.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor.rs): window creation, scale and style, the diode dot, `render_ui`.
 - [`src/gui/editor/widgets.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/widgets.rs): knobs, faders, combo boxes, the ⓘ badge, panels and headings.
 - [`src/gui/editor/header.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/header.rs): the header row and its three faders.
+- [`src/gui/editor/output_meter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/output_meter.rs): the output level meter beside OUTPUT.
 - [`src/gui/editor/browser.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/browser.rs): the preset bank, its menus, Save, Import and Export.
 - [`src/gui/editor/exciter_column.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/exciter_column.rs): the Exciter column and the envelope panels.
 - [`src/gui/editor/resonator_column.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/editor/resonator_column.rs): the Resonator column.
@@ -357,7 +370,7 @@ These need the `gui` feature: they run in the GUI lane (`cargo test --lib`, with
 - [`src/gui_notes.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui_notes.rs): `EditorNotes`, `NoteSender`, `EditorNoteState`, key mapping constants.
 - [`src/gui/file_dialog.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui/file_dialog.rs): the Import/Export dialog the preset bank opens.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `Plugin::editor`, `handle_editor_notes`, `observe_editor_open`, held-mask publishing.
-- [`src/dsp/post_processing/oversampled_clipper.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/oversampled_clipper.rs): `DiodeMeter`, which the dot reads.
+- [`src/dsp/meters.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/meters.rs): `DiodeMeter`, which the dot reads, and `OutputMeter`, which the bars read.
 - [`assets/fonts`](https://github.com/GerMP21/Corrosion-VST/tree/main/assets/fonts): the font files and their licenses.
 - [`vendor/egui-baseview`](https://github.com/GerMP21/Corrosion-VST/tree/main/vendor/egui-baseview): egui-baseview without `default_fonts`.
 - [`web/theme/tokens.css`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/theme/tokens.css): the site tokens the palette test compares against.

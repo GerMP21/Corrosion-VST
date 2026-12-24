@@ -17,9 +17,6 @@ Each item notes the relevant file(s) and an acceptance check.
 
 ## Sound and behaviour
 
-- [ ] **[BUG] The header's OUTPUT fader ignores Output's taper**
-  (`src/gui/editor/header.rs`): it is linear in gain, so 0 dB sits at 1 % of
-  its travel instead of 57 %. Proposed in `output-meter-and-fader-taper`.
 - [ ] **[VERIFY] The CUTOFF knob ignores Filter Cutoff's taper**
   (`src/gui/editor/widgets.rs`, `processing_column.rs`): it is linear in Hz, so
   20 Hz to 2 kHz takes the first tenth of its turn. Fixing it changes how the
@@ -69,10 +66,6 @@ The items found here were fixed by `fix-internals-wiki-findings`
   Needs a stereo input in `AUDIO_IO_LAYOUTS` (today instrument-only), the
   input threaded into the exciter dispatch, the MIDI exciters gated, and
   feedback stabilised (resonator plus audio-in is a closed loop).
-- [ ] **[MISSING] Output level meter** (PRD §20.3). The header has the Output
-  fader and the diode stage's clip indicator (`DiodeMeter`), but no level
-  meter. *Accept:* a peak/RMS meter fed lock-free from the audio thread, with
-  a GUI test. Proposed in `output-meter-and-fader-taper` (peak only).
 
 ## Testing and release infrastructure
 

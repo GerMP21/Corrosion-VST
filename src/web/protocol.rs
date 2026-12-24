@@ -8,6 +8,7 @@
 //!
 //! A batch is a sequence of `[tag: u8][len: u32 LE][payload: len bytes]`.
 
+use crate::dsp::OutputLevels;
 use crate::gui_notes::NoteMask;
 
 const PARAM: u8 = 1;
@@ -117,10 +118,12 @@ pub struct Report {
     pub voices: u32,
     /// Notes held, for the keyboard strip's highlights.
     pub held: NoteMask,
+    /// The output level since the last report, for the output meter.
+    pub output: OutputLevels,
 }
 
 /// [`Report`]'s encoded size.
-pub const REPORT_LEN: usize = 24;
+pub const REPORT_LEN: usize = 36;
 
 impl Report {
     pub fn encode(&self) -> [u8; REPORT_LEN] {
@@ -128,7 +131,10 @@ impl Report {
         out[..4].copy_from_slice(&self.diode_reduction_db.to_le_bytes());
         out[4..8].copy_from_slice(&self.voices.to_le_bytes());
         out[8..16].copy_from_slice(&self.held.0[0].to_le_bytes());
-        out[16..].copy_from_slice(&self.held.0[1].to_le_bytes());
+        out[16..24].copy_from_slice(&self.held.0[1].to_le_bytes());
+        out[24..28].copy_from_slice(&self.output.left.to_le_bytes());
+        out[28..32].copy_from_slice(&self.output.right.to_le_bytes());
+        out[32..].copy_from_slice(&self.output.over_ceiling_db.to_le_bytes());
         out
     }
 
@@ -136,10 +142,16 @@ impl Report {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; REPORT_LEN] = bytes.try_into().ok()?;
         let word = |at: usize| u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+        let float = |at: usize| f32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
         Some(Self {
-            diode_reduction_db: f32::from_le_bytes(bytes[..4].try_into().unwrap()),
+            diode_reduction_db: float(0),
             voices: u32::from_le_bytes(bytes[4..8].try_into().unwrap()),
             held: NoteMask([word(8), word(16)]),
+            output: OutputLevels {
+                left: float(24),
+                right: float(28),
+                over_ceiling_db: float(32),
+            },
         })
     }
 }

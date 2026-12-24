@@ -29,7 +29,7 @@ flowchart LR
     KITED -- "KitTable::set<br/>(seqlock write)" --> TABLE[("KitTable<br/>128 seqlock slots")]
     INIT --> TABLE
     TABLE -- "KitTable::get<br/>(lock-free read)" --> PROC
-    PROC -- "DiodeMeter::publish<br/>(fetch_max)" --> METER
+    PROC -- "DiodeMeter, OutputMeter<br/>publish (fetch_max)" --> METER
     PROC -- "publish_held<br/>(two AtomicU64)" --> STRIP
 ```
 
@@ -42,6 +42,7 @@ The same in words:
 | Held-note mask | Audio thread (`publish_held`, once per block) | GUI thread (`held`) | Two `AtomicU64` words, one bit per MIDI note | Lock-free |
 | Kit pads (`KitTable`) | GUI thread, `initialize()` (`set`, `load`) | Audio thread (`get`) | One seqlock per key, writers serialised by a mutex the audio thread never takes | Lock-free, gives up after 4 tries |
 | Diode meter (`DiodeMeter`) | Audio thread (`publish`, once per block) | GUI thread (`take`) | One `AtomicU32` holding `f32` bits, `fetch_max` | Lock-free |
+| Output meter (`OutputMeter`) | Audio thread (`publish`, once per block) | GUI thread (`take`) | Three such cells: left peak, right peak, dB over the ceiling | Lock-free |
 
 Everything else the audio thread touches belongs to it alone: the `Corrosion` struct's `VoiceManager`, post chain, smoothers and limiters are owned by the plugin instance and only `process()`, `reset()` and `initialize()` (which the host never runs concurrently with `process()`) touch them. Parameters are read through nih-plug's atomics. The flow of a block is on [Plugin Lifecycle](Plugin-Lifecycle).
 
@@ -211,9 +212,11 @@ In Kit mode each key plays its own pad (see [Kit Mode](Kit-Mode)). `KitTable` ho
 
 The copy stays `MaybeUninit` until the sequence check proves no write overlapped it, so a torn read is never interpreted as a `Pad`. `KitTable::generation()` sums the slots' counters; the web editor uses it to notice a changed kit.
 
-### The diode meter (`src/dsp/post_processing/oversampled_clipper.rs`)
+### The meters (`src/dsp/meters.rs`)
 
-The red dot on the editor's brickwall panel shows how hard the diode clipper worked. `DiodeMeter` is one `AtomicU32` holding the bits of a non-negative `f32` in dB. Non-negative floats order the same as their bit patterns, so `publish` can use `fetch_max` to keep the largest reduction since the GUI last looked, and `take` swaps in 0. The audio thread publishes once per block, after `process_block`. See [Output Protection](Output-Protection).
+The red dot on the editor's brickwall panel shows how hard the diode clipper worked. `DiodeMeter` is one `AtomicU32` holding the bits of a non-negative `f32` in dB. Non-negative floats order the same as their bit patterns, so `publish` can use `fetch_max` to keep the largest reduction since the GUI last looked, and `take` swaps in 0. The audio thread publishes once per block, at the end of `process_block`.
+
+`OutputMeter`, behind the bars beside the OUTPUT fader, is three of the same cell. The three are taken one by one, so a reading can mix two blocks; for a meter that is harmless. A value that isn't finite is published as 0. See [Output Protection](Output-Protection).
 
 ## Source files
 
@@ -227,6 +230,6 @@ The red dot on the editor's brickwall panel shows how hard the diode clipper wor
 - [`src/dsp/post_processing/hrtf_spread.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/hrtf_spread.rs): the spread's fixed delay buffer
 - [`src/gui_notes.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/gui_notes.rs): the editor note ring and the held-note mask
 - [`src/kit/mod.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/kit/mod.rs): the `KitTable` seqlock
-- [`src/dsp/post_processing/oversampled_clipper.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/oversampled_clipper.rs): `DiodeMeter`
+- [`src/dsp/meters.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/meters.rs): `DiodeMeter` and `OutputMeter`
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `process`, `reset`, `prepare`, `panic_frame`, and the checked-zone unit tests
 - [`web/engine/tests/no_alloc.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/web/engine/tests/no_alloc.rs): the same check for the web engine

@@ -16,41 +16,6 @@
 //! about 4–5 samples, which isn't reported as latency
 //! (`m06-m09-smooth-starvation-and-oversample-clipper`).
 use super::half_band::{HalfBandCoefs, HalfBandState};
-use std::sync::atomic::{AtomicU32, Ordering};
-
-/// The diode stage's level reduction, shared between the audio thread and
-/// the editor (`add-asymmetric-diode-stage`). It holds the largest reduction,
-/// in dB, published since the editor last took it. Atomics only: no locks,
-/// no allocation.
-#[derive(Debug, Default)]
-pub struct DiodeMeter {
-    /// f32 bits of a non-negative dB value. For non-negative floats the bit
-    /// patterns order like the values, so `fetch_max` keeps the larger one.
-    reduction_db_bits: AtomicU32,
-}
-
-impl DiodeMeter {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Records a block's reduction (dB, 0 or more), keeping the largest
-    /// since the last `take`.
-    pub fn publish(&self, reduction_db: f32) {
-        let db = if reduction_db.is_finite() {
-            reduction_db.max(0.0)
-        } else {
-            0.0
-        };
-        self.reduction_db_bits
-            .fetch_max(db.to_bits(), Ordering::Relaxed);
-    }
-
-    /// The largest reduction published since the last call, then clears it.
-    pub fn take(&self) -> f32 {
-        f32::from_bits(self.reduction_db_bits.swap(0, Ordering::Relaxed))
-    }
-}
 
 /// Most 2× stages (16× oversampling).
 const MAX_STAGES: usize = 4;

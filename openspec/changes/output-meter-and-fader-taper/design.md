@@ -38,7 +38,6 @@ At UI Scale 75 % the track is about 59 points tall. Even with the taper, one poi
 
 - RMS or LUFS: the host has those. The backlog says "peak/RMS"; this narrows it to peak.
 - Moving or changing the diode dot, or the limiter itself.
-- The CUTOFF knob, which ignores its parameter's taper in the same way (see Open Questions).
 
 ## Decisions
 
@@ -87,6 +86,23 @@ Instant rise, then a fall of 20 dB per second, as the dot. The red falls the sam
 
 The engine's `Report` gains three `f32` (24 → 36 bytes) and `apply_report` republishes them. Engine and editor ship together, so the format needs no version.
 
+## As built
+
+- **Where the meter lives:** the shared cell, both meters and the per-block peak follower are in `src/dsp/meters.rs`; the bars are in `src/gui/editor/output_meter.rs`.
+- **Red (D4):** the colour starts 40 % of the way from yellow to red as soon as the excess passes 0.1 dB, then goes to full red at 6 dB. From pure yellow, a cut of 1 dB would have been hard to tell from none.
+- **Value text (D2):** it fits under the track at every UI Scale without shortening it. OUTPUT reads with one decimal ("+20.0 dB"), "-inf dB" at the bottom.
+- **Shift (D3):** a Shift-click without a drag does nothing, so a fine drag that never moves doesn't jump to the pointer.
+
+## Measurements
+
+- **Tests on the old code:** the new fader tests failed in 6 cases (all OUTPUT's place, the values and Shift) and passed in 2 (WIDTH and BODY stay where they were; the cells have room).
+- **Renders:** 48 output hashes (12 presets, Hard and Lookahead, Output ×1 and ×4) equal to a clean worktree of the base commit.
+- **CPU** (medians of 5, base → change; this machine's noise is ±10–15 %): `plugin_output_path_sixteen_voices` 51.8 → 51.0 ms (0.98×), its Render twin 117.0 → 105.1 ms (0.90×), `voice_manager_sixteen_voices` 13.4 → 11.8 ms (0.88×, code this change doesn't touch). Nothing over 1.25×.
+- **Look:** the header photographed in Chromium with the editor 540, 810 and 1080 px wide (50, 75 and 100 %), at rest, playing and limiting. The bars, their colours and the values read at all three; at 50 % rounding to whole pixels makes one bar a pixel wider than the other. D5's alternative wasn't needed.
+- **Visual check against the old references:** 0.059–0.081 % of pixels differ, under the 0.2 % limit; the references were retaken anyway.
+- **Report:** 24 → 36 bytes.
+- **Not checked:** the editor in a DAW window.
+
 ## Risks / Trade-offs
 
 - **The OUTPUT fader jumps on screen for everyone.** The sound doesn't, and the value under it says why. Troubleshooting mentions it.
@@ -97,4 +113,4 @@ The engine's `Report` gains three `f32` (24 → 36 bytes) and `apply_report` rep
 
 ## Open Questions
 
-- **CUTOFF has the same fault.** The knob is linear in Hz while Filter Cutoff's taper is skewed (factor 0.5), so 20 Hz to 2 kHz takes the first tenth of its turn. Fixing it changes how a much-used knob feels, so it is the maintainer's decision and isn't part of this change.
+- **CUTOFF has the same fault.** The knob is linear in Hz while Filter Cutoff's taper is skewed (factor 0.5). It is the maintainer's decision and isn't part of this change.

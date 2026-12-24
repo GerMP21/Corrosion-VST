@@ -30,5 +30,5 @@ No sound, parameter, range, default, automation or saved state changes.
 
 - **Code:** `src/gui/editor/header.rs`, `src/gui/editor.rs`, `process_block` in `src/lib.rs`, a shared peak meter in `src/dsp/`, and `src/web/` (the engine's report grows).
 - **Images:** `tests/fixtures/visual/` and the Wiki screenshots that show the header.
-- **Docs:** the Wiki's Output and Width, Output chain, Macros, Editor and Troubleshooting pages (EN + ES), the Internals wiki, ARCHITECTURE, README, `docs/BACKLOG.md`.
+- **Docs:** the Wiki's Output and Width, Output chain, Filter Bank, Diode and limiter, Macros, Recipes, Editor and Troubleshooting pages (EN + ES), the Internals wiki, ARCHITECTURE, README, `docs/BACKLOG.md`.
 - **Dependencies:** none.
