@@ -8,6 +8,7 @@
 pub mod envelopes;
 pub mod exciters;
 pub mod interaction;
+pub mod meters;
 pub mod post_processing;
 pub mod profile;
 pub mod profiles;
@@ -22,10 +23,12 @@ pub use exciters::{
     TensionRise, TensionSnap, WireBrush,
 };
 pub use interaction::{mode_coefficient_1d, BidirectionalInteractionBus, InteractionState};
+pub(crate) use meters::OutputPeaks;
+pub use meters::{DiodeMeter, OutputLevels, OutputMeter};
 pub use post_processing::lookahead_limiter::LOOKAHEAD_SAMPLES as LOOKAHEAD_LIMITER_SAMPLES;
 pub use post_processing::{
-    DiodeMeter, FactoryReverb, FemBodyResonator, HrtfSpread, LadderFilter, LookaheadLimiter,
-    LorenzDrive, OversampledClipper, PostProcessingChain, PostQualityMode, SpaceMode, SpringReverb,
+    FactoryReverb, FemBodyResonator, HrtfSpread, LadderFilter, LookaheadLimiter, LorenzDrive,
+    OversampledClipper, PostProcessingChain, PostQualityMode, SpaceMode, SpringReverb,
 };
 pub use profile::{ModalModeSpec, ModalProfile, ModalProfileId};
 pub use resonators::{

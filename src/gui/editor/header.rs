@@ -190,23 +190,22 @@ pub(super) fn render_header(
                             }
                         },
                     );
-                    vfader_global(
+                    let output_track = vfader_global(
                         ui,
                         "OUTPUT",
                         &params.output,
-                        0.0,
-                        util::db_to_gain(40.0),
+                        output_text,
                         setter,
                         SAFETY_YELLOW,
                         scale,
                     );
+                    state.output_meter.show(ui, output_track, scale);
                     ui.add_space(fader_gap);
                     vfader_global(
                         ui,
                         "WIDTH",
                         &params.width,
-                        -2.0,
-                        3.0,
+                        plain_text,
                         setter,
                         RUST_ORANGE,
                         scale,
@@ -216,8 +215,7 @@ pub(super) fn render_header(
                         ui,
                         "BODY",
                         &params.body,
-                        0.0,
-                        5.0,
+                        plain_text,
                         setter,
                         DANGER_RED,
                         scale,
@@ -254,17 +252,51 @@ const GLOBAL_FADER_WIDTH: f32 = 0.050925925;
 /// Height of a header fader's track, as a share of the layout height.
 const GLOBAL_FADER_TRACK_HEIGHT: f32 = 0.0625;
 
-/// Small vertical fader for global controls (Output, Width, Body).
+/// A header fader's drag in progress. The fader sits at `anchor_share` plus
+/// the pointer's travel since `anchor_y`, a tenth of it while `fine`.
+#[derive(Clone, Copy)]
+struct HeaderDrag {
+    /// Not clamped, so a pointer that ran past an end finds the fader again
+    /// where it left it.
+    anchor_share: f32,
+    anchor_y: f32,
+    fine: bool,
+    /// Where the fader is.
+    share: f32,
+}
+
+/// How much of the pointer's travel a header fader follows with Shift held.
+const FINE_DRAG: f32 = 0.1;
+
+impl HeaderDrag {
+    /// Moves to the pointer's `y` on a track `height` tall, with Shift held
+    /// or not (`fine`). When Shift changes, the fader goes on from where it
+    /// is, without a jump.
+    fn follow(&mut self, y: f32, height: f32, fine: bool) -> f32 {
+        if fine != self.fine {
+            self.anchor_share = self.share;
+            self.anchor_y = y;
+            self.fine = fine;
+        }
+        let rate = if self.fine { FINE_DRAG } else { 1.0 };
+        let travel = (self.anchor_y - y) / height;
+        self.share = (self.anchor_share + rate * travel).clamp(0.0, 1.0);
+        self.share
+    }
+}
+
+/// Small vertical fader for global controls (Output, Width, Body), over the
+/// parameter's own range and taper, so it sits where the host's position
+/// does. Returns its track.
 fn vfader_global(
     ui: &mut egui::Ui,
     label: &str,
     param: &FloatParam,
-    min: f32,
-    max: f32,
+    value_text: impl Fn(f32) -> String,
     setter: &ParamSetter,
     accent: egui::Color32,
     scale: f32,
-) {
+) -> egui::Rect {
     note_drawn(param.as_ptr());
     let track_width = width_pct(scale, 0.009259259);
     let track_height = height_pct(scale, GLOBAL_FADER_TRACK_HEIGHT);
@@ -274,49 +306,57 @@ fn vfader_global(
     );
 
     let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click_and_drag());
+    let cx = rect.center().x;
+    let track_top = rect.min.y + height_pct(scale, GLOBAL_VFADER_TRACK_TOP);
+    let track_rect = egui::Rect::from_min_max(
+        egui::pos2(cx - track_width * 0.5, track_top),
+        egui::pos2(cx + track_width * 0.5, track_top + track_height),
+    );
 
-    let value = param.value();
-    let normalized = if (max - min).abs() > f32::EPSILON {
-        ((value - min) / (max - min)).clamp(0.0, 1.0)
-    } else {
-        0.5
+    let share = param.unmodulated_normalized_value();
+    let set_share = |share: f32| {
+        let value = param.preview_plain(share);
+        if (value - param.unmodulated_plain_value()).abs() > f32::EPSILON {
+            setter.set_parameter(param, value);
+        }
     };
+    let share_at = |y: f32| 1.0 - (y - track_top) / track_height;
 
+    // Drag and click: the fader goes to the pointer. With Shift it moves
+    // from where it is, ten times finer.
+    let (shift, origin) = ui.input(|input| (input.modifiers.shift, input.pointer.press_origin()));
+    let pointer = response.interact_pointer_pos();
     if response.drag_started() {
+        if let Some(pointer) = pointer {
+            let anchor_y = origin.unwrap_or(pointer).y;
+            let drag = HeaderDrag {
+                anchor_share: if shift { share } else { share_at(anchor_y) },
+                anchor_y,
+                fine: shift,
+                share,
+            };
+            ui.data_mut(|data| data.insert_temp(response.id, drag));
+        }
         setter.begin_set_parameter(param);
     }
     if response.dragged() {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let track_top = rect.min.y + height_pct(scale, GLOBAL_VFADER_TRACK_TOP);
-            if track_height > 0.0 {
-                let new_norm = (1.0 - (pointer.y - track_top) / track_height).clamp(0.0, 1.0);
-                let new_val = min + new_norm * (max - min);
-                if (new_val - value).abs() > f32::EPSILON {
-                    setter.set_parameter(param, new_val);
-                }
-            }
+        let drag = ui.data(|data| data.get_temp::<HeaderDrag>(response.id));
+        if let (Some(mut drag), Some(pointer)) = (drag, pointer) {
+            set_share(drag.follow(pointer.y, track_height, shift));
+            ui.data_mut(|data| data.insert_temp(response.id, drag));
         }
     }
     if response.drag_stopped() {
+        ui.data_mut(|data| data.remove::<HeaderDrag>(response.id));
         setter.end_set_parameter(param);
     }
-    if response.clicked() {
+    if response.clicked() && !shift {
         setter.begin_set_parameter(param);
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let track_top = rect.min.y + height_pct(scale, GLOBAL_VFADER_TRACK_TOP);
-            if track_height > 0.0 {
-                let new_norm = (1.0 - (pointer.y - track_top) / track_height).clamp(0.0, 1.0);
-                let new_val = min + new_norm * (max - min);
-                if (new_val - value).abs() > f32::EPSILON {
-                    setter.set_parameter(param, new_val);
-                }
-            }
+        if let Some(pointer) = pointer {
+            set_share(share_at(pointer.y).clamp(0.0, 1.0));
         }
         setter.end_set_parameter(param);
     }
-
-    let painter = ui.painter();
-    let cx = rect.center().x;
 
     // Label
     paint_label_with_badge(
@@ -333,11 +373,6 @@ fn vfader_global(
     let painter = ui.painter();
 
     // Track
-    let track_top = rect.min.y + height_pct(scale, GLOBAL_VFADER_TRACK_TOP);
-    let track_rect = egui::Rect::from_min_max(
-        egui::pos2(cx - track_width * 0.5, track_top),
-        egui::pos2(cx + track_width * 0.5, track_top + track_height),
-    );
     painter.rect_filled(track_rect, width_pct(scale, 0.0018518518), RECESSED_BG);
     painter.rect_stroke(
         track_rect,
@@ -347,9 +382,11 @@ fn vfader_global(
     );
 
     // Fill
-    let fill_height = track_height * normalized;
     let fill_rect = egui::Rect::from_min_max(
-        egui::pos2(track_rect.min.x + 1.0, track_rect.max.y - fill_height),
+        egui::pos2(
+            track_rect.min.x + 1.0,
+            track_rect.max.y - track_height * share,
+        ),
         egui::pos2(track_rect.max.x - 1.0, track_rect.max.y - 1.0),
     );
     if fill_rect.height() > 0.0 {
@@ -359,4 +396,29 @@ fn vfader_global(
             egui::Stroke::new(width_pct(scale, 0.0018518518), OFF_WHITE),
         );
     }
+
+    // Value below the track: the setting, not what the host modulates it to
+    painter.text(
+        egui::pos2(cx, rect.max.y),
+        egui::Align2::CENTER_BOTTOM,
+        value_text(param.unmodulated_plain_value()),
+        egui::FontId::proportional(font_size(scale, 0.0074074073)),
+        accent,
+    );
+    track_rect
+}
+
+/// Output's value text: decibels, or "-inf dB" where the fader is silent.
+fn output_text(gain: f32) -> String {
+    let db = util::gain_to_db(gain);
+    if db <= util::MINUS_INFINITY_DB {
+        "-inf dB".to_string()
+    } else {
+        format!("{db:+.1} dB")
+    }
+}
+
+/// Width's and Body's value text.
+fn plain_text(value: f32) -> String {
+    format!("{value:.2}")
 }

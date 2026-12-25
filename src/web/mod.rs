@@ -206,7 +206,7 @@ impl WebEngine {
         }
     }
 
-    /// The [`Report`] for the editor; takes the diode meter's peak.
+    /// The [`Report`] for the editor; takes the meters' peaks.
     pub fn report(&mut self) -> Report {
         let mut held = NoteMask::default();
         for note in self.plugin.voice_manager.active_notes() {
@@ -214,6 +214,7 @@ impl WebEngine {
         }
         Report {
             diode_reduction_db: self.plugin.diode_meter.take(),
+            output: self.plugin.output_meter.take(),
             voices: self.active_voices() as u32,
             held,
         }

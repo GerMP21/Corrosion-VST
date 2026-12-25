@@ -36,6 +36,33 @@ pub(super) fn paint_screw(painter: &egui::Painter, center: egui::Pos2, radius: f
     );
 }
 
+/// The share of a control's travel (0 to 1) `value` sits at, over
+/// `min..max`. A control over the parameter's whole range follows the
+/// parameter's own taper, so it sits where the host's position does.
+fn share_of(param: &FloatParam, value: f32, min: f32, max: f32) -> f32 {
+    if spans_own_range(param, min, max) {
+        param.preview_normalized(value)
+    } else if (max - min).abs() > f32::EPSILON {
+        ((value - min) / (max - min)).clamp(0.0, 1.0)
+    } else {
+        0.5
+    }
+}
+
+/// The value at `share` of the travel: the inverse of `share_of`.
+fn value_at_share(param: &FloatParam, share: f32, min: f32, max: f32) -> f32 {
+    if spans_own_range(param, min, max) {
+        param.preview_plain(share)
+    } else {
+        min + share * (max - min)
+    }
+}
+
+/// Whether `min..max` is the parameter's whole range.
+fn spans_own_range(param: &FloatParam, min: f32, max: f32) -> bool {
+    param.preview_plain(0.0) == min && param.preview_plain(1.0) == max
+}
+
 /// Industrial knob widget. Returns response.
 pub(super) fn industrial_knob(
     ui: &mut egui::Ui,
@@ -90,7 +117,7 @@ pub(super) fn industrial_knob_text(
     // Drag interaction
     if response.drag_started() {
         let drag_state = KnobDragState {
-            start_value: display_value,
+            start_share: share_of(param, display_value, min, max),
             start_pointer_y: response
                 .interact_pointer_pos()
                 .map(|pointer| pointer.y)
@@ -106,13 +133,14 @@ pub(super) fn industrial_knob_text(
             .data(|data| data.get_temp::<KnobDragState>(drag_start_id));
 
         if let (Some(drag_state), Some(pointer)) = (drag_state, response.interact_pointer_pos()) {
-            let new_value = knob_drag_value(
-                drag_state.start_value,
+            let share = knob_drag_value(
+                drag_state.start_share,
                 pointer.y - drag_state.start_pointer_y,
-                min,
-                max,
+                0.0,
+                1.0,
                 scale,
             );
+            let new_value = value_at_share(param, share, min, max);
             display_value = new_value;
             if (new_value - param.value()).abs() > f32::EPSILON {
                 setter.set_parameter(param, new_value);
@@ -125,11 +153,7 @@ pub(super) fn industrial_knob_text(
         setter.end_set_parameter(param);
     }
 
-    let normalized = if (max - min).abs() > f32::EPSILON {
-        ((display_value - min) / (max - min)).clamp(0.0, 1.0)
-    } else {
-        0.5
-    };
+    let normalized = share_of(param, display_value, min, max);
 
     // Paint knob
     let center = egui::pos2(rect.center().x, rect.min.y + radius);

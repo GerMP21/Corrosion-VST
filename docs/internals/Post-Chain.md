@@ -96,7 +96,7 @@ let gain = self.output_gain_smoother.next();
 
 The chain also keeps `space_mode`, `space_amount` (clamped to 0–1, not smoothed), the BODY mix (`body_amount`, its target and a primed flag, smoothed with τ 20 ms in `process`) and `quality_mode`.
 
-`src/dsp/post_processing/mod.rs` declares the nine modules and re-exports the public types: `FemBodyResonator`, `HrtfSpread`, `LookaheadLimiter`, `LorenzDrive`, `DiodeMeter`, `OversampledClipper`, `PostProcessingChain`, `PostQualityMode`, `FactoryEcho`, `FactoryReverb`, `SpaceMode`, `SpringReverb` and `LadderFilter`. `src/dsp/mod.rs` re-exports them again as `dsp::…`, and also `LOOKAHEAD_SAMPLES` as `dsp::LOOKAHEAD_LIMITER_SAMPLES`.
+`src/dsp/post_processing/mod.rs` declares the nine modules and re-exports the public types: `FemBodyResonator`, `HrtfSpread`, `LookaheadLimiter`, `LorenzDrive`, `OversampledClipper`, `PostProcessingChain`, `PostQualityMode`, `FactoryEcho`, `FactoryReverb`, `SpaceMode`, `SpringReverb` and `LadderFilter`. `src/dsp/mod.rs` re-exports them again as `dsp::…`, and also `LOOKAHEAD_SAMPLES` as `dsp::LOOKAHEAD_LIMITER_SAMPLES`.
 
 ## Mono and stereo handling
 
@@ -187,9 +187,9 @@ The oversampling machinery (cascaded 2× polyphase half-band IIR stages) is desc
 
 ## Output gain
 
-Output (`output_param` in `src/params/enums.rs`) stores a **linear gain** from 0 to `db_to_gain(40.0)` (×100, +40 dB), default 1.0 (0 dB). It is shown and typed in dB (`v2s_f32_gain_to_db` / `s2v_f32_gain_to_db`, −inf at 0) and uses a gain-skewed range (`gain_skew_factor(−60, 40)`), which puts −10 dB at the middle of the travel and 0 dB at about 57 %. Storing the gain, not dB, keeps presets and projects at their level. Host automation is stored as normalized positions, so any change to this range or taper moves automated levels, and that can't be migrated (see [Presets and Migrations](Presets-and-Migrations)).
+Output (`output_param` in `src/params/enums.rs`) stores a **linear gain** from 0 to `db_to_gain(40.0)` (×100, +40 dB), default ×10 (+20 dB). It is shown and typed in dB (`v2s_f32_gain_to_db` / `s2v_f32_gain_to_db`, −inf at 0) and uses a gain-skewed range (`gain_skew_factor(−60, 40)`), which puts −10 dB at the middle of the travel and 0 dB at about 57 %. Storing the gain, not dB, keeps presets and projects at their level. Host automation is stored as normalized positions, so any change to this range or taper moves automated levels, and that can't be migrated (see [Presets and Migrations](Presets-and-Migrations)).
 
-The gain is applied after the diode stage and before the limiter (see [Why this order](#why-this-order)). The factory bank uses Output as each preset's level trim (see [Factory Bank](Factory-Bank)).
+The gain is applied after the diode stage and before the limiter (see [Why this order](#why-this-order)). The header's OUTPUT fader and the host share this range and taper, and the bars beside the fader show the level after the limiter (see [Editor](Editor#output-meter)). The factory bank uses Output as each preset's level trim (see [Factory Bank](Factory-Bank)).
 
 ## Latency
 

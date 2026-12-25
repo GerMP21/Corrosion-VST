@@ -17,7 +17,10 @@ Each item notes the relevant file(s) and an acceptance check.
 
 ## Sound and behaviour
 
-Nothing open.
+- [ ] **[VERIFY] Saving may store the host's modulation**
+  (`Preset::from_params`, `KitPad::from_params`): they read the modulated
+  value, so a preset saved or a pad assigned while a CLAP host modulates a
+  parameter would keep that moment's value. Seen in the code, not reproduced.
 
 ## Factory bank and site tooling
 
@@ -59,10 +62,6 @@ The items found here were fixed by `fix-internals-wiki-findings`
   Needs a stereo input in `AUDIO_IO_LAYOUTS` (today instrument-only), the
   input threaded into the exciter dispatch, the MIDI exciters gated, and
   feedback stabilised (resonator plus audio-in is a closed loop).
-- [ ] **[MISSING] Output level meter** (PRD §20.3). The header has the Output
-  fader and the diode stage's clip indicator (`DiodeMeter`), but no level
-  meter. *Accept:* a peak/RMS meter fed lock-free from the audio thread, with
-  a GUI test.
 
 ## Testing and release infrastructure
 

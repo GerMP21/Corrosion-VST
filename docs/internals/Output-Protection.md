@@ -185,6 +185,17 @@ The window holds the 48 newest inputs, not the sample being output: that sample'
 - **Latency.** The 48 samples are reported to the host while Lookahead is selected (`Corrosion::latency_change`); see [Post Chain](Post-Chain#latency).
 - **State and switching.** While Hard is selected the Lookahead lines are still written (`LookaheadLimiter::feed`, a store and an index step, no limiting), so they always hold the last 48 samples of the signal. A mode change (`follow_limiter_mode`, at a block's start) crossfades linearly from the old path to the new one over those 48 samples, and a switch into Lookahead starts its gain at unity (`release_gain`). So switching back to Lookahead never replays what the line held when it was last used, and it doesn't start from 1 ms of silence: across a Hard → Lookahead switch on a held 440 Hz tone the level moves −2.1 dB over the first 2 ms and the largest step is 1.09× the tone's own (`switching_back_to_lookahead_replays_no_old_audio`, `switching_to_lookahead_leaves_no_gap`). Clearing the line on the switch instead would fade to silence and jump back at 1 ms. Steady in either mode the output is what that path alone gives. The first mode after `new`, `initialize` or `reset` applies at once; `reset()` and the end of an All Sound Off fade clear the lines.
 
+### The output meter
+
+The bars beside the editor's OUTPUT fader show what this limiter passes and how hard it works.
+
+- `process_block` follows, per sample, the peaks of the limited frame (left and right) and of the unlimited one (`OutputPeaks` in `src/dsp/meters.rs`), in local variables. Nothing in the signal path reads them.
+- At the end of the block it publishes the two output peaks and the excess, `20·log10(unlimited peak / ceiling)`, 0 under the ceiling, to `OutputMeter`.
+- The excess compares the signal before the limiter with the **ceiling**, not with the limiter's output: Lookahead delays its output by 48 samples, so the two frames aren't the same moment. The reading is the same in both modes (`the_meter_reads_the_output_and_the_limiters_excess`).
+- The diode stage has no part in it (`a_clipping_diode_stage_alone_reads_no_excess`).
+
+How the bars are drawn is on [Editor](Editor#output-meter).
+
 ## Traps
 
 - **Don't treat the in-stage clamps as protection.** The filter's saturators, the drives' ±1 and ±1.5 clamps, the body's ±1 and the spread's ±1.5 are guards that shape loud signals; the diode stage and the limiter are the protection.
@@ -197,7 +208,8 @@ The window holds the 48 newest inputs, not the sample being output: that sample'
 ## Source files
 
 - [`src/dsp/post_processing/half_band.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/half_band.rs): the elliptic half-band design and the polyphase all-pass up- and down-samplers, with their tests.
-- [`src/dsp/post_processing/oversampled_clipper.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/oversampled_clipper.rs): `OversampledClipper` (the diode curve, headroom, smoothing, tanh table, 2 Hz DC blocker) and `DiodeMeter`.
+- [`src/dsp/post_processing/oversampled_clipper.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/oversampled_clipper.rs): `OversampledClipper` (the diode curve, headroom, smoothing, tanh table, 2 Hz DC blocker).
+- [`src/dsp/meters.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/meters.rs): `DiodeMeter`, `OutputMeter` and `OutputPeaks`.
 - [`src/dsp/post_processing/lookahead_limiter.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/post_processing/lookahead_limiter.rs): `LookaheadLimiter` and `LOOKAHEAD_SAMPLES`.
 - [`src/dsp/utils/dc_blocker.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/dsp/utils/dc_blocker.rs): `StereoDcBlocker`, the 10 Hz voice-mix high-pass.
 - [`src/lib.rs`](https://github.com/GerMP21/Corrosion-VST/blob/main/src/lib.rs): `LIMITER_THRESHOLD`, `VOICE_MIX_DC_CUTOFF_HZ`, `apply_output_limiter`, `configure_output_limiters`, `limit_frame`, the meter publishing and the limiter tests.

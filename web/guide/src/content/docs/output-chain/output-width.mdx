@@ -15,13 +15,23 @@ Two controls in the header that do exactly what they say: **OUTPUT** is the fina
 
 The final volume, in dB, from silence up to <Data param="output" field="max" />. A new instance starts at <Data param="output" field="default" />, which makes up the level the body adds when it's on: with **BODY** at 0 the default note would otherwise be about 20 dB quieter. Every preset stores its own Output, and that's how the factory bank is levelled.
 
-The fader's travel is curved so the useful region gets plenty of room: 0 dB sits a little above the middle, and the whole −20 to +6 dB range takes about a fifth of the travel. Fine adjustments are easy; you don't have to nudge it by a pixel.
+The fader's travel is curved so the useful region gets plenty of room: 0 dB sits a little above the middle, and the whole −20 to +6 dB range takes about a fifth of the travel. The value under the fader tells you where you are.
 
-The ceiling still holds, so past a certain point turning OUTPUT up doesn't make things louder; it drives them into the diode stage. Watch the red dot in the **Brickwall Limiter** panel to see when that happens.
+**Tip:** hold **Shift** while you drag for fine moves. The fader then follows a tenth of your hand's travel, starting from where it is, so matching two presets to half a dB stops being a test of your wrist. It works on **WIDTH** and **BODY** too.
+
+The ceiling still holds, so past a certain point turning OUTPUT up doesn't make things louder; it squashes them against the output limiter. The bars beside the fader turn red when that happens.
 
 <Clips param="output" />
 
 Host automation of OUTPUT recorded before it was shown in dB now maps to different levels. If an old project suddenly jumps in volume, re-record that lane.
+
+## The level meter
+
+The two thin bars on either side of the OUTPUT fader show the peak level leaving the plugin, left and right, from −60 dBFS at the bottom to 0 at the top. They jump up with every hit and fall back at 20 dB per second.
+
+Yellow is business as usual. When the bars go orange and then red, the sound arriving at the limiter is over the ceiling and the limiter is cutting it down; full red means it's 6 dB over, or more. The bars themselves stop just short of the top, because that's as loud as the ceiling lets anything get. A flash on the hardest hits is nothing to worry about. If they stay red, pull **OUTPUT** down until they settle: you lose very little loudness and get your transients back.
+
+Don't confuse them with the red dot in the **Brickwall Limiter** panel. The dot watches the [diode stage](/wiki/output-chain/diode-limiter/#the-diode-meter), which comes *before* OUTPUT, so this fader can't put it out.
 
 ## WIDTH
 

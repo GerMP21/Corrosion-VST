@@ -1032,7 +1032,20 @@ host state keep their level. It's shown and typed in dB
 gain-skewed taper (`gain_skew_factor(−60, 40)`): −10 dB at the middle of the
 travel, 0 dB at 0.575, −20 to +6 dB across 0.189 (it was 0.010 and 0.019 with
 the linear range). Host automation of Output recorded before the change maps
-to different gains (BREAKING, not migratable).
+to different gains (BREAKING, not migratable). The header's OUTPUT fader follows
+the same taper since `output-meter-and-fader-taper`; until then it was linear
+in gain, with 0 dB at 1 % of its travel. The CUTOFF knob had the same fault
+(linear in Hz over a skewed parameter) and was fixed with it.
+
+**Output meter** (`output-meter-and-fader-taper`): `process_block` follows the
+peaks of each frame after the limiter and before it (`dsp::OutputPeaks`) and
+publishes three values per block to `dsp::OutputMeter`: left and right output
+peaks, and the dB by which the signal before the limiter exceeds Analog
+Ceiling. The editor draws two bars beside the OUTPUT fader, −60 to 0 dBFS,
+instant rise and 20 dB/s fall, yellow until the excess passes 0.1 dB and fully
+red at 6 dB. It shares its cell type with `DiodeMeter` (`src/dsp/meters.rs`).
+The web engine's `Report` carries the three values (36 bytes). Renders are
+bit-identical to the version without it.
 
 Every parameter's display name is unique (`parameter_names_are_unique`), and
 `into_params` builds them with the live names

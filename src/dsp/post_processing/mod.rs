@@ -23,7 +23,7 @@ pub use lookahead_limiter::LookaheadLimiter;
 /// Chaotic drive stage used before body and spatial processing.
 pub use lorenz_drive::LorenzDrive;
 /// Final oversampled clipper / limiter stage.
-pub use oversampled_clipper::{DiodeMeter, OversampledClipper};
+pub use oversampled_clipper::OversampledClipper;
 /// Full post-processing pipeline that wires the individual stages together.
 pub use post_chain::{PostProcessingChain, PostQualityMode};
 /// Space algorithms and mode selection used by the post chain.

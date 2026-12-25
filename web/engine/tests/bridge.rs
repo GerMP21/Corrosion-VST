@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use corrosion::dsp::DiodeMeter;
-use corrosion::gui_notes::{EditorNoteEvent, EditorNotes};
+use corrosion::dsp::{DiodeMeter, OutputLevels, OutputMeter};
+use corrosion::gui_notes::{EditorNoteEvent, EditorNotes, NoteMask};
 use corrosion::web::protocol::{decode, Command, Report};
 use corrosion::web::{EditorBridge, WebEngine};
 use corrosion::{CorrosionParams, Preset};
@@ -36,6 +36,7 @@ impl Page {
             Arc::new(CorrosionParams::default()),
             notes.clone(),
             Arc::new(DiodeMeter::new()),
+            Arc::new(OutputMeter::new()),
         );
         Self {
             bridge,
@@ -161,16 +162,31 @@ fn a_preset_loaded_in_the_editor_reaches_the_engine() {
     );
 }
 
+/// A report survives the trip, and its levels reach the editor's meters.
 #[test]
-fn the_report_carries_the_diode_meter() {
+fn the_report_carries_the_meters() {
     let report = Report {
         diode_reduction_db: 3.5,
         voices: 4,
-        held: Default::default(),
+        held: NoteMask([1 << 60, 1 << 3]),
+        output: OutputLevels {
+            left: 0.5,
+            right: 0.25,
+            over_ceiling_db: 7.0,
+        },
     };
-    let mut page = Page::new();
-    page.bridge.apply_report(&report.encode());
-    assert_eq!(page.bridge.voices(), 4);
+    let diode = Arc::new(DiodeMeter::new());
+    let output = Arc::new(OutputMeter::new());
+    let mut bridge = EditorBridge::new(
+        Arc::new(CorrosionParams::default()),
+        Arc::new(EditorNotes::new()),
+        diode.clone(),
+        output.clone(),
+    );
+    bridge.apply_report(&report.encode());
+    assert_eq!(bridge.voices(), 4);
+    assert_eq!(diode.take(), 3.5);
+    assert_eq!(output.take(), report.output);
     assert_eq!(Report::decode(&report.encode()), Some(report));
 }
 
@@ -237,6 +253,7 @@ fn a_changed_parameter_leaves_the_default_patch() {
         params.clone(),
         Arc::new(EditorNotes::new()),
         Arc::new(DiodeMeter::new()),
+        Arc::new(OutputMeter::new()),
     );
     // A session of the default sound goes through normalized values.
     bridge.load_preset(&Preset::from_params("Session", &CorrosionParams::default()));

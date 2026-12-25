@@ -270,3 +270,29 @@ fn a_quiet_block_reports_no_reduction() {
     let reduction = reduction_after(&mut engine, 40);
     assert!(reduction < 0.1, "the report carried {reduction:.3} dB");
 }
+
+/// Spec "Loud chord in the web app": Output pushed into the limiter shows in
+/// the report's levels, and a quiet note doesn't.
+#[test]
+fn the_report_carries_the_output_level() {
+    for (output, over) in [(1.0f32, false), (100.0, true)] {
+        let mut engine = WebEngine::new(48_000.0);
+        let mut preset = Preset::from_params("Level", &CorrosionParams::default());
+        preset.output = output;
+        engine.load_preset(&preset);
+        // Let Output glide to the preset's level before the notes.
+        for _ in 0..40 {
+            engine.process(corrosion_web_engine::MAX_BLOCK);
+        }
+        for note in [48u8, 55, 60] {
+            engine.midi(0x90, note, 110);
+        }
+        for _ in 0..40 {
+            engine.process(corrosion_web_engine::MAX_BLOCK);
+        }
+        let levels = engine.report().output;
+        assert!(levels.left > 0.0 && levels.right > 0.0, "{levels:?}");
+        assert_eq!(levels.over_ceiling_db > 6.0, over, "{levels:?}");
+        assert_eq!(engine.report().output, Default::default(), "taken once");
+    }
+}

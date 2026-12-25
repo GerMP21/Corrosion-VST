@@ -3,11 +3,11 @@
 //! The editor (GUI thread) plays notes with the mouse or the computer
 //! keyboard; the audio thread drains them at the start of each block and
 //! handles them as host notes on channel 0. Between the two sits
-//! [`EditorNotes`](crate::gui_notes::EditorNotes): a preallocated, lock-free single-producer,
+//! [`EditorNotes`]: a preallocated, lock-free single-producer,
 //! single-consumer ring, a release-all flag for an editor that closes, and
 //! the held-note mask the audio thread publishes for the key highlights.
 //!
-//! The GUI side is [`NoteSender`](crate::gui_notes::NoteSender). It tracks which notes it holds and why
+//! The GUI side is [`NoteSender`]. It tracks which notes it holds and why
 //! (mouse, computer key), keeps a backlog when the ring is full so no event
 //! is lost, and releases everything it holds when the editor loses focus or
 //! closes. Nothing here depends on the GUI toolkit, so the CI lane tests it.

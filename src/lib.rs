@@ -1090,6 +1090,9 @@ pub struct Corrosion {
     /// The diode stage's reduction, published once per block for the
     /// editor's limiter dot (`add-asymmetric-diode-stage`).
     diode_meter: Arc<dsp::DiodeMeter>,
+    /// The output level, published once per block for the editor's meter
+    /// (`output-meter-and-fader-taper`).
+    output_meter: Arc<dsp::OutputMeter>,
     /// Notes played on the editor's keyboard, and the held notes published
     /// back for its highlights (`add-editor-keyboard`).
     editor_notes: Arc<gui_notes::EditorNotes>,
@@ -1152,6 +1155,7 @@ impl Default for Corrosion {
             panic_gain: 1.0,
             panic_step: 0.0,
             diode_meter: Arc::new(dsp::DiodeMeter::new()),
+            output_meter: Arc::new(dsp::OutputMeter::new()),
             editor_notes: Arc::new(gui_notes::EditorNotes::new()),
             editor_note_state: gui_notes::EditorNoteState::default(),
             mix_dc_blocker: dsp::StereoDcBlocker::new(VOICE_MIX_DC_CUTOFF_HZ),
@@ -1537,20 +1541,24 @@ impl Corrosion {
     {
         let block = self.begin_block(sample_rate, host_tempo);
         self.handle_editor_notes();
+        let mut peaks = dsp::OutputPeaks::default();
         for sample_id in 0..block_len {
             // Handle any MIDI events scheduled for this sample
             process_pending_events(self, sample_id as u32, next_event, &mut fetch_next);
             let (left, right) = self.render_frame_unlimited(&block);
             let limited = self.limit_frame(left, right, &block);
+            peaks.add(limited, (left, right));
             write(sample_id, limited, (left, right));
         }
         self.editor_notes
             .publish_held(self.voice_manager.active_notes());
-        // The diode stage's reduction for the editor's dot, published here
-        // so every host of this block path (the plugin, the web app, the
+        // The diode stage's reduction for the editor's dot and the output
+        // level for its meter, published here so every host of this block path (the plugin, the web app, the
         // offline renderer) feeds it.
         self.diode_meter
             .publish(self.post_chain.take_clipper_reduction_db());
+        self.output_meter
+            .publish(peaks.levels(block.limiter_threshold));
         block
     }
 
@@ -1746,6 +1754,7 @@ impl Plugin for Corrosion {
                 self.params.clone(),
                 self.params.editor_state.clone(),
                 self.diode_meter.clone(),
+                self.output_meter.clone(),
                 self.editor_notes.clone(),
             )
         }
@@ -1807,6 +1816,11 @@ mod vendor_metadata_tests;
 #[cfg(test)]
 #[path = "tests/c5_measurements.rs"]
 mod c5_measurements;
+
+/// The output meter's data (`output-meter-and-fader-taper`).
+#[cfg(test)]
+#[path = "tests/output_meter_tests.rs"]
+mod output_meter_tests;
 
 /// The output ceiling in both limiter modes (`h07-hard-limiter-honors-analog-ceiling`).
 #[cfg(test)]

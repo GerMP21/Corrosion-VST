@@ -2,6 +2,7 @@ mod browser;
 mod exciter_column;
 mod header;
 mod keyboard;
+mod output_meter;
 mod processing_column;
 mod resonator_column;
 mod widgets;
@@ -10,6 +11,7 @@ use browser::*;
 use exciter_column::*;
 use header::*;
 use keyboard::*;
+use output_meter::OutputMeterView;
 use processing_column::*;
 use resonator_column::*;
 use widgets::*;
@@ -183,6 +185,8 @@ struct EditorUiState {
     /// and the editor time it was last updated.
     diode_dot_db: f32,
     diode_dot_time: Option<f64>,
+    /// The output level meter beside the OUTPUT fader.
+    output_meter: OutputMeterView,
     /// The keyboard strip at the bottom (`add-editor-keyboard`).
     keyboard: KeyboardStrip,
 }
@@ -251,6 +255,7 @@ impl EditorUiState {
             diode_meter: Arc::new(crate::dsp::DiodeMeter::new()),
             diode_dot_db: 0.0,
             diode_dot_time: None,
+            output_meter: OutputMeterView::new(Arc::new(crate::dsp::OutputMeter::new())),
             keyboard: KeyboardStrip::new(Arc::new(crate::gui_notes::EditorNotes::new())),
             randomizer_mode: crate::randomizer::RandomizerMode::Safe,
             randomizer_noise: crate::dsp::utils::noise::Noise::new(clock_seed()),
@@ -540,7 +545,8 @@ impl EditorUiState {
 
 #[derive(Clone, Copy)]
 struct KnobDragState {
-    start_value: f32,
+    /// Where the knob was, as a share of its travel.
+    start_share: f32,
     start_pointer_y: f32,
 }
 
@@ -577,12 +583,13 @@ pub struct WebEditor {
 
 #[cfg(feature = "web-gui")]
 impl WebEditor {
-    /// An editor for `params`, reading the engine's diode meter and sending
-    /// its keyboard's notes through `editor_notes` (both bridged by
+    /// An editor for `params`, reading the engine's meters and sending its
+    /// keyboard's notes through `editor_notes` (both bridged by
     /// `crate::web::EditorBridge`). `seed` seeds the randomizer.
     pub fn new(
         params: Arc<CorrosionParams>,
         diode_meter: Arc<crate::dsp::DiodeMeter>,
+        output_meter: Arc<crate::dsp::OutputMeter>,
         editor_notes: Arc<crate::gui_notes::EditorNotes>,
         seed: u32,
     ) -> Self {
@@ -590,6 +597,7 @@ impl WebEditor {
         let mut state = EditorUiState {
             loaded_preset: params.loaded_preset.clone(),
             diode_meter,
+            output_meter: OutputMeterView::new(output_meter),
             keyboard: KeyboardStrip::new(editor_notes),
             randomizer_noise: crate::dsp::utils::noise::Noise::new(seed.max(1)),
             ..EditorUiState::new(scale, scaled_editor_size(ui_scale_factor(scale)))
@@ -670,6 +678,7 @@ pub fn create_editor(
     params: Arc<CorrosionParams>,
     editor_state: Arc<EguiState>,
     diode_meter: Arc<crate::dsp::DiodeMeter>,
+    output_meter: Arc<crate::dsp::OutputMeter>,
     editor_notes: Arc<crate::gui_notes::EditorNotes>,
 ) -> Option<Box<dyn Editor>> {
     let initial_scale = params.ui_scale.value();
@@ -681,6 +690,7 @@ pub fn create_editor(
         EditorUiState {
             loaded_preset: params.loaded_preset.clone(),
             diode_meter,
+            output_meter: OutputMeterView::new(output_meter),
             keyboard: KeyboardStrip::new(editor_notes),
             ..EditorUiState::new(initial_scale, initial_size)
         },
@@ -689,6 +699,7 @@ pub fn create_editor(
         |egui_ctx, state| {
             super::fonts::install(egui_ctx);
             state.keyboard.reopened();
+            state.output_meter.reopened();
         },
         move |egui_ctx, setter, state| {
             let ui_scale = params.ui_scale.value();

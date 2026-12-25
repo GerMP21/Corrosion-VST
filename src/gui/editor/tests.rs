@@ -2886,3 +2886,597 @@ mod loaded_preset {
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
+
+/// The header's Output, Width and Body faders, drawn by the whole editor
+/// (`output-meter-and-fader-taper`).
+mod header_faders {
+    use super::super::EditorUiState;
+    use crate::params::{output_param, CorrosionParams};
+    use nih_plug::prelude::{util, Param, ParamPtr};
+    use nih_plug_egui::egui;
+
+    /// A host stand-in that remembers what was set, per frame.
+    #[derive(Default)]
+    struct Recorder(std::sync::Mutex<Vec<(ParamPtr, f32)>>);
+
+    // SAFETY: the pointers are only compared.
+    unsafe impl Send for Recorder {}
+    unsafe impl Sync for Recorder {}
+
+    impl nih_plug::prelude::GuiContext for Recorder {
+        fn plugin_api(&self) -> nih_plug::prelude::PluginApi {
+            nih_plug::prelude::PluginApi::Clap
+        }
+        fn request_resize(&self) -> bool {
+            false
+        }
+        unsafe fn raw_begin_set_parameter(&self, _param: ParamPtr) {}
+        unsafe fn raw_set_parameter_normalized(&self, param: ParamPtr, normalized: f32) {
+            self.0.lock().unwrap().push((param, normalized));
+        }
+        unsafe fn raw_end_set_parameter(&self, _param: ParamPtr) {}
+        fn get_state(&self) -> nih_plug::prelude::PluginState {
+            unimplemented!("not used here")
+        }
+        fn set_state(&self, _state: nih_plug::prelude::PluginState) {}
+    }
+
+    /// What one header fader drew in the last frame.
+    pub(super) struct Fader {
+        pub cell: egui::Rect,
+        pub track: egui::Rect,
+        /// The filled share of the track (0 empty, 1 full).
+        pub share: f32,
+        /// Every filled rectangle inside the cell beside the track.
+        pub beside: Vec<(egui::Rect, egui::Color32)>,
+    }
+
+    pub(super) struct Drawn {
+        /// Output, Width, Body.
+        pub faders: [Fader; 3],
+        pub texts: Vec<(String, egui::Rect)>,
+        pub lines: Vec<[egui::Pos2; 2]>,
+        /// Whether the frame asked for another one at once.
+        pub repaints: bool,
+        /// The last normalized value set in each frame.
+        pub set: Vec<Option<(ParamPtr, f32)>>,
+    }
+
+    /// One frame's input.
+    #[derive(Clone, Default)]
+    pub(super) struct Frame {
+        pub events: Vec<egui::Event>,
+        pub shift: bool,
+        pub time: Option<f64>,
+    }
+
+    pub(super) fn draw_with(
+        ctx: &egui::Context,
+        state: &mut EditorUiState,
+        params: &CorrosionParams,
+        scale: f32,
+        frames: &[Frame],
+    ) -> Drawn {
+        let gui = Recorder::default();
+        let setter = nih_plug::prelude::ParamSetter::new(&gui);
+        super::super::apply_editor_style(ctx, scale);
+        let mut set = Vec::new();
+        let mut last = None;
+        for (index, frame) in frames.iter().enumerate() {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(
+                        super::super::editor_width(scale),
+                        super::super::BASE_EDITOR_HEIGHT as f32 * scale,
+                    ),
+                )),
+                time: Some(frame.time.unwrap_or(index as f64 * 0.05)),
+                modifiers: egui::Modifiers {
+                    shift: frame.shift,
+                    ..Default::default()
+                },
+                events: frame.events.clone(),
+                ..Default::default()
+            };
+            last = Some(ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    super::super::render_ui(ui, params, &setter, state, scale);
+                });
+            }));
+            set.push(gui.0.lock().unwrap().drain(..).last());
+        }
+        let output = last.expect("a frame");
+        let mut fills = Vec::new();
+        let mut texts = Vec::new();
+        let mut lines = Vec::new();
+        for clipped in &output.shapes {
+            match &clipped.shape {
+                egui::Shape::LineSegment { points, .. } => lines.push(*points),
+                egui::Shape::Rect(r) if r.fill != egui::Color32::TRANSPARENT => {
+                    fills.push((r.rect, r.fill))
+                }
+                egui::Shape::Text(t) => texts.push((
+                    t.galley.job.text.clone(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                _ => {}
+            }
+        }
+        let fader = |ptr: ParamPtr| {
+            let (_, cell) = super::super::DRAWN_BADGES
+                .with(|badges| badges.borrow().get(&ptr).copied())
+                .expect("the header draws the fader");
+            let inside: Vec<_> = fills
+                .iter()
+                .filter(|(rect, _)| cell.contains_rect(*rect))
+                .copied()
+                .collect();
+            let centred = |rect: &egui::Rect| (rect.center().x - cell.center().x).abs() < 0.5;
+            let track = inside
+                .iter()
+                .find(|(rect, fill)| centred(rect) && *fill == super::super::RECESSED_BG)
+                .expect("a track")
+                .0;
+            let top = inside
+                .iter()
+                .find(|(rect, fill)| centred(rect) && *fill != super::super::RECESSED_BG)
+                .map_or(track.max.y, |(rect, _)| rect.min.y);
+            Fader {
+                cell,
+                track,
+                share: (track.max.y - top) / track.height(),
+                beside: inside
+                    .into_iter()
+                    .filter(|(rect, _)| !centred(rect))
+                    .collect(),
+            }
+        };
+        Drawn {
+            faders: [
+                fader(params.output.as_ptr()),
+                fader(params.width.as_ptr()),
+                fader(params.body.as_ptr()),
+            ],
+            texts,
+            lines,
+            repaints: output.viewport_output[&egui::ViewportId::ROOT]
+                .repaint_delay
+                .is_zero(),
+            set,
+        }
+    }
+
+    fn draw(params: &CorrosionParams, scale: f32, frames: &[Frame]) -> Drawn {
+        let ctx = crate::gui::editor::editor_test_context();
+        draw_with(&ctx, &mut super::dot_state(), params, scale, frames)
+    }
+
+    fn at_rest(params: &CorrosionParams, scale: f32) -> Drawn {
+        draw(params, scale, &[Frame::default(), Frame::default()])
+    }
+
+    fn with_output(db: f32) -> CorrosionParams {
+        CorrosionParams {
+            output: output_param(util::db_to_gain(db)),
+            ..Default::default()
+        }
+    }
+
+    fn moved(pos: egui::Pos2, shift: bool) -> Frame {
+        Frame {
+            events: vec![egui::Event::PointerMoved(pos)],
+            shift,
+            time: None,
+        }
+    }
+
+    fn button(pos: egui::Pos2, pressed: bool, shift: bool) -> Frame {
+        Frame {
+            events: vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers {
+                    shift,
+                    ..Default::default()
+                },
+            }],
+            shift,
+            time: None,
+        }
+    }
+
+    /// The point on `track` at `share` of its travel.
+    fn at(track: egui::Rect, share: f32) -> egui::Pos2 {
+        egui::pos2(track.center().x, track.max.y - share * track.height())
+    }
+
+    /// Spec "Where levels sit": the fader is where the host shows Output.
+    #[test]
+    fn output_sits_where_the_host_shows_it() {
+        for (db, expected) in [(-20.0, 0.44), (0.0, 0.575), (20.0, 0.76), (40.0, 1.0)] {
+            let params = with_output(db);
+            let share = at_rest(&params, 1.0).faders[0].share;
+            assert!(
+                (share - expected).abs() < 0.01,
+                "{db} dB drawn at {share:.3}, expected {expected}"
+            );
+            assert!((share - params.output.unmodulated_normalized_value()).abs() < 0.01);
+        }
+    }
+
+    /// Spec "Click": the clicked share is the host's position, and past the
+    /// ends Output is at exactly its limits.
+    #[test]
+    fn clicking_output_sets_the_hosts_position() {
+        let params = with_output(6.0);
+        let track = at_rest(&params, 1.0).faders[0].track;
+        let click = |pos| {
+            let frames = [
+                Frame::default(),
+                moved(pos, false),
+                button(pos, true, false),
+                button(pos, false, false),
+            ];
+            let set = draw(&params, 1.0, &frames).set.into_iter().flatten().last();
+            let (ptr, normalized) = set.expect("the click set a value");
+            assert_eq!(ptr, params.output.as_ptr());
+            normalized
+        };
+        for share in [0.2, 0.575, 0.9] {
+            let set = click(at(track, share));
+            assert!((set - share).abs() < 1e-3, "clicked {share}, set {set}");
+        }
+        assert_eq!(params.output.preview_plain(click(at(track, 1.02))), 100.0);
+        assert_eq!(params.output.preview_plain(click(at(track, -0.02))), 0.0);
+    }
+
+    /// Width and Body are linear: they stay where they were.
+    #[test]
+    fn width_and_body_stay_where_they_were() {
+        for (width, body) in [(-2.0, 0.0), (1.0, 2.62), (3.0, 5.0)] {
+            let params = CorrosionParams {
+                width: crate::params::width_param(width),
+                body: crate::params::body_param(body),
+                ..Default::default()
+            };
+            let drawn = at_rest(&params, 1.0);
+            // An empty fill isn't drawn, and its frame takes the last point.
+            for (fader, share) in [(1, (width + 2.0) / 5.0), (2, body / 5.0)] {
+                let shown = drawn.faders[fader].share;
+                assert!((shown - share).abs() < 0.02, "{shown} against {share}");
+            }
+        }
+    }
+
+    /// Specs "Values on a new instance" and "Every UI Scale".
+    #[test]
+    fn each_fader_shows_its_value_in_its_own_cell() {
+        for (params, values) in [
+            (CorrosionParams::default(), ["+20.0 dB", "0.50", "0.00"]),
+            (with_output(-200.0), ["-inf dB", "0.50", "0.00"]),
+            // The longest text the fader shows.
+            (with_output(-58.8), ["-58.8 dB", "0.50", "0.00"]),
+        ] {
+            for scale in [0.5, 0.75, 1.0, 1.5] {
+                let drawn = at_rest(&params, scale);
+                for (fader, value) in drawn.faders.iter().zip(values) {
+                    let inside: Vec<_> = drawn
+                        .texts
+                        .iter()
+                        .filter(|(_, rect)| fader.cell.contains(rect.center()))
+                        .collect();
+                    let text = inside
+                        .iter()
+                        .find(|(text, _)| text == value)
+                        .unwrap_or_else(|| panic!("no {value:?} at {scale}: {inside:?}"));
+                    assert!(
+                        fader.cell.contains_rect(text.1),
+                        "{value} {:?} outside {:?} at {scale}",
+                        text.1,
+                        fader.cell
+                    );
+                    assert!(!text.1.intersects(fader.track), "{value} over the track");
+                    assert_eq!(inside.len(), 3, "label, badge and value: {inside:?}");
+                }
+            }
+        }
+    }
+
+    /// The frames of a drag from `from`, through `moves` (position, Shift).
+    fn drag(from: egui::Pos2, shift: bool, moves: &[(egui::Pos2, bool)]) -> Vec<Frame> {
+        let mut frames = vec![
+            Frame::default(),
+            moved(from, shift),
+            button(from, true, shift),
+        ];
+        frames.extend(moves.iter().map(|(pos, shift)| moved(*pos, *shift)));
+        frames
+    }
+
+    /// Spec "Fine drag".
+    #[test]
+    fn shift_drag_moves_a_tenth_of_the_travel() {
+        let params = with_output(0.0);
+        let track = at_rest(&params, 1.0).faders[0].track;
+        let start = params.output.unmodulated_normalized_value();
+        // Pressed far from the fader's position: it doesn't jump there.
+        let from = at(track, 0.2);
+        let to = from - egui::vec2(0.0, 10.0);
+        let set = draw(&params, 1.0, &drag(from, true, &[(to, true)])).set;
+        let (_, value) = set.into_iter().flatten().last().expect("it moved");
+        let expected = start + 1.0 / track.height();
+        assert!(
+            (value - expected).abs() < 1e-4,
+            "moved from {start} to {value}, expected {expected}"
+        );
+    }
+
+    /// Without Shift the fader goes to the pointer, as before.
+    #[test]
+    fn a_plain_drag_follows_the_pointer() {
+        let params = with_output(0.0);
+        let track = at_rest(&params, 1.0).faders[0].track;
+        let frames = drag(at(track, 0.2), false, &[(at(track, 0.7), false)]);
+        let set = draw(&params, 1.0, &frames).set;
+        let (_, value) = set.into_iter().flatten().last().expect("it moved");
+        assert!((value - 0.7).abs() < 1e-3, "{value}");
+    }
+
+    /// The Cutoff knob, over a skewed parameter too, sits where the host
+    /// shows it: 5015 Hz is half its travel, 1000 Hz about 22 %.
+    #[test]
+    fn the_cutoff_knob_follows_its_taper() {
+        let with_cutoff = |hz| CorrosionParams {
+            filter_cutoff: crate::params::filter_cutoff_param(hz),
+            ..Default::default()
+        };
+        let knob = |params: &CorrosionParams, frames: &[Frame]| {
+            let drawn = draw(params, 1.0, frames);
+            let (_, cell) = super::super::DRAWN_BADGES
+                .with(|badges| badges.borrow().get(&params.filter_cutoff.as_ptr()).copied())
+                .expect("the Cutoff knob is drawn");
+            (drawn, cell)
+        };
+        for (hz, share) in [
+            (20.0, 0.0),
+            (1000.0, 0.2215),
+            (5015.0, 0.5),
+            (20_000.0, 1.0f32),
+        ] {
+            let (drawn, cell) = knob(&with_cutoff(hz), &[Frame::default(), Frame::default()]);
+            let [from, to] = *drawn
+                .lines
+                .iter()
+                .find(|line| line.iter().all(|point| cell.contains(*point)))
+                .expect("the knob's marker");
+            let along = to - from;
+            // The marker turns from -135 to +135 degrees, 0 straight up.
+            let angle = along.x.atan2(-along.y).to_degrees();
+            assert!(
+                (angle - (share * 270.0 - 135.0)).abs() < 0.5,
+                "{hz} Hz at {angle} degrees"
+            );
+        }
+
+        // The whole travel is 150 points at 100 %: half of it from the bottom.
+        let params = with_cutoff(20.0);
+        let (_, cell) = knob(&params, &[Frame::default()]);
+        let from = cell.center_top() + egui::vec2(0.0, 10.0);
+        // A knob counts from where egui recognizes the drag.
+        let start = from - egui::vec2(0.0, 10.0);
+        let to = start - egui::vec2(0.0, 75.0);
+        let (drawn, _) = knob(&params, &drag(from, false, &[(start, false), (to, false)]));
+        let (ptr, value) = drawn.set.into_iter().flatten().last().expect("it moved");
+        assert_eq!(ptr, params.filter_cutoff.as_ptr());
+        assert!((value - 0.5).abs() < 0.01, "dragged to {value}");
+    }
+
+    /// Spec "Shift pressed mid-drag".
+    #[test]
+    fn changing_shift_mid_drag_does_not_jump() {
+        let params = with_output(0.0);
+        let track = at_rest(&params, 1.0).faders[0].track;
+        let (from, far) = (at(track, 0.3), at(track, 0.8));
+        let near = at(track, 0.5);
+        let set = draw(
+            &params,
+            1.0,
+            &drag(
+                from,
+                false,
+                &[
+                    (far, false),
+                    (far, true),
+                    (near, true),
+                    (near, false),
+                    (at(track, 0.4), false),
+                ],
+            ),
+        )
+        .set;
+        let value = |frame: usize| set[frame].expect("the drag sets a value").1;
+        let steps = [value(3), value(4), value(5), value(6), value(7)];
+        for (got, expected) in steps.iter().zip([0.8, 0.8, 0.77, 0.77, 0.67]) {
+            assert!((got - expected).abs() < 1e-3, "{steps:?}");
+        }
+    }
+}
+
+/// The output level meter beside the OUTPUT fader
+/// (`output-meter-and-fader-taper`).
+mod output_meter {
+    use super::super::output_meter::OutputMeterView;
+    use super::super::{EditorUiState, DANGER_RED, RECESSED_BG, SAFETY_YELLOW};
+    use super::header_faders::{draw_with, Drawn, Frame};
+    use crate::dsp::{OutputLevels, OutputMeter};
+    use nih_plug::prelude::util::db_to_gain;
+    use nih_plug_egui::egui;
+    use std::sync::Arc;
+
+    struct Harness {
+        ctx: egui::Context,
+        state: EditorUiState,
+        meter: Arc<OutputMeter>,
+        params: crate::params::CorrosionParams,
+    }
+
+    /// One bar: its level in dBFS and its colour (`None` when empty).
+    type Bar = (f32, Option<egui::Color32>);
+
+    impl Harness {
+        fn new() -> Self {
+            let meter = Arc::new(OutputMeter::new());
+            let mut state = super::dot_state();
+            state.output_meter = OutputMeterView::new(meter.clone());
+            Self {
+                ctx: crate::gui::editor::editor_test_context(),
+                state,
+                meter,
+                params: Default::default(),
+            }
+        }
+
+        fn publish(&self, left_db: f32, right_db: f32, over_ceiling_db: f32) {
+            self.meter.publish(OutputLevels {
+                left: db_to_gain(left_db),
+                right: db_to_gain(right_db),
+                over_ceiling_db,
+            });
+        }
+
+        fn frame(&mut self, time: f64) -> Drawn {
+            let frame = Frame {
+                time: Some(time),
+                ..Default::default()
+            };
+            draw_with(&self.ctx, &mut self.state, &self.params, 1.0, &[frame])
+        }
+
+        /// The left and right bars of a frame drawn at `time`.
+        fn bars(&mut self, time: f64) -> [Bar; 2] {
+            bars(&self.frame(time))
+        }
+    }
+
+    fn bars(drawn: &Drawn) -> [Bar; 2] {
+        let fader = &drawn.faders[0];
+        let side = |left: bool| {
+            let mine: Vec<_> = fader
+                .beside
+                .iter()
+                .filter(|(rect, _)| (rect.center().x < fader.track.center().x) == left)
+                .collect();
+            let slot = mine
+                .iter()
+                .find(|(_, fill)| *fill == RECESSED_BG)
+                .expect("the bar's place is drawn")
+                .0;
+            let bar = mine.iter().find(|(_, fill)| *fill != RECESSED_BG);
+            let share = bar.map_or(0.0, |(rect, _)| rect.height() / slot.height());
+            (-60.0 + 60.0 * share, bar.map(|(_, fill)| *fill))
+        };
+        [side(true), side(false)]
+    }
+
+    /// Spec "Known level".
+    #[test]
+    fn the_bars_stand_at_the_published_levels() {
+        let mut harness = Harness::new();
+        harness.publish(-12.0, -24.0, 0.0);
+        let [left, right] = harness.bars(0.0);
+        assert!((left.0 + 12.0).abs() < 0.5, "left at {:.2} dB", left.0);
+        assert!((right.0 + 24.0).abs() < 0.5, "right at {:.2} dB", right.0);
+        assert_eq!(
+            (left.1, right.1),
+            (Some(SAFETY_YELLOW), Some(SAFETY_YELLOW))
+        );
+    }
+
+    /// Specs "Output pushed into the limiter" and "Under the ceiling".
+    #[test]
+    fn the_bars_turn_red_while_the_limiter_cuts() {
+        let colour = |over: f32| {
+            let mut harness = Harness::new();
+            // The diode stage clipping hard has no say.
+            harness.state.diode_meter.publish(12.0);
+            harness.publish(-0.3, -0.3, over);
+            harness.bars(0.0)[0].1.expect("a lit bar")
+        };
+        assert_eq!(colour(0.0), SAFETY_YELLOW);
+        assert_eq!(colour(0.1), SAFETY_YELLOW);
+        // Redder with every dB: yellow and red differ most in green.
+        let greens = [0.0, 0.2, 2.0, 4.0, 6.0].map(|over| colour(over).g());
+        assert!(greens.windows(2).all(|w| w[1] < w[0]), "{greens:?}");
+        assert_eq!(colour(6.0), DANGER_RED);
+        assert_eq!(colour(30.0), DANGER_RED);
+    }
+
+    /// Spec "Short peak".
+    #[test]
+    fn a_short_peak_falls_at_twenty_db_a_second() {
+        let mut harness = Harness::new();
+        harness.publish(0.0, 0.0, 6.0);
+        assert!(harness.bars(0.0)[0].0 > -0.5);
+        let mut last = Vec::new();
+        for frame in 1..=60 {
+            last = harness.bars(f64::from(frame) / 60.0).to_vec();
+        }
+        assert!(
+            (last[0].0 + 20.0).abs() < 1.0,
+            "{:.2} dB after 1 s",
+            last[0].0
+        );
+        assert_eq!(last[0].1, Some(SAFETY_YELLOW), "the red fell too");
+    }
+
+    /// Spec "Silence": empty, still in view, and no more redraws.
+    #[test]
+    fn the_meter_rests_after_silence() {
+        let mut harness = Harness::new();
+        harness.publish(0.0, -10.0, 6.0);
+        harness.frame(0.0);
+        assert!(harness.frame(0.1).repaints, "falling bars keep redrawing");
+        harness.frame(5.0);
+        let drawn = harness.frame(5.1);
+        assert_eq!(bars(&drawn), [(-60.0, None), (-60.0, None)]);
+        assert!(!drawn.repaints, "the resting meter asks for redraws");
+    }
+
+    /// Spec "Window opened after a loud passage": what was published while
+    /// the window was closed, and what it showed before, are dropped.
+    #[test]
+    fn the_meter_starts_empty_when_the_window_opens() {
+        let mut harness = Harness::new();
+        harness.publish(0.0, 0.0, 6.0);
+        harness.frame(0.0);
+        harness.publish(0.0, 0.0, 6.0);
+        harness.state.output_meter.reopened();
+        assert_eq!(harness.bars(0.1), [(-60.0, None), (-60.0, None)]);
+    }
+
+    /// The bars stay inside OUTPUT's cell, clear of its track and texts.
+    #[test]
+    fn the_bars_fit_beside_the_track() {
+        for scale in [0.5, 0.75, 1.0, 1.5] {
+            let mut harness = Harness::new();
+            harness.publish(0.0, 0.0, 0.0);
+            let drawn = draw_with(
+                &harness.ctx,
+                &mut harness.state,
+                &harness.params,
+                scale,
+                &[Frame::default()],
+            );
+            let fader = &drawn.faders[0];
+            assert_eq!(fader.beside.len(), 4, "two places and two bars");
+            for (rect, _) in &fader.beside {
+                assert!(!rect.intersects(fader.track));
+                for (text, at) in &drawn.texts {
+                    assert!(!rect.intersects(*at), "bar over {text:?} at {scale}");
+                }
+            }
+        }
+    }
+}

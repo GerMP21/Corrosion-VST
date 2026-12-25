@@ -34,7 +34,7 @@ Good news: you don't have to babysit gain staging. Each stage is set up so the d
 
 - **Each voice has a drive governor.** When an exciter pushes too hard, the governor turns it down before the voice overloads. A violent exciter gets denser, not uglier.
 - **The factory presets are levelled.** A note at velocity 100 comes out at about the same loudness from any of them, so you can compare presets without your ears being fooled by volume.
-- **The diode stage and limiter cap the peaks.** The diode starts to bend the wave a little under the ceiling (at the ceiling ÷ 1.3), and the limiter stops every single sample at the ceiling. So turning **OUTPUT** up past a certain point doesn't make things louder; it drives them into the clipper. That's a feature when you want grit, and a trap when you don't.
+- **The diode stage and limiter cap the peaks.** The diode starts to bend the wave a little under the ceiling (at the ceiling ÷ 1.3), and the limiter stops every single sample at the ceiling. **OUTPUT** sits between the two, so turning it up past a certain point doesn't make things louder; it squashes them against the limiter. The bars beside the fader [turn red](/wiki/output-chain/output-width/#the-level-meter) when it does.
 - **Drives, BODY and Space all add level.** When a patch gets too loud, turn **OUTPUT** down rather than backing off the stage that gives it character.
 
 ## A first trip down the chain
@@ -45,4 +45,4 @@ Here's a quick tour that touches most of the rack. Start from **Lead → Plate S
 2. Turn **Drive Amt** up to about 1.5. The strike gets hairier.
 3. Turn **Cutoff** down to about 3000 Hz. The fizz from the drive goes, the body of the note stays.
 4. Set **Space** **Mode** to **Factory** and **Amount** to about 0.3. Now it's a struck plate in a big, empty building.
-5. Play hard and watch the red dot in the **Brickwall Limiter** panel. If it lights up on every note, you're leaning on the clipper; lower **OUTPUT** a few dB if you'd rather keep it clean.
+5. Play hard and watch the red dot in the **Brickwall Limiter** panel. If it lights up on every note, you're leaning on the diode clipper; ease **Drive Amt** or the Space **Amount** back if you'd rather keep it clean. If the bars beside **OUTPUT** go red, that's the limiter, and lowering **OUTPUT** a few dB is the cure.

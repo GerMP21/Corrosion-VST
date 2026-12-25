@@ -10,7 +10,7 @@ use nih_plug::prelude::{GuiContext, ParamPtr, ParamSetter, Params, PluginApi};
 use nih_plug::wrapper::state::PluginState;
 
 use super::protocol::{Command, Report};
-use crate::dsp::DiodeMeter;
+use crate::dsp::{DiodeMeter, OutputMeter};
 use crate::gui_notes::{EditorNoteEvent, EditorNotes};
 use crate::{CorrosionParams, Preset};
 
@@ -84,11 +84,12 @@ impl GuiContext for WebGuiContext {
 }
 
 /// Everything the web editor shares with "its" plugin, bridged to the
-/// engine: parameters, kit, keyboard notes, the diode meter.
+/// engine: parameters, kit, keyboard notes, the meters.
 pub struct EditorBridge {
     params: Arc<CorrosionParams>,
     notes: Arc<EditorNotes>,
     diode_meter: Arc<DiodeMeter>,
+    output_meter: Arc<OutputMeter>,
     context: Arc<WebGuiContext>,
     kit_generation: u32,
     voices: u32,
@@ -99,6 +100,7 @@ impl EditorBridge {
         params: Arc<CorrosionParams>,
         notes: Arc<EditorNotes>,
         diode_meter: Arc<DiodeMeter>,
+        output_meter: Arc<OutputMeter>,
     ) -> Self {
         let context = Arc::new(WebGuiContext::new(&params));
         let kit_generation = params.kit_table.generation();
@@ -106,6 +108,7 @@ impl EditorBridge {
             params,
             notes,
             diode_meter,
+            output_meter,
             context,
             kit_generation,
             voices: 0,
@@ -163,6 +166,7 @@ impl EditorBridge {
     pub fn apply_report(&mut self, bytes: &[u8]) {
         if let Some(report) = Report::decode(bytes) {
             self.diode_meter.publish(report.diode_reduction_db);
+            self.output_meter.publish(report.output);
             self.notes.publish_held(report.held.iter());
             self.voices = report.voices;
         }
