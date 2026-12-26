@@ -135,7 +135,7 @@ A module's root file keeps its name when it is split (`src/params.rs`, `src/gui/
 | `docs/` | `ARCHITECTURE.md` (the as-built record), `BACKLOG.md`, `PRD.md`, `REAPER_TESTING.md`, the aspirational DSP notes in `original-specs/`, old reviews in `archive/`, and this wiki in `internals/`. |
 | `openspec/` | OpenSpec: `specs/` holds the requirements of every archived change, `changes/` the open changes and `changes/archive/` the closed ones, each with its proposal, design (with measurements) and tasks. |
 | `vendor/` | Patched third-party crates used by both workspaces: `nih_log` and `egui-baseview`, each with a `PATCHED.md`. |
-| `assets/` | The editor's fonts (`assets/fonts/`: Inter, IBM Plex Sans, their licenses and a README). |
+| `assets/` | The editor's fonts (`assets/fonts/`: Inter, IBM Plex Sans, their licenses and a README) and the README's banner (`assets/banner.webp`). |
 | `output/` | Audition WAVs written by the renderers. Some are committed. |
 | `.github/workflows/` | `ci.yml` (checks, bundles, nightly, web, guide) `wiki.yml` (publishes this wiki) and `omnisnap.yml` (the cross-browser report on each pull request). See [CI and Releases](CI-and-Releases). |
 | `.claude/`, `.opencode/` | The OpenSpec skills and commands for coding assistants. |

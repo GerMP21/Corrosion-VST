@@ -1,3 +1,5 @@
+![Corrosion: played until it breaks. A struck, rusting steel plate with rings spreading from the dent.](assets/banner.webp)
+
 # Corrosion
 
 Corrosion is an industrial physical-modeling instrument built as a VST3 and CLAP plugin. MIDI notes strike, bow, scrape or blow modal models of metal objects (pipes, plates, tanks, chains, beams, cables, springs, sheets, cogs), and a post chain shapes them. It is tuned for damaged metal, friction, weight and mechanical tension, not for synth-style oscillators.
